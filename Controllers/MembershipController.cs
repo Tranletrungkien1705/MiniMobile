@@ -1,0 +1,368 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using MiniMobile.Data;
+using MiniMobile.Models;
+using MiniMobile.Services;
+
+namespace MiniMobile.Controllers;
+
+/// <summary>
+/// Port 1:1 từ ERP.HTCMobile.Web/Controllers/MembershipController.cs (2 actions + tra cứu chi tiết).
+/// Bảng: Req_MemberRegister + Req_MemberRegisterAttachFile (ID / VEHICLE / OTHER).
+/// </summary>
+[ApiController]
+[Route("api/[controller]/[action]")]
+public class MembershipController(AppDbContext db) : ControllerBase
+{
+    /// <summary>
+    /// POST /api/Membership/ReqMemberRegisterSave
+    /// Nguồn: MembershipController.cs:19-118 + HTCMobileTVO.cs:3899-4087.
+    /// Side-effect bắt buộc (HTCMobileTVO.cs:3972): ép TradeMarkName = "HYUNDAI".
+    /// Lưu đủ 39 cột Req_MemberRegister + 3 danh sách tệp đính kèm.
+    /// </summary>
+    [HttpPost]
+    public async Task<ActionResult<ServiceResultReqMemberRegister<Req_MemberRegisterRT>>> ReqMemberRegisterSave(
+        [FromBody] RQ_Req_MemberRegister? input)
+    {
+        if (input == null) return BadRequest(new { error = "Payload RQ_Req_MemberRegister không được rỗng." });
+
+        Req_MemberRegisterRT? rt = null;
+        var errParams = new List<(string, string)>
+        {
+            ("strControllerName", "ReqMemberRegisterSave"),
+            ("dtimeSys", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"))
+        };
+
+        try
+        {
+            HtcMobileGuards.CheckGatewayAuthentication_OS(input.GwUserCode, input.GwPassword, errParams);
+
+            var req = input.Req_MemberRegister;
+            if (req == null)
+                throw new HtcMobileException("ErrERP.HTCMobile.Req_MemberRegister_Null", errParams);
+
+            // HTCMobileTVO.cs:3972 — luôn chuẩn hóa thương hiệu HYUNDAI
+            req.TradeMarkName = "HYUNDAI";
+
+            var nowUtc = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss");
+            var dl = string.IsNullOrWhiteSpace(req.DLCodeRegis) ? "HTC" : req.DLCodeRegis.Trim().ToUpperInvariant();
+            var codeSys = string.IsNullOrWhiteSpace(req.ReqMemberRegisterCodeSys)
+                ? $"RQMEMRGCS.{dl}.{(await db.ReqMemberRegisters.CountAsync() + 1):D5}"
+                : req.ReqMemberRegisterCodeSys.Trim();
+            var codeOs = string.IsNullOrWhiteSpace(req.ReqMemberRegisterCodeOS)
+                ? $"MMP{DateTime.Now:yyyyMMddHHmmssff}"
+                : req.ReqMemberRegisterCodeOS.Trim();
+
+            var entity = await db.ReqMemberRegisters
+                .FirstOrDefaultAsync(x => EF.Functions.Like(x.ReqMemberRegisterCodeSys, codeSys));
+
+            if (entity == null)
+            {
+                entity = new ReqMemberRegisterEntity
+                {
+                    ReqMemberRegisterCodeSys = codeSys,
+                    CreateDTimeUTC = string.IsNullOrWhiteSpace(req.CreateDTimeUTC) ? nowUtc : req.CreateDTimeUTC,
+                    CreateBy = string.IsNullOrWhiteSpace(req.CreateBy) ? "SA.OS.HM" : req.CreateBy
+                };
+                db.ReqMemberRegisters.Add(entity);
+            }
+
+            entity.NetworkID = string.IsNullOrWhiteSpace(req.NetworkID) ? (input.NetworkID ?? "6403834000") : req.NetworkID;
+            entity.OrgID = string.IsNullOrWhiteSpace(req.OrgID) ? (input.OrgID ?? "6403834000") : req.OrgID;
+            entity.ReqMemberRegisterCode = req.ReqMemberRegisterCode ?? codeSys;
+            entity.ReqMemberRegisterCodeOS = codeOs;
+            entity.DLCodeRegis = dl;
+            entity.RegisterDate = string.IsNullOrWhiteSpace(req.RegisterDate) ? DateTime.Now.ToString("yyyy-MM-dd") : req.RegisterDate;
+            entity.VIN = req.VIN;
+            entity.CarNo = req.CarNo;
+            entity.TradeMarkName = "HYUNDAI";
+            entity.ModelName = req.ModelName;
+            entity.CustomerName = req.CustomerName;
+            entity.CustomerPhoneNo = req.CustomerPhoneNo;
+            entity.CustomerDateOfBirth = req.CustomerDateOfBirth;
+            entity.CustomerIDNo = req.CustomerIDNo;
+            entity.CustomerEmail = req.CustomerEmail;
+            entity.CustomerAddress = req.CustomerAddress;
+            entity.GenderCode = req.GenderCode;
+            entity.GenderName = req.GenderName;
+            entity.ProvinceCode = req.ProvinceCode;
+            entity.ProvinceName = req.ProvinceName;
+            entity.DistrictCode = req.DistrictCode;
+            entity.DistrictName = req.DistrictName;
+            entity.MemberNoIntro = req.MemberNoIntro;
+            entity.FlagIsSyncDMS = string.IsNullOrWhiteSpace(req.FlagIsSyncDMS) ? "0" : req.FlagIsSyncDMS;
+            entity.SyncDMSDTime = req.SyncDMSDTime;
+            entity.SyncDMSError = req.SyncDMSError;
+            entity.LUDTimeUTC = nowUtc;
+            entity.LUBy = string.IsNullOrWhiteSpace(req.LUBy) ? "SA.OS.HM" : req.LUBy;
+            entity.ApproveDTimeUTC = req.ApproveDTimeUTC;
+            entity.ApproveBy = req.ApproveBy;
+            entity.CancelDTimeUTC = req.CancelDTimeUTC;
+            entity.CancelBy = req.CancelBy;
+            entity.ReqMemberRegisterStatus = string.IsNullOrWhiteSpace(req.ReqMemberRegisterStatus) ? "PENDING" : req.ReqMemberRegisterStatus.Trim().ToUpperInvariant();
+            entity.Remark = req.Remark;
+            entity.LogLUDTimeUTC = nowUtc;
+            entity.LogLUBy = string.IsNullOrWhiteSpace(req.LogLUBy) ? "SA.OS.HM" : req.LogLUBy;
+
+            // Lưu lại 3 danh sách tệp đính kèm (ID / VEHICLE / OTHER)
+            var oldFiles = await db.ReqMemberRegisterAttachFiles
+                .Where(f => EF.Functions.Like(f.ReqMemberRegisterCodeSys, codeSys))
+                .ToListAsync();
+            if (oldFiles.Count > 0) db.ReqMemberRegisterAttachFiles.RemoveRange(oldFiles);
+
+            void AddFiles(IEnumerable<Req_MemberRegisterAttachFile>? list, string category)
+            {
+                if (list == null) return;
+                int idx = 1;
+                foreach (var f in list)
+                {
+                    db.ReqMemberRegisterAttachFiles.Add(new ReqMemberRegisterAttachFileEntity
+                    {
+                        ReqMemberRegisterCodeSys = codeSys,
+                        AttachCategory = category,
+                        Idx = f.Idx > 0 ? f.Idx : idx++,
+                        NetworkID = f.NetworkID ?? entity.NetworkID,
+                        OrgID = f.OrgID ?? entity.OrgID,
+                        FileType = f.FileType,
+                        FileName = f.FileName,
+                        FilePath = f.FilePath,
+                        LogLUDTimeUTC = nowUtc,
+                        LogLUBy = f.LogLUBy ?? "SA.OS.HM"
+                    });
+                }
+            }
+            AddFiles(input.Lst_Req_MemberRegisterIDAttachFile, "ID");
+            AddFiles(input.Lst_Req_MemberRegisterVehicleAttachFile, "VEHICLE");
+            AddFiles(input.Lst_Req_MemberRegisterAttachFile, "OTHER");
+
+            await db.SaveChangesAsync();
+
+            rt = new Req_MemberRegisterRT
+            {
+                ReqMemberRegisterCodeSys = codeSys,
+                ReqMemberRegisterCodeOS = codeOs
+            };
+
+            return Ok(new ServiceResultReqMemberRegister<Req_MemberRegisterRT>
+            {
+                Message = "0",
+                Req_MemberRegister = rt
+            });
+        }
+        catch (Exception ex)
+        {
+            return Ok(new ServiceResultReqMemberRegister<Req_MemberRegisterRT>
+            {
+                Message = HtcMobileGuards.BuildErrorMessage(ex, "ReqMemberRegisterSave", errParams),
+                Req_MemberRegister = rt
+            });
+        }
+    }
+
+    /// <summary>
+    /// POST /api/Membership/ReqMemberRegisterUpdStatus
+    /// Nguồn: MembershipController.cs:120-196 + HTCMobileTVO.cs:4089-4275.
+    /// Map trạng thái APPROVE → "Xử lý yêu cầu", CANCEL → "Từ chối YC"; chặn trạng thái ngoài danh mục.
+    /// </summary>
+    [HttpPost]
+    public async Task<ActionResult<ServiceResult<RT_Req_MemberRegister>>> ReqMemberRegisterUpdStatus(
+        [FromBody] RQ_Req_MemberRegister? input)
+    {
+        if (input == null) return BadRequest(new { error = "Payload RQ_Req_MemberRegister không được rỗng." });
+
+        var tid = DateTime.Now.ToString("yyyyMMdd.HHmmss.ffff");
+        var rt = new RT_Req_MemberRegister();
+        var errParams = new List<(string, string)>
+        {
+            ("strControllerName", "ReqMemberRegisterUpdStatus"),
+            ("dtimeSys", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"))
+        };
+
+        try
+        {
+            HtcMobileGuards.CheckGatewayAuthentication_OS(input.GwUserCode, input.GwPassword, errParams);
+
+            var req = input.Req_MemberRegister;
+            if (req == null)
+                throw new HtcMobileException("HyundaiMe.400", errParams);
+
+            var codeSys = req.ReqMemberRegisterCodeSys?.Trim();
+            var codeOs = req.ReqMemberRegisterCodeOS?.Trim();
+            var status = req.ReqMemberRegisterStatus?.Trim().ToUpperInvariant() ?? "";
+
+            if (!HtcMobileGuards.ValidMemberRegisterStatuses.Contains(status))
+            {
+                errParams.Add(("Check.ReqMemberRegisterStatus", status));
+                throw new HtcMobileException("HyundaiMe.400", errParams);
+            }
+
+            ReqMemberRegisterEntity? entity = null;
+            if (!string.IsNullOrEmpty(codeSys))
+                entity = await db.ReqMemberRegisters.FirstOrDefaultAsync(x => EF.Functions.Like(x.ReqMemberRegisterCodeSys, codeSys));
+            if (entity == null && !string.IsNullOrEmpty(codeOs))
+                entity = await db.ReqMemberRegisters.FirstOrDefaultAsync(x => x.ReqMemberRegisterCodeOS != null && EF.Functions.Like(x.ReqMemberRegisterCodeOS, codeOs));
+
+            if (entity == null)
+            {
+                errParams.Add(("Check.codeSys", codeSys ?? ""));
+                errParams.Add(("Check.codeOs", codeOs ?? ""));
+                throw new HtcMobileException("HyundaiMe.404", errParams);
+            }
+
+            // HTCMobileTVO.cs:4164-4171 — mô tả đẩy sang webhook HyundaiMe
+            var description = status switch
+            {
+                "APPROVE" => "Xử lý yêu cầu",
+                "CANCEL" => "Từ chối YC",
+                "REJECT" => "Từ chối YC",
+                "FINISH" => "Hoàn thành yêu cầu",
+                _ => "Chờ xử lý"
+            };
+
+            var nowUtc = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss");
+            entity.ReqMemberRegisterStatus = status;
+            entity.Remark = description;
+            entity.LUDTimeUTC = nowUtc;
+            entity.LogLUDTimeUTC = nowUtc;
+            entity.LUBy = string.IsNullOrWhiteSpace(req.LUBy) ? "SA.OS.HM" : req.LUBy;
+            if (status == "APPROVE")
+            {
+                entity.ApproveDTimeUTC = nowUtc;
+                entity.ApproveBy = entity.LUBy;
+            }
+            else if (status is "CANCEL" or "REJECT")
+            {
+                entity.CancelDTimeUTC = nowUtc;
+                entity.CancelBy = entity.LUBy;
+            }
+
+            await db.SaveChangesAsync();
+
+            rt.Req_MemberRegister = MapToDto(entity);
+            rt.RT_Req_MemberRegister_HyundaiMe = new RT_Req_MemberRegister_HyundaiMe
+            {
+                code = "0",
+                message = description
+            };
+            rt.c_K_DT_Sys = HtcMobileGuards.BuildSysInfo(tid, "0");
+
+            return Ok(new ServiceResult<RT_Req_MemberRegister>
+            {
+                Success = true,
+                Message = "0",
+                Data = rt
+            });
+        }
+        catch (Exception ex)
+        {
+            var errCode = ex is HtcMobileException hex ? hex.ErrorCode : "ReqMemberRegisterUpdStatus";
+            rt.c_K_DT_Sys = HtcMobileGuards.BuildSysInfo(tid, errCode, errParams);
+            return Ok(new ServiceResult<RT_Req_MemberRegister>
+            {
+                Success = false,
+                Message = errCode,
+                Data = rt,
+                Exception = null
+            });
+        }
+    }
+
+    /// <summary>GET /api/Membership/ReqMemberRegister — liệt kê các yêu cầu đăng ký hội viên (phục vụ màn tra cứu).</summary>
+    [HttpGet("/api/Membership/ReqMemberRegister")]
+    public async Task<IActionResult> ListRegisters([FromQuery] string? q = null, [FromQuery] string? status = null)
+    {
+        var query = db.ReqMemberRegisters.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrWhiteSpace(status))
+            query = query.Where(x => x.ReqMemberRegisterStatus != null && EF.Functions.Like(x.ReqMemberRegisterStatus, status.Trim()));
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var pattern = $"%{q.Trim()}%";
+            query = query.Where(x =>
+                EF.Functions.Like(x.ReqMemberRegisterCodeSys, pattern)
+                || (x.CustomerName != null && EF.Functions.Like(x.CustomerName, pattern))
+                || (x.CarNo != null && EF.Functions.Like(x.CarNo, pattern))
+                || (x.VIN != null && EF.Functions.Like(x.VIN, pattern)));
+        }
+        var items = await query.OrderByDescending(x => x.Id).ToListAsync();
+        return Ok(new { itemCount = items.Count, items = items.Select(MapToDto) });
+    }
+
+    /// <summary>GET /api/Membership/ReqMemberRegister/{codeSys} — đọc chi tiết 39 cột + 3 nhóm tệp đính kèm (404 nếu không có).</summary>
+    [HttpGet("/api/Membership/ReqMemberRegister/{codeSys}")]
+    public async Task<IActionResult> GetRegisterByCode(string codeSys)
+    {
+        if (string.IsNullOrWhiteSpace(codeSys)) return BadRequest(new { error = "codeSys không hợp lệ." });
+        var row = await db.ReqMemberRegisters.AsNoTracking()
+            .FirstOrDefaultAsync(x => EF.Functions.Like(x.ReqMemberRegisterCodeSys, codeSys.Trim()));
+        if (row == null) return NotFound(new { error = $"Không tìm thấy yêu cầu {codeSys}" });
+
+        var files = await db.ReqMemberRegisterAttachFiles.AsNoTracking()
+            .Where(f => EF.Functions.Like(f.ReqMemberRegisterCodeSys, row.ReqMemberRegisterCodeSys))
+            .OrderBy(f => f.Idx)
+            .ToListAsync();
+
+        return Ok(new
+        {
+            Req_MemberRegister = MapToDto(row),
+            Lst_Req_MemberRegisterIDAttachFile = files.Where(f => f.AttachCategory == "ID").Select(MapFile),
+            Lst_Req_MemberRegisterVehicleAttachFile = files.Where(f => f.AttachCategory == "VEHICLE").Select(MapFile),
+            Lst_Req_MemberRegisterAttachFile = files.Where(f => f.AttachCategory == "OTHER").Select(MapFile)
+        });
+    }
+
+    private static Req_MemberRegister MapToDto(ReqMemberRegisterEntity e) => new()
+    {
+        ReqMemberRegisterCodeSys = e.ReqMemberRegisterCodeSys,
+        NetworkID = e.NetworkID,
+        OrgID = e.OrgID,
+        ReqMemberRegisterCode = e.ReqMemberRegisterCode,
+        ReqMemberRegisterCodeOS = e.ReqMemberRegisterCodeOS,
+        DLCodeRegis = e.DLCodeRegis,
+        RegisterDate = e.RegisterDate,
+        VIN = e.VIN,
+        CarNo = e.CarNo,
+        TradeMarkName = e.TradeMarkName,
+        ModelName = e.ModelName,
+        CustomerName = e.CustomerName,
+        CustomerPhoneNo = e.CustomerPhoneNo,
+        CustomerDateOfBirth = e.CustomerDateOfBirth,
+        CustomerIDNo = e.CustomerIDNo,
+        CustomerEmail = e.CustomerEmail,
+        CustomerAddress = e.CustomerAddress,
+        GenderCode = e.GenderCode,
+        GenderName = e.GenderName,
+        ProvinceCode = e.ProvinceCode,
+        ProvinceName = e.ProvinceName,
+        DistrictCode = e.DistrictCode,
+        DistrictName = e.DistrictName,
+        MemberNoIntro = e.MemberNoIntro,
+        FlagIsSyncDMS = e.FlagIsSyncDMS,
+        SyncDMSDTime = e.SyncDMSDTime,
+        SyncDMSError = e.SyncDMSError,
+        CreateDTimeUTC = e.CreateDTimeUTC,
+        CreateBy = e.CreateBy,
+        LUDTimeUTC = e.LUDTimeUTC,
+        LUBy = e.LUBy,
+        ApproveDTimeUTC = e.ApproveDTimeUTC,
+        ApproveBy = e.ApproveBy,
+        CancelDTimeUTC = e.CancelDTimeUTC,
+        CancelBy = e.CancelBy,
+        ReqMemberRegisterStatus = e.ReqMemberRegisterStatus,
+        Remark = e.Remark,
+        LogLUDTimeUTC = e.LogLUDTimeUTC,
+        LogLUBy = e.LogLUBy
+    };
+
+    private static Req_MemberRegisterAttachFile MapFile(ReqMemberRegisterAttachFileEntity f) => new()
+    {
+        ReqMemberRegisterCodeSys = f.ReqMemberRegisterCodeSys,
+        Idx = f.Idx,
+        NetworkID = f.NetworkID,
+        OrgID = f.OrgID,
+        FileType = f.FileType,
+        FileName = f.FileName,
+        FilePath = f.FilePath,
+        LogLUDTimeUTC = f.LogLUDTimeUTC,
+        LogLUBy = f.LogLUBy
+    };
+}

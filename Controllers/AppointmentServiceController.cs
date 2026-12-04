@@ -1,0 +1,231 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using MiniMobile.Data;
+using MiniMobile.Models;
+using MiniMobile.Services;
+
+namespace MiniMobile.Controllers;
+
+/// <summary>
+/// Port 1:1 từ ERP.HTCMobile.Web/Controllers/AppointmentServiceController.cs (2 actions + tra cứu/xác nhận).
+/// Bảng: Ser_App.
+/// </summary>
+[ApiController]
+[Route("api/[controller]/[action]")]
+public class AppointmentServiceController(AppDbContext db) : ControllerBase
+{
+    /// <summary>
+    /// POST /api/AppointmentService/CreateServiceApp
+    /// Nguồn: AppointmentServiceController.cs:24-120 + BizCarSv.TVO.cs:1808-2435.
+    /// Lưu đủ 12 trường input vào bảng Ser_App với AppStatus='1', Source='HYUNDAIME', CreatedDate='yyyy-MM-dd HH:mm'.
+    /// </summary>
+    [HttpPost]
+    public async Task<ActionResult<ServiceResultMobileSVCreateServiceApp<CreateServiceApp>>> CreateServiceApp(
+        [FromBody] CreateServiceAppInput? input)
+    {
+        if (input == null) return BadRequest(new { error = "Payload CreateServiceAppInput không được rỗng." });
+
+        var result = new CreateServiceApp();
+        var errParams = new List<(string, string)>
+        {
+            ("strControllerName", "CreateServiceApp"),
+            ("dtimeSys", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"))
+        };
+
+        try
+        {
+            HtcMobileGuards.CheckGatewayAuthentication_OS(input.GwUserCode, input.GwPassword, errParams);
+
+            if (string.IsNullOrWhiteSpace(input.strDealerCode))
+                throw new HtcMobileException("ErrERP.HTCMobile.CreateServiceApp_DealerCodeRequired", errParams);
+            if (string.IsNullOrWhiteSpace(input.strPlateNo))
+                throw new HtcMobileException("ErrERP.HTCMobile.CreateServiceApp_PlateNoRequired", errParams);
+
+            var stdAppDate = string.IsNullOrWhiteSpace(input.strAppDateTime)
+                ? DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")
+                : HtcMobileGuards.StdDTime(input.strAppDateTime);
+
+            var dealer = input.strDealerCode.Trim();
+            var todayPrefix = $"{dealer}-{DateTime.Now:yyMMdd}";
+            var existingToday = await db.SerApps
+                .CountAsync(x => EF.Functions.Like(x.AppNo, todayPrefix + "%"));
+            var appNo = $"{todayPrefix}{(existingToday + 1):D3}";
+            var appCode = $"APP{DateTime.Now:yyyyMMddHHmmssfff}";
+            var now = DateTime.Now;
+
+            var entity = new SerAppEntity
+            {
+                AppCode = appCode,
+                AppNo = appNo,
+                AppStatus = "1", // BizCarSv.TVO.cs:2408 — tạo mới ở trạng thái '1' (chưa xác nhận)
+                Source = "HYUNDAIME", // BizCarSv.TVO.cs:2429
+                CustomerCode = null,
+                CustomerName = input.strCustomerName?.Trim(),
+                CustomerMobile = input.strCustomerMobile?.Trim(),
+                CustomerIDCardNo = input.strCustomerIDCardNo?.Trim(),
+                CustomerAddress = input.strCustomerAddress?.Trim(),
+                PlateNo = input.strPlateNo.Trim(),
+                VIN = null,
+                TradeMarkCode = input.strTradeMarkCode?.Trim(),
+                ModelCode = input.strModelCode?.Trim(),
+                ModelName = null,
+                AppDateTime = stdAppDate,
+                AppTime = input.strAppTime?.Trim(),
+                CusRequest = input.strCusRequest?.Trim(),
+                CVDVCode = input.strCVDVCode?.Trim(),
+                CVDVName = input.strCVDVCode?.Trim(),
+                DealerCode = dealer,
+                CreateDateTime = now.ToString("yyyy-MM-dd HH:mm"), // BizCarSv.TVO.cs:2399 — không giây
+                LogLUDTime = now.ToString("yyyy-MM-dd HH:mm:ss")
+            };
+
+            db.SerApps.Add(entity);
+            await db.SaveChangesAsync();
+
+            result.AppNo = appNo;
+            return Ok(new ServiceResultMobileSVCreateServiceApp<CreateServiceApp>
+            {
+                Message = "0",
+                CreateServiceApp = result
+            });
+        }
+        catch (Exception ex)
+        {
+            return Ok(new ServiceResultMobileSVCreateServiceApp<CreateServiceApp>
+            {
+                Message = HtcMobileGuards.BuildErrorMessage(ex, "CreateServiceApp", errParams),
+                CreateServiceApp = result
+            });
+        }
+    }
+
+    /// <summary>
+    /// POST /api/AppointmentService/ServiceApp_Get
+    /// Nguồn: AppointmentServiceController.cs:122-214 + HTCMobileTVO.cs:493-498 + BizCarSv.TVO.cs:888-1025.
+    /// Chỉ trả bản ghi AppStatus='2'; ItemCount đếm SAU cắt trang (MyCount trên #tbl_Ser_App_Filter).
+    /// </summary>
+    [HttpPost]
+    public async Task<ActionResult<ServiceResultMobile<GetServiceApp>>> ServiceApp_Get(
+        [FromBody] GetServiceAppInput? input)
+    {
+        if (input == null) return BadRequest(new { error = "Payload GetServiceAppInput không được rỗng." });
+
+        var result = new GetServiceApp();
+        var errParams = new List<(string, string)>
+        {
+            ("strControllerName", "ServiceAppGet"),
+            ("dtimeSys", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"))
+        };
+
+        try
+        {
+            HtcMobileGuards.CheckGatewayAuthentication_OS(input.GwUserCode, input.GwPassword, errParams);
+
+            var count = HtcMobileGuards.RefineCount(input.Count);
+            var fromDate = HtcMobileGuards.StdDTime(input.FromDate);
+            var toRaw = string.IsNullOrEmpty(input.ToDate) ? HtcMobileGuards.DefaultToDate : input.ToDate;
+            var toDate = HtcMobileGuards.StdDTime(toRaw);
+
+            // BizCarSv.TVO.cs:1006 — and ro.AppStatus in ('2')
+            var rows = await db.SerApps
+                .AsNoTracking()
+                .Where(x => x.AppStatus == "2")
+                .OrderByDescending(x => x.Id)
+                .ToListAsync();
+
+            var filtered = rows
+                .Where(x => HtcMobileGuards.InDateRange(x.LogLUDTime, fromDate, toDate))
+                .Take((int)Math.Min(count, int.MaxValue))
+                .Select(MapToDto)
+                .ToList();
+
+            // BizCarSv.TVO.cs:1023 — MyCount đếm trên bảng đã lọc cắt trang (#tbl_Ser_App_Filter)
+            result.ItemCount = filtered.Count;
+            result.Items = filtered;
+
+            return Ok(new ServiceResultMobile<GetServiceApp>
+            {
+                Message = "0",
+                Customers = result
+            });
+        }
+        catch (Exception ex)
+        {
+            return Ok(new ServiceResultMobile<GetServiceApp>
+            {
+                Message = HtcMobileGuards.BuildErrorMessage(ex, "ServiceAppGet", errParams),
+                Customers = result
+            });
+        }
+    }
+
+    /// <summary>GET /api/AppointmentService/ServiceApp/{appNo} — tra cứu chi tiết phiếu hẹn theo AppNo (hỗ trợ round-trip &amp; 404).</summary>
+    [HttpGet("/api/AppointmentService/ServiceApp/{appNo}")]
+    public async Task<IActionResult> GetByAppNo(string appNo)
+    {
+        if (string.IsNullOrWhiteSpace(appNo)) return BadRequest(new { error = "AppNo không hợp lệ." });
+        var row = await db.SerApps.AsNoTracking().FirstOrDefaultAsync(x => EF.Functions.Like(x.AppNo, appNo.Trim()));
+        if (row == null) return NotFound(new { error = $"Không tìm thấy lịch hẹn AppNo={appNo}" });
+        return Ok(new
+        {
+            row.Id,
+            row.AppCode,
+            row.AppNo,
+            row.AppStatus,
+            row.Source,
+            row.CustomerCode,
+            row.CustomerName,
+            row.CustomerMobile,
+            row.CustomerIDCardNo,
+            row.CustomerAddress,
+            row.PlateNo,
+            row.VIN,
+            row.TradeMarkCode,
+            row.ModelCode,
+            row.ModelName,
+            row.AppDateTime,
+            row.AppTime,
+            row.CusRequest,
+            row.CVDVCode,
+            row.CVDVName,
+            row.DealerCode,
+            row.CreateDateTime,
+            row.LogLUDTime
+        });
+    }
+
+    /// <summary>PUT /api/AppointmentService/ServiceApp/{appNo}/confirm — chuyển AppStatus từ '1' sang '2' (đại lý xác nhận).</summary>
+    [HttpPut("/api/AppointmentService/ServiceApp/{appNo}/confirm")]
+    public async Task<IActionResult> ConfirmServiceApp(string appNo)
+    {
+        if (string.IsNullOrWhiteSpace(appNo)) return BadRequest(new { error = "AppNo không hợp lệ." });
+        var row = await db.SerApps.FirstOrDefaultAsync(x => EF.Functions.Like(x.AppNo, appNo.Trim()));
+        if (row == null) return NotFound(new { error = $"Không tìm thấy lịch hẹn AppNo={appNo}" });
+        row.AppStatus = "2";
+        row.LogLUDTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        await db.SaveChangesAsync();
+        return Ok(new { message = "Đã xác nhận lịch hẹn", row.AppNo, row.AppStatus, row.LogLUDTime });
+    }
+
+    private static DMSSV_GetServiceApp MapToDto(SerAppEntity x) => new()
+    {
+        CustomerCode = x.CustomerCode,
+        CustomerName = x.CustomerName,
+        CustomerMobile = x.CustomerMobile,
+        CustomerIDCardNo = x.CustomerIDCardNo,
+        PlateNo = x.PlateNo,
+        VIN = x.VIN,
+        TradeMarkCode = x.TradeMarkCode,
+        ModelCode = x.ModelCode,
+        ModelName = x.ModelName,
+        AppDateTime = x.AppDateTime,
+        AppTime = x.AppTime,
+        CusRequest = x.CusRequest,
+        DealerCode = x.DealerCode,
+        AppCode = x.AppCode,
+        AppNo = x.AppNo,
+        CVDVName = x.CVDVName,
+        CreateDateTime = x.CreateDateTime,
+        LogLUDTime = x.LogLUDTime
+    };
+}

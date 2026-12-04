@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Đăng ký hội viên — Req_MemberRegister</title>
+  <link rel="stylesheet" href="/htc-common.css" />
+</head>
+<body>
+<header>
+  <h1>Đăng ký hội viên HyundaiMe (port 1:1 MembershipController.cs — Req_MemberRegister)</h1>
+  <nav>
+    <a href="/">Trang chủ</a>
+    <a href="/serviceapp.html">Đặt hẹn</a>
+    <a href="/servicereminders.html">Nhắc bảo dưỡng</a>
+    <a href="/membershipcards.html">Thẻ hội viên</a>
+    <a href="/membership-register.html" class="active">Đăng ký HV</a>
+    <a href="/htcreport.html">14 Báo cáo DMS/Loyalty</a>
+    <a href="/htchmobile.html">HTC Website/Tablet</a>
+  </nav>
+</header>
+<main>
+  <section class="card">
+    <h2>1. Gửi đăng ký hội viên — POST /api/Membership/ReqMemberRegisterSave (ép TradeMarkName='HYUNDAI')</h2>
+    <div class="grid">
+      <label>GwUserCode <input id="gwUser" value="HTC.TV.MobileApp.API" /></label>
+      <label>GwPassword <input id="gwPass" value="HTC.TV.MobileApp.API" /></label>
+      <label>Mã OS (ReqMemberRegisterCodeOS) <input id="rCodeOs" value="MMP20260930001" /></label>
+      <label>Đại lý (DLCodeRegis) <input id="rDl" value="HTC.HN01" /></label>
+      <label>Tên KH (CustomerName) <input id="rName" value="Vũ Minh Quang" /></label>
+      <label>SĐT (CustomerPhoneNo) <input id="rPhone" value="0977665544" /></label>
+      <label>CCCD/MST (CustomerIDNo) <input id="rIdNo" value="001093001122" /></label>
+      <label>Email (CustomerEmail) <input id="rEmail" value="quang.vm@example.com" /></label>
+      <label>Biển số (CarNo) <input id="rCarNo" value="30M-112.23" /></label>
+      <label>VIN <input id="rVin" value="RLUA241BBN0009911" /></label>
+      <label>Model (ModelName) <input id="rModel" value="Hyundai Accent 2026" /></label>
+      <label>Địa chỉ (CustomerAddress) <input id="rAddr" value="50 Hoàng Quốc Việt, Hà Nội" /></label>
+    </div>
+    <div class="actions">
+      <button onclick="saveRegister()">Lưu ReqMemberRegisterSave</button>
+      <span id="saveStatus"></span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>2. Cập nhật trạng thái — POST /api/Membership/ReqMemberRegisterUpdStatus</h2>
+    <div class="grid">
+      <label>Mã hệ thống (ReqMemberRegisterCodeSys) <input id="uCodeSys" value="RQMEMRGCS.HN01.00001" /></label>
+      <label>Trạng thái mới
+        <select id="uStatus">
+          <option value="APPROVE">APPROVE (Xử lý yêu cầu)</option>
+          <option value="CANCEL">CANCEL (Từ chối YC)</option>
+          <option value="FINISH">FINISH (Hoàn thành)</option>
+          <option value="REJECT">REJECT (Từ chối)</option>
+          <option value="PENDING">PENDING (Chờ xử lý)</option>
+        </select>
+      </label>
+    </div>
+    <div class="actions">
+      <button class="secondary" onclick="updStatus()">Cập nhật ReqMemberRegisterUpdStatus</button>
+      <button class="ghost" onclick="loadRegisters()">Tải danh sách Req_MemberRegister</button>
+      <span id="updStatus"></span>
+    </div>
+    <div class="table-wrap" id="regTable" style="margin-top:10px"></div>
+  </section>
+</main>
+<script src="/htc-common.js"></script>
+<script>
+const REG_COLS = [
+  "ReqMemberRegisterCodeSys", "ReqMemberRegisterCodeOS", "DLCodeRegis", "RegisterDate",
+  "CustomerName", "CustomerPhoneNo", "CustomerIDNo", "CustomerEmail", "CarNo", "VIN",
+  "TradeMarkName", "ModelName", "ReqMemberRegisterStatus", "Remark", "ApproveDTimeUTC", "CancelDTimeUTC", "LogLUDTimeUTC"
+];
+
+async function saveRegister() {
+  const payload = {
+    GwUserCode: document.getElementById("gwUser").value,
+    GwPassword: document.getElementById("gwPass").value,
+    Req_MemberRegister: {
+      ReqMemberRegisterCodeOS: document.getElementById("rCodeOs").value,
+      DLCodeRegis: document.getElementById("rDl").value,
+      CustomerName: document.getElementById("rName").value,
+      CustomerPhoneNo: document.getElementById("rPhone").value,
+      CustomerIDNo: document.getElementById("rIdNo").value,
+      CustomerEmail: document.getElementById("rEmail").value,
+      CarNo: document.getElementById("rCarNo").value,
+      VIN: document.getElementById("rVin").value,
+      TradeMarkName: "OTHER_WILL_BE_FORCED_TO_HYUNDAI",
+      ModelName: document.getElementById("rModel").value,
+      CustomerAddress: document.getElementById("rAddr").value
+    }
+  };
+  const r = await HTC.postJson("/api/Membership/ReqMemberRegisterSave", payload);
+  const ok = r.status === 200 && r.data && r.data.Message === "0";
+  if (ok && r.data.Req_MemberRegister) {
+    const codeSys = r.data.Req_MemberRegister.ReqMemberRegisterCodeSys;
+    document.getElementById("uCodeSys").value = codeSys;
+    HTC.setStatus("saveStatus", true, "Lưu thành công CodeSys=" + codeSys);
+    await loadRegisters();
+  } else {
+    HTC.setStatus("saveStatus", false, "Lỗi: " + (r.data && r.data.Message ? r.data.Message : r.status));
+  }
+}
+
+async function updStatus() {
+  const payload = {
+    GwUserCode: document.getElementById("gwUser").value,
+    GwPassword: document.getElementById("gwPass").value,
+    Req_MemberRegister: {
+      ReqMemberRegisterCodeSys: document.getElementById("uCodeSys").value,
+      ReqMemberRegisterStatus: document.getElementById("uStatus").value
+    }
+  };
+  const r = await HTC.postJson("/api/Membership/ReqMemberRegisterUpdStatus", payload);
+  const ok = r.status === 200 && r.data && r.data.Success === true;
+  if (ok) {
+    const msg = r.data.Data && r.data.Data.RT_Req_MemberRegister_HyundaiMe
+      ? r.data.Data.RT_Req_MemberRegister_HyundaiMe.message : "OK";
+    HTC.setStatus("updStatus", true, "Cập nhật thành công: " + msg);
+    await loadRegisters();
+  } else {
+    HTC.setStatus("updStatus", false, "Lỗi: " + (r.data && r.data.Message ? r.data.Message : r.status));
+  }
+}
+
+async function loadRegisters() {
+  const r = await HTC.getJson("/api/Membership/ReqMemberRegister");
+  if (r.status === 200 && r.data) {
+    HTC.renderTable("regTable", r.data.items || [], REG_COLS);
+  }
+}
+
+loadRegisters();
+</script>
+</body>
+</html>

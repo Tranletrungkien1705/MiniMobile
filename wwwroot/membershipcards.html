@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Thẻ hội viên — Crd_Card</title>
+  <link rel="stylesheet" href="/htc-common.css" />
+</head>
+<body>
+<header>
+  <h1>Thẻ hội viên (port 1:1 HTCReportController.cs — Crd_Card)</h1>
+  <nav>
+    <a href="/">Trang chủ</a>
+    <a href="/serviceapp.html">Đặt hẹn</a>
+    <a href="/servicereminders.html">Nhắc bảo dưỡng</a>
+    <a href="/membershipcards.html" class="active">Thẻ hội viên</a>
+    <a href="/membership-register.html">Đăng ký HV</a>
+    <a href="/htcreport.html">14 Báo cáo DMS/Loyalty</a>
+    <a href="/htchmobile.html">HTC Website/Tablet</a>
+  </nav>
+</header>
+<main>
+  <section class="card">
+    <h2>POST /api/HTCReport/GetMembershipCards (đủ 39 cột đang bật của Membership_GetMembershipCards)</h2>
+    <div class="grid">
+      <label>GwUserCode <input id="gwUser" value="HTC.TV.MobileApp.API" /></label>
+      <label>GwPassword <input id="gwPass" value="HTC.TV.MobileApp.API" /></label>
+      <label>FromDate <input id="fFrom" value="2026-01-01 00:00:00" /></label>
+      <label>ToDate <input id="fTo" value="2026-12-31 23:59:59" /></label>
+      <label>Count (0 = Max 12345600) <input id="fCount" type="number" value="0" /></label>
+    </div>
+    <div class="actions">
+      <button onclick="loadCards()">Tra cứu GetMembershipCards</button>
+      <span id="cardStatus"></span>
+    </div>
+    <div class="table-wrap" id="cardTable" style="margin-top:10px"></div>
+  </section>
+</main>
+<script src="/htc-common.js"></script>
+<script>
+const CARD_COLS_39 = [
+  "MemberNo", "CardNo", "CardType", "CardTypeName", "CardSourceCode",
+  "PointsInThePeriod", "TotalAmountMember", "TotalSpentAmountMember", "Balance",
+  "CustomerCode", "CustomerName", "CustomerIDCardNo", "CustomerGender", "DateOfBirth", "CustomerMobile", "CustomerAddress",
+  "ProvinceCode", "ProvinceName", "DistrictCode", "DistrictName",
+  "PlateNo", "VIN", "TradeMarkCode", "ModelCode", "ModelName",
+  "EffDateStart", "EffDateEnd", "CardStatus", "MemberStatus", "DealerCode",
+  "CreateDateTime", "LogLUDateTime", "DeletionDateTime", "Remark", "DeletionStatus", "RegistrationDate",
+  "PointPurchaseAddCar", "PointBonus", "QtyVisitAvail"
+];
+
+async function loadCards() {
+  const payload = {
+    GwUserCode: document.getElementById("gwUser").value,
+    GwPassword: document.getElementById("gwPass").value,
+    FromDate: document.getElementById("fFrom").value,
+    ToDate: document.getElementById("fTo").value,
+    Count: Number(document.getElementById("fCount").value || 0)
+  };
+  const r = await HTC.postJson("/api/HTCReport/GetMembershipCards", payload);
+  const ok = r.status === 200 && r.data && r.data.Message === "0";
+  if (ok && r.data.MembershipCards) {
+    HTC.setStatus("cardStatus", true, "Message=0 | ItemCount=" + r.data.MembershipCards.ItemCount + " | Hiển thị=" + (r.data.MembershipCards.Items || []).length);
+    HTC.renderTable("cardTable", r.data.MembershipCards.Items || [], CARD_COLS_39);
+  } else {
+    HTC.setStatus("cardStatus", false, "Lỗi: " + (r.data && r.data.Message ? r.data.Message : r.status));
+    HTC.renderTable("cardTable", [], CARD_COLS_39);
+  }
+}
+
+loadCards();
+</script>
+</body>
+</html>

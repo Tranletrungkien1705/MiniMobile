@@ -1,0 +1,49 @@
+using Microsoft.EntityFrameworkCore;
+using MiniMobile.Models;
+
+namespace MiniMobile.Data;
+
+/// <summary>DbContext SQLite cho toàn bộ 4 Controller (23 actions) của MiniMobile.</summary>
+public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+{
+    // 1. AppointmentServiceController
+    public DbSet<SerAppEntity> SerApps => Set<SerAppEntity>();
+
+    // 2. HTCReportController (DMS Sales + DMS Service + Loyalty Membership)
+    public DbSet<DlsDealCustomerEntity> DlsDealCustomers => Set<DlsDealCustomerEntity>();
+    public DbSet<SerRoEntity> SerRos => Set<SerRoEntity>();
+    public DbSet<CrdCardEntity> CrdCards => Set<CrdCardEntity>();
+    public DbSet<MstCardTypeEntity> MstCardTypes => Set<MstCardTypeEntity>();
+    public DbSet<CrdCardTransactionEntity> CrdCardTransactions => Set<CrdCardTransactionEntity>();
+    public DbSet<MstProgramEntity> MstPrograms => Set<MstProgramEntity>();
+    public DbSet<CrdMemberEntity> CrdMembers => Set<CrdMemberEntity>();
+    public DbSet<CrdMemberDiscountTransactionEntity> CrdMemberDiscountTransactions => Set<CrdMemberDiscountTransactionEntity>();
+    public DbSet<MstRankPolicyEntity> MstRankPolicies => Set<MstRankPolicyEntity>();
+    public DbSet<CrdCardCalcRankEntity> CrdCardCalcRanks => Set<CrdCardCalcRankEntity>();
+
+    // 3. MembershipController
+    public DbSet<ReqMemberRegisterEntity> ReqMemberRegisters => Set<ReqMemberRegisterEntity>();
+    public DbSet<ReqMemberRegisterAttachFileEntity> ReqMemberRegisterAttachFiles => Set<ReqMemberRegisterAttachFileEntity>();
+
+    // 4. HtcHmobileController (HTC Website + Tablet)
+    public DbSet<HtcWebNewsEntity> HtcWebNews => Set<HtcWebNewsEntity>();
+    public DbSet<HtcTabletNewsEntity> HtcTabletNews => Set<HtcTabletNewsEntity>();
+    public DbSet<HtcWebLocationDiscountEntity> HtcWebLocationDiscounts => Set<HtcWebLocationDiscountEntity>();
+    public DbSet<HtcWebPriceOptionEntity> HtcWebPriceOptions => Set<HtcWebPriceOptionEntity>();
+    public DbSet<HtcWebProductEntity> HtcWebProducts => Set<HtcWebProductEntity>();
+    public DbSet<HtcWebPropertyEntity> HtcWebProperties => Set<HtcWebPropertyEntity>();
+    public DbSet<HtcWebVersionEntity> HtcWebVersions => Set<HtcWebVersionEntity>();
+    public DbSet<HtcWebSpecEntity> HtcWebSpecs => Set<HtcWebSpecEntity>();
+    public DbSet<HtcWebSpecDetailEntity> HtcWebSpecDetails => Set<HtcWebSpecDetailEntity>();
+    public DbSet<HtcWebColorEntity> HtcWebColors => Set<HtcWebColorEntity>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<SerAppEntity>().HasIndex(x => x.AppNo);
+        modelBuilder.Entity<SerRoEntity>().HasIndex(x => x.ROID);
+        modelBuilder.Entity<CrdCardEntity>().HasIndex(x => x.CardNo);
+        modelBuilder.Entity<ReqMemberRegisterEntity>().HasIndex(x => x.ReqMemberRegisterCodeSys);
+        modelBuilder.Entity<ReqMemberRegisterAttachFileEntity>().HasIndex(x => x.ReqMemberRegisterCodeSys);
+    }
+}

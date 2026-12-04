@@ -1,7 +1,9 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using MiniMobile.Data;
 using MiniMobile.Services;
 using Serilog;
 
@@ -32,7 +34,29 @@ builder.Services.AddAuthorization();
 builder.Services.AddHttpClient();
 builder.Services.AddFleetObs();
 
+// CSDL SQLite cho 4 Controller port 1:1 (23 actions) — hỗ trợ ConnectionStrings__DefaultConnection
+var connStr = builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
+    ?? "Data Source=minimobile.db";
+builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlite(connStr));
+
+// MVC Controllers giữ nguyên PascalCase cho hợp đồng JSON 1:1 của HTC Mobile WebAPI
+builder.Services.AddControllers()
+    .AddJsonOptions(o =>
+    {
+        o.JsonSerializerOptions.PropertyNamingPolicy = null;
+        o.JsonSerializerOptions.PropertyNameCaseInsensitive = true;
+    });
+
 var app = builder.Build();
+
+// Khởi tạo DB + MigrateSqliteAuto (chống bẫy #28 EnsureCreated NO-OP) + Seed dữ liệu mẫu
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    Seeder.Initialize(db);
+}
+
 app.UseFleetObs();
 FleetObs.ReportLicense(ssoAuthority, "minimobile");
 app.UseDefaultFiles();
@@ -105,6 +129,8 @@ app.MapGet("/api/home", async (ClaimsPrincipal u, IHttpClientFactory hf) =>
         }
     });
 }).RequireAuthorization();
+
+app.MapControllers();
 
 app.Run();
 
