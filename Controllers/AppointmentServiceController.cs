@@ -36,19 +36,31 @@ public class AppointmentServiceController(AppDbContext db) : ControllerBase
         {
             HtcMobileGuards.CheckGatewayAuthentication_OS(input.GwUserCode, input.GwPassword, errParams);
 
-            if (string.IsNullOrWhiteSpace(input.strDealerCode))
-                throw new HtcMobileException("ErrERP.HTCMobile.CreateServiceApp_DealerCodeRequired", errParams);
+            if (string.IsNullOrWhiteSpace(input.strCustomerName))
+                throw new HtcMobileException("HTCMobileTVO_Ser_App_Create_Check_InvalidCustomerName", errParams);
+            if (string.IsNullOrWhiteSpace(input.strCustomerMobile))
+                throw new HtcMobileException("HTCMobileTVO_Ser_App_Create_Check_InvalidCustomerMobile", errParams);
+            if (string.IsNullOrWhiteSpace(input.strCustomerAddress))
+                throw new HtcMobileException("HTCMobileTVO_Ser_App_Create_Check_InvalidCustomerAddress", errParams);
             if (string.IsNullOrWhiteSpace(input.strPlateNo))
-                throw new HtcMobileException("ErrERP.HTCMobile.CreateServiceApp_PlateNoRequired", errParams);
+                throw new HtcMobileException("HTCMobileTVO_Ser_App_Create_Check_InvalidPlateNo", errParams);
+            if (string.IsNullOrWhiteSpace(input.strTradeMarkCode))
+                throw new HtcMobileException("HTCMobileTVO_Ser_App_Create_Check_InvalidTradeMarkCode", errParams);
+            if (string.IsNullOrWhiteSpace(input.strAppDateTime))
+                throw new HtcMobileException("HTCMobileTVO_Ser_App_Create_Check_InvalidAppDateTime", errParams);
+            if (string.IsNullOrWhiteSpace(input.strAppTime))
+                throw new HtcMobileException("HTCMobileTVO_Ser_App_Create_Check_InvalidAppTime", errParams);
+            if (string.IsNullOrWhiteSpace(input.strCusRequest))
+                throw new HtcMobileException("HTCMobileTVO_Ser_App_Create_Check_InvalidCusRequest", errParams);
+            if (string.IsNullOrWhiteSpace(input.strDealerCode))
+                throw new HtcMobileException("HTCMobileTVO_Ser_App_Create_Check_InvalidDealerCode", errParams);
 
-            var stdAppDate = string.IsNullOrWhiteSpace(input.strAppDateTime)
-                ? DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")
-                : HtcMobileGuards.StdDTime(input.strAppDateTime);
+            var stdAppDate = HtcMobileGuards.StdDTime(input.strAppDateTime);
 
             var dealer = input.strDealerCode.Trim();
             var todayPrefix = $"{dealer}-{DateTime.Now:yyMMdd}";
             var existingToday = await db.SerApps
-                .CountAsync(x => EF.Functions.Like(x.AppNo, todayPrefix + "%"));
+                .CountAsync(x => x.AppNo.StartsWith(todayPrefix));
             var appNo = $"{todayPrefix}{(existingToday + 1):D3}";
             var appCode = $"APP{DateTime.Now:yyyyMMddHHmmssfff}";
             var now = DateTime.Now;
@@ -164,7 +176,8 @@ public class AppointmentServiceController(AppDbContext db) : ControllerBase
     public async Task<IActionResult> GetByAppNo(string appNo)
     {
         if (string.IsNullOrWhiteSpace(appNo)) return BadRequest(new { error = "AppNo không hợp lệ." });
-        var row = await db.SerApps.AsNoTracking().FirstOrDefaultAsync(x => EF.Functions.Like(x.AppNo, appNo.Trim()));
+        var appNoUpper = appNo.Trim().ToUpperInvariant();
+        var row = await db.SerApps.AsNoTracking().FirstOrDefaultAsync(x => x.AppNo.ToUpper() == appNoUpper);
         if (row == null) return NotFound(new { error = $"Không tìm thấy lịch hẹn AppNo={appNo}" });
         return Ok(new
         {
@@ -199,7 +212,8 @@ public class AppointmentServiceController(AppDbContext db) : ControllerBase
     public async Task<IActionResult> ConfirmServiceApp(string appNo)
     {
         if (string.IsNullOrWhiteSpace(appNo)) return BadRequest(new { error = "AppNo không hợp lệ." });
-        var row = await db.SerApps.FirstOrDefaultAsync(x => EF.Functions.Like(x.AppNo, appNo.Trim()));
+        var appNoUpper = appNo.Trim().ToUpperInvariant();
+        var row = await db.SerApps.FirstOrDefaultAsync(x => x.AppNo.ToUpper() == appNoUpper);
         if (row == null) return NotFound(new { error = $"Không tìm thấy lịch hẹn AppNo={appNo}" });
         row.AppStatus = "2";
         row.LogLUDTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");

@@ -493,7 +493,10 @@ public class HTCReportController(AppDbContext db) : ControllerBase
 
             var query = db.CrdMembers.AsNoTracking().AsQueryable();
             if (!string.IsNullOrWhiteSpace(input.MemberNo))
-                query = query.Where(x => EF.Functions.Like(x.MemberNo, input.MemberNo.Trim()));
+            {
+                var memberNoUpper = input.MemberNo.Trim().ToUpperInvariant();
+                query = query.Where(x => x.MemberNo.ToUpper() == memberNoUpper);
+            }
 
             var all = await query.OrderBy(x => x.Id).ToListAsync();
             var matched = all.Where(x => HtcMobileGuards.InDateRange(x.LogLUDateTime, fromDate, toDate)).ToList();
@@ -537,7 +540,10 @@ public class HTCReportController(AppDbContext db) : ControllerBase
 
             var query = db.CrdMemberDiscountTransactions.AsNoTracking().AsQueryable();
             if (!string.IsNullOrWhiteSpace(input.MemberNo))
-                query = query.Where(x => x.MemberNo != null && EF.Functions.Like(x.MemberNo, input.MemberNo.Trim()));
+            {
+                var memberNoUpper = input.MemberNo.Trim().ToUpperInvariant();
+                query = query.Where(x => x.MemberNo != null && x.MemberNo.ToUpper() == memberNoUpper);
+            }
 
             var all = await query.OrderByDescending(x => x.AutoId).ToListAsync();
             var matched = all.Where(x => HtcMobileGuards.InDateRange(x.LogLUDateTime, fromDate, toDate)).ToList();

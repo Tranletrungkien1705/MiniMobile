@@ -13,4 +13,9 @@
     <PackageReference Include="Serilog.Sinks.OpenSearch" Version="1.3.0" />
     <PackageReference Include="StackExchange.Redis" Version="2.7.33" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="MiniMobile.Tests/**/*.cs" />
+    <Content Remove="MiniMobile.Tests/**/*" />
+    <None Remove="MiniMobile.Tests/**/*" />
+  </ItemGroup>
 </Project>

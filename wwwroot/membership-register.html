@@ -5,6 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Đăng ký hội viên — Req_MemberRegister</title>
   <link rel="stylesheet" href="/htc-common.css" />
+  <style>
+    .attach-box { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px; }
+    .attach-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+    .attach-card { background: #f8fafd; border: 1px solid var(--border); border-radius: 6px; padding: 10px; }
+    .attach-card h3 { margin: 0 0 8px; font-size: 13px; color: var(--accent); }
+    .attach-row { display: grid; grid-template-columns: 78px 1fr 1fr auto; gap: 6px; align-items: end; }
+    .attach-list { margin: 8px 0 0; padding: 0; list-style: none; font-size: 12px; }
+    .attach-list li { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 4px 6px; background: #fff; border: 1px solid #e5ebf3; border-radius: 4px; margin-bottom: 4px; }
+    .btn-sm { padding: 4px 8px; font-size: 12px; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 1000; }
+    .modal-backdrop.open { display: flex; }
+    .modal-dialog { background: #fff; border-radius: 10px; max-width: 1100px; width: 100%; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 20px 50px rgba(0,0,0,0.28); }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: var(--accent); color: #fff; border-radius: 10px 10px 0 0; }
+    .modal-head h3 { margin: 0; font-size: 15px; }
+    .modal-body { padding: 16px; overflow-y: auto; }
+    .detail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin-bottom: 14px; }
+    .detail-item { background: #f8fafd; border: 1px solid #e6ecf5; border-radius: 5px; padding: 6px 8px; font-size: 12px; }
+    .detail-item .k { color: var(--muted); font-size: 11px; font-weight: 600; }
+    .detail-item .v { color: var(--ink); word-break: break-word; margin-top: 2px; }
+  </style>
 </head>
 <body>
 <header>
@@ -29,13 +49,67 @@
       <label>Đại lý (DLCodeRegis) <input id="rDl" value="HTC.HN01" /></label>
       <label>Tên KH (CustomerName) <input id="rName" value="Vũ Minh Quang" /></label>
       <label>SĐT (CustomerPhoneNo) <input id="rPhone" value="0977665544" /></label>
+      <label>Ngày sinh (CustomerDateOfBirth) <input id="rDob" value="1993-05-19" placeholder="yyyy-MM-dd" /></label>
+      <label>Mã giới tính (GenderCode)
+        <select id="rGenderCode" onchange="syncGenderName()">
+          <option value="M">M</option>
+          <option value="F">F</option>
+          <option value="O">O</option>
+        </select>
+      </label>
+      <label>Giới tính (GenderName) <input id="rGenderName" value="Nam" /></label>
       <label>CCCD/MST (CustomerIDNo) <input id="rIdNo" value="001093001122" /></label>
       <label>Email (CustomerEmail) <input id="rEmail" value="quang.vm@example.com" /></label>
+      <label>Địa chỉ (CustomerAddress) <input id="rAddr" value="50 Hoàng Quốc Việt, Hà Nội" /></label>
+      <label>Mã tỉnh/TP (ProvinceCode) <input id="rProvCode" value="01" /></label>
+      <label>Tên tỉnh/TP (ProvinceName) <input id="rProvName" value="Hà Nội" /></label>
+      <label>Mã quận/huyện (DistrictCode) <input id="rDistCode" value="005" /></label>
+      <label>Tên quận/huyện (DistrictName) <input id="rDistName" value="Cầu Giấy" /></label>
       <label>Biển số (CarNo) <input id="rCarNo" value="30M-112.23" /></label>
       <label>VIN <input id="rVin" value="RLUA241BBN0009911" /></label>
+      <label>Thương hiệu nhập (TradeMarkName — server ép HYUNDAI) <input id="rTradeMark" value="KIA" /></label>
       <label>Model (ModelName) <input id="rModel" value="Hyundai Accent 2026" /></label>
-      <label>Địa chỉ (CustomerAddress) <input id="rAddr" value="50 Hoàng Quốc Việt, Hà Nội" /></label>
+      <label>Mã HV giới thiệu (MemberNoIntro) <input id="rIntro" value="" placeholder="VD: MB00001" /></label>
+      <label>Ghi chú (Remark) <input id="rRemark" value="Đăng ký hội viên mới qua HyundaiMe" /></label>
     </div>
+
+    <div class="attach-box">
+      <div class="attach-grid">
+        <div class="attach-card">
+          <h3>Tệp CCCD/CMND (Lst_Req_MemberRegisterIDAttachFile)</h3>
+          <div class="attach-row">
+            <label>Loại <input id="idFileType" value="IMAGE" /></label>
+            <label>Tên tệp <input id="idFileName" value="cccd_mat_truoc.jpg" /></label>
+            <label>Đường dẫn <input id="idFilePath" value="/uploads/id/cccd_mat_truoc.jpg" /></label>
+            <button type="button" class="ghost btn-sm" onclick="addFile('ID')">+ Thêm</button>
+          </div>
+          <ul id="idFileList" class="attach-list"></ul>
+        </div>
+
+        <div class="attach-card">
+          <h3>Tệp xe/Đăng ký xe (Lst_Req_MemberRegisterVehicleAttachFile)</h3>
+          <div class="attach-row">
+            <label>Loại <input id="vehFileType" value="IMAGE" /></label>
+            <label>Tên tệp <input id="vehFileName" value="dang_ky_xe.jpg" /></label>
+            <label>Đường dẫn <input id="vehFilePath" value="/uploads/vehicle/dang_ky_xe.jpg" /></label>
+            <button type="button" class="ghost btn-sm" onclick="addFile('VEHICLE')">+ Thêm</button>
+          </div>
+          <ul id="vehFileList" class="attach-list"></ul>
+        </div>
+
+        <div class="attach-card">
+          <h3>Tệp đính kèm khác (Lst_Req_MemberRegisterAttachFile)</h3>
+          <div class="attach-row">
+            <label>Loại <input id="othFileType" value="PDF" /></label>
+            <label>Tên tệp <input id="othFileName" value="phieu_xac_nhan.pdf" /></label>
+            <label>Đường dẫn <input id="othFilePath" value="/uploads/other/phieu_xac_nhan.pdf" /></label>
+            <button type="button" class="ghost btn-sm" onclick="addFile('OTHER')">+ Thêm</button>
+          </div>
+          <ul id="othFileList" class="attach-list"></ul>
+        </div>
+      </div>
+    </div>
+
     <div class="actions">
       <button onclick="saveRegister()">Lưu ReqMemberRegisterSave</button>
       <span id="saveStatus"></span>
@@ -43,7 +117,7 @@
   </section>
 
   <section class="card">
-    <h2>2. Cập nhật trạng thái — POST /api/Membership/ReqMemberRegisterUpdStatus</h2>
+    <h2>2. Cập nhật trạng thái &amp; Tra cứu — ReqMemberRegisterUpdStatus / GET ReqMemberRegister</h2>
     <div class="grid">
       <label>Mã hệ thống (ReqMemberRegisterCodeSys) <input id="uCodeSys" value="RQMEMRGCS.HN01.00001" /></label>
       <label>Trạng thái mới
@@ -55,22 +129,118 @@
           <option value="PENDING">PENDING (Chờ xử lý)</option>
         </select>
       </label>
+      <label>Lọc từ khóa q (CodeSys / Tên KH / Biển số / VIN)
+        <input id="fQ" placeholder="VD: Vũ Minh Quang hoặc 30M..." onkeydown="if(event.key==='Enter')loadRegisters()" />
+      </label>
+      <label>Lọc trạng thái (status)
+        <select id="fStatus" onchange="loadRegisters()">
+          <option value="">-- Tất cả --</option>
+          <option value="PENDING">PENDING</option>
+          <option value="APPROVE">APPROVE</option>
+          <option value="FINISH">FINISH</option>
+          <option value="CANCEL">CANCEL</option>
+          <option value="REJECT">REJECT</option>
+        </select>
+      </label>
     </div>
     <div class="actions">
       <button class="secondary" onclick="updStatus()">Cập nhật ReqMemberRegisterUpdStatus</button>
-      <button class="ghost" onclick="loadRegisters()">Tải danh sách Req_MemberRegister</button>
+      <button class="ghost" onclick="loadRegisters()">Lọc / Tải danh sách Req_MemberRegister</button>
+      <button class="ghost" onclick="openDetail(document.getElementById('uCodeSys').value)">Xem chi tiết 39 cột</button>
       <span id="updStatus"></span>
     </div>
     <div class="table-wrap" id="regTable" style="margin-top:10px"></div>
   </section>
 </main>
+
+<div id="detailModal" class="modal-backdrop" role="dialog" aria-modal="true" onclick="if(event.target===this)closeModal()">
+  <div class="modal-dialog">
+    <div class="modal-head">
+      <h3 id="modalTitle">Chi tiết đăng ký hội viên (39 cột + 3 nhóm tệp)</h3>
+      <button type="button" class="ghost btn-sm" onclick="closeModal()">Đóng</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
 <script src="/htc-common.js"></script>
 <script>
 const REG_COLS = [
   "ReqMemberRegisterCodeSys", "ReqMemberRegisterCodeOS", "DLCodeRegis", "RegisterDate",
-  "CustomerName", "CustomerPhoneNo", "CustomerIDNo", "CustomerEmail", "CarNo", "VIN",
-  "TradeMarkName", "ModelName", "ReqMemberRegisterStatus", "Remark", "ApproveDTimeUTC", "CancelDTimeUTC", "LogLUDTimeUTC"
+  "CustomerName", "CustomerPhoneNo", "CustomerDateOfBirth", "GenderName", "CustomerIDNo",
+  "CustomerEmail", "ProvinceName", "DistrictName", "CarNo", "VIN",
+  "TradeMarkName", "ModelName", "MemberNoIntro", "ReqMemberRegisterStatus", "Remark",
+  "ApproveDTimeUTC", "CancelDTimeUTC", "LogLUDTimeUTC"
 ];
+
+const ALL_39_COLS = [
+  "ReqMemberRegisterCodeSys", "NetworkID", "OrgID", "ReqMemberRegisterCode", "ReqMemberRegisterCodeOS",
+  "DLCodeRegis", "RegisterDate", "VIN", "CarNo", "TradeMarkName", "ModelName",
+  "CustomerName", "CustomerPhoneNo", "CustomerDateOfBirth", "CustomerIDNo", "CustomerEmail",
+  "CustomerAddress", "GenderCode", "GenderName", "ProvinceCode", "ProvinceName",
+  "DistrictCode", "DistrictName", "MemberNoIntro", "FlagIsSyncDMS", "SyncDMSDTime",
+  "SyncDMSError", "CreateDTimeUTC", "CreateBy", "LUDTimeUTC", "LUBy",
+  "ApproveDTimeUTC", "ApproveBy", "CancelDTimeUTC", "CancelBy",
+  "ReqMemberRegisterStatus", "Remark", "LogLUDTimeUTC", "LogLUBy"
+];
+
+const attachFiles = { ID: [], VEHICLE: [], OTHER: [] };
+const groupMeta = {
+  ID: { typeId: "idFileType", nameId: "idFileName", pathId: "idFilePath", listId: "idFileList" },
+  VEHICLE: { typeId: "vehFileType", nameId: "vehFileName", pathId: "vehFilePath", listId: "vehFileList" },
+  OTHER: { typeId: "othFileType", nameId: "othFileName", pathId: "othFileList" }
+};
+
+function syncGenderName() {
+  const code = document.getElementById("rGenderCode").value;
+  const map = { M: "Nam", F: "Nữ", O: "Khác" };
+  document.getElementById("rGenderName").value = map[code] || "";
+}
+
+function addFile(group) {
+  const m = groupMeta[group];
+  const fileType = document.getElementById(m.typeId).value.trim();
+  const fileName = document.getElementById(m.nameId).value.trim();
+  const filePath = document.getElementById(m.pathId).value.trim();
+  if (!fileName && !filePath) return;
+  attachFiles[group].push({
+    Idx: attachFiles[group].length + 1,
+    FileType: fileType || "IMAGE",
+    FileName: fileName,
+    FilePath: filePath
+  });
+  renderFileList(group);
+}
+
+function removeFile(group, idx) {
+  attachFiles[group].splice(idx, 1);
+  attachFiles[group].forEach(function (f, i) { f.Idx = i + 1; });
+  renderFileList(group);
+}
+
+function renderFileList(group) {
+  const m = groupMeta[group];
+  const ul = document.getElementById(m.listId);
+  const items = attachFiles[group];
+  if (!items.length) {
+    ul.innerHTML = "<li style='color:#5c6b80'>Chưa thêm vào danh sách (nếu ô nhập có giá trị sẽ tự gửi kèm 1 tệp).</li>";
+    return;
+  }
+  ul.innerHTML = items.map(function (f, i) {
+    return "<li><span><b>" + HTC.esc(f.FileType) + "</b> — " + HTC.esc(f.FileName) + " (" + HTC.esc(f.FilePath) + ")</span>"
+      + "<button type='button' class='ghost btn-sm' onclick=\"removeFile('" + group + "'," + i + ")\">Xóa</button></li>";
+  }).join("");
+}
+
+function collectGroupFiles(group) {
+  if (attachFiles[group].length > 0) return attachFiles[group].slice();
+  const m = groupMeta[group];
+  const fileType = document.getElementById(m.typeId).value.trim();
+  const fileName = document.getElementById(m.nameId).value.trim();
+  const filePath = document.getElementById(m.pathId).value.trim();
+  if (!fileName && !filePath) return [];
+  return [{ Idx: 1, FileType: fileType || "IMAGE", FileName: fileName, FilePath: filePath }];
+}
 
 async function saveRegister() {
   const payload = {
@@ -81,14 +251,26 @@ async function saveRegister() {
       DLCodeRegis: document.getElementById("rDl").value,
       CustomerName: document.getElementById("rName").value,
       CustomerPhoneNo: document.getElementById("rPhone").value,
+      CustomerDateOfBirth: document.getElementById("rDob").value,
+      GenderCode: document.getElementById("rGenderCode").value,
+      GenderName: document.getElementById("rGenderName").value,
       CustomerIDNo: document.getElementById("rIdNo").value,
       CustomerEmail: document.getElementById("rEmail").value,
+      CustomerAddress: document.getElementById("rAddr").value,
+      ProvinceCode: document.getElementById("rProvCode").value,
+      ProvinceName: document.getElementById("rProvName").value,
+      DistrictCode: document.getElementById("rDistCode").value,
+      DistrictName: document.getElementById("rDistName").value,
       CarNo: document.getElementById("rCarNo").value,
       VIN: document.getElementById("rVin").value,
-      TradeMarkName: "OTHER_WILL_BE_FORCED_TO_HYUNDAI",
+      TradeMarkName: document.getElementById("rTradeMark").value,
       ModelName: document.getElementById("rModel").value,
-      CustomerAddress: document.getElementById("rAddr").value
-    }
+      MemberNoIntro: document.getElementById("rIntro").value,
+      Remark: document.getElementById("rRemark").value
+    },
+    Lst_Req_MemberRegisterIDAttachFile: collectGroupFiles("ID"),
+    Lst_Req_MemberRegisterVehicleAttachFile: collectGroupFiles("VEHICLE"),
+    Lst_Req_MemberRegisterAttachFile: collectGroupFiles("OTHER")
   };
   const r = await HTC.postJson("/api/Membership/ReqMemberRegisterSave", payload);
   const ok = r.status === 200 && r.data && r.data.Message === "0";
@@ -123,13 +305,84 @@ async function updStatus() {
   }
 }
 
+function renderRegisterTable(items) {
+  const el = document.getElementById("regTable");
+  if (!items || !items.length) {
+    el.innerHTML = "<div style='padding:12px;color:#5c6b80'>Không có dữ liệu phù hợp.</div>";
+    return;
+  }
+  let html = "<table><thead><tr><th>Thao tác</th>"
+    + REG_COLS.map(function (c) { return "<th>" + HTC.esc(c) + "</th>"; }).join("")
+    + "</tr></thead><tbody>";
+  for (const row of items) {
+    const code = row.ReqMemberRegisterCodeSys || "";
+    html += "<tr><td><button type='button' class='ghost btn-sm' onclick=\"openDetail('" + HTC.esc(code) + "')\">Chi tiết</button></td>"
+      + REG_COLS.map(function (c) { return "<td>" + HTC.esc(row[c]) + "</td>"; }).join("")
+      + "</tr>";
+  }
+  html += "</tbody></table>";
+  el.innerHTML = html;
+}
+
 async function loadRegisters() {
-  const r = await HTC.getJson("/api/Membership/ReqMemberRegister");
+  const q = document.getElementById("fQ").value.trim();
+  const status = document.getElementById("fStatus").value.trim();
+  const url = "/api/Membership/ReqMemberRegister?q=" + encodeURIComponent(q) + "&status=" + encodeURIComponent(status);
+  const r = await HTC.getJson(url);
   if (r.status === 200 && r.data) {
-    HTC.renderTable("regTable", r.data.items || [], REG_COLS);
+    renderRegisterTable(r.data.items || []);
   }
 }
 
+function renderAttachSection(title, list) {
+  let html = "<h4 style='margin:12px 0 6px;color:var(--accent)'>" + HTC.esc(title) + " (" + (list ? list.length : 0) + ")</h4>";
+  if (!list || !list.length) {
+    return html + "<div style='color:#5c6b80;font-size:12px'>Không có tệp đính kèm.</div>";
+  }
+  const cols = ["Idx", "FileType", "FileName", "FilePath", "NetworkID", "OrgID", "LogLUDTimeUTC", "LogLUBy"];
+  html += "<div class='table-wrap'><table><thead><tr>" + cols.map(function (c) { return "<th>" + HTC.esc(c) + "</th>"; }).join("") + "</tr></thead><tbody>";
+  for (const f of list) {
+    html += "<tr>" + cols.map(function (c) { return "<td>" + HTC.esc(f[c]) + "</td>"; }).join("") + "</tr>";
+  }
+  html += "</tbody></table></div>";
+  return html;
+}
+
+async function openDetail(codeSys) {
+  const clean = (codeSys || "").trim();
+  if (!clean) return;
+  document.getElementById("uCodeSys").value = clean;
+  const r = await HTC.getJson("/api/Membership/ReqMemberRegister/" + encodeURIComponent(clean));
+  const modal = document.getElementById("detailModal");
+  const title = document.getElementById("modalTitle");
+  const body = document.getElementById("modalBody");
+  if (r.status !== 200 || !r.data || !r.data.Req_MemberRegister) {
+    title.textContent = "Không tìm thấy " + clean;
+    body.innerHTML = "<div class='status err'>Lỗi HTTP " + r.status + "</div>";
+    modal.classList.add("open");
+    return;
+  }
+  const reg = r.data.Req_MemberRegister;
+  title.textContent = "Chi tiết " + reg.ReqMemberRegisterCodeSys + " (39 cột + 3 nhóm tệp)";
+  let html = "<div class='detail-grid'>";
+  for (const col of ALL_39_COLS) {
+    html += "<div class='detail-item'><div class='k'>" + HTC.esc(col) + "</div><div class='v'>" + HTC.esc(reg[col]) + "</div></div>";
+  }
+  html += "</div>";
+  html += renderAttachSection("Lst_Req_MemberRegisterIDAttachFile (CCCD/CMND)", r.data.Lst_Req_MemberRegisterIDAttachFile);
+  html += renderAttachSection("Lst_Req_MemberRegisterVehicleAttachFile (Giấy tờ xe)", r.data.Lst_Req_MemberRegisterVehicleAttachFile);
+  html += renderAttachSection("Lst_Req_MemberRegisterAttachFile (Tệp khác)", r.data.Lst_Req_MemberRegisterAttachFile);
+  body.innerHTML = html;
+  modal.classList.add("open");
+}
+
+function closeModal() {
+  document.getElementById("detailModal").classList.remove("open");
+}
+
+renderFileList("ID");
+renderFileList("VEHICLE");
+renderFileList("OTHER");
 loadRegisters();
 </script>
 </body>

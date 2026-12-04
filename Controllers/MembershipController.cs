@@ -53,8 +53,9 @@ public class MembershipController(AppDbContext db) : ControllerBase
                 ? $"MMP{DateTime.Now:yyyyMMddHHmmssff}"
                 : req.ReqMemberRegisterCodeOS.Trim();
 
+            var codeSysUpper = codeSys.ToUpperInvariant();
             var entity = await db.ReqMemberRegisters
-                .FirstOrDefaultAsync(x => EF.Functions.Like(x.ReqMemberRegisterCodeSys, codeSys));
+                .FirstOrDefaultAsync(x => x.ReqMemberRegisterCodeSys.ToUpper() == codeSysUpper);
 
             if (entity == null)
             {
@@ -106,7 +107,7 @@ public class MembershipController(AppDbContext db) : ControllerBase
 
             // Lưu lại 3 danh sách tệp đính kèm (ID / VEHICLE / OTHER)
             var oldFiles = await db.ReqMemberRegisterAttachFiles
-                .Where(f => EF.Functions.Like(f.ReqMemberRegisterCodeSys, codeSys))
+                .Where(f => f.ReqMemberRegisterCodeSys.ToUpper() == codeSysUpper)
                 .ToListAsync();
             if (oldFiles.Count > 0) db.ReqMemberRegisterAttachFiles.RemoveRange(oldFiles);
 
@@ -198,9 +199,15 @@ public class MembershipController(AppDbContext db) : ControllerBase
 
             ReqMemberRegisterEntity? entity = null;
             if (!string.IsNullOrEmpty(codeSys))
-                entity = await db.ReqMemberRegisters.FirstOrDefaultAsync(x => EF.Functions.Like(x.ReqMemberRegisterCodeSys, codeSys));
+            {
+                var codeSysUpper = codeSys.ToUpperInvariant();
+                entity = await db.ReqMemberRegisters.FirstOrDefaultAsync(x => x.ReqMemberRegisterCodeSys.ToUpper() == codeSysUpper);
+            }
             if (entity == null && !string.IsNullOrEmpty(codeOs))
-                entity = await db.ReqMemberRegisters.FirstOrDefaultAsync(x => x.ReqMemberRegisterCodeOS != null && EF.Functions.Like(x.ReqMemberRegisterCodeOS, codeOs));
+            {
+                var codeOsUpper = codeOs.ToUpperInvariant();
+                entity = await db.ReqMemberRegisters.FirstOrDefaultAsync(x => x.ReqMemberRegisterCodeOS != null && x.ReqMemberRegisterCodeOS.ToUpper() == codeOsUpper);
+            }
 
             if (entity == null)
             {
@@ -273,15 +280,18 @@ public class MembershipController(AppDbContext db) : ControllerBase
     {
         var query = db.ReqMemberRegisters.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(status))
-            query = query.Where(x => x.ReqMemberRegisterStatus != null && EF.Functions.Like(x.ReqMemberRegisterStatus, status.Trim()));
+        {
+            var statusUpper = status.Trim().ToUpperInvariant();
+            query = query.Where(x => x.ReqMemberRegisterStatus != null && x.ReqMemberRegisterStatus.ToUpper() == statusUpper);
+        }
         if (!string.IsNullOrWhiteSpace(q))
         {
-            var pattern = $"%{q.Trim()}%";
+            var qUpper = q.Trim().ToUpperInvariant();
             query = query.Where(x =>
-                EF.Functions.Like(x.ReqMemberRegisterCodeSys, pattern)
-                || (x.CustomerName != null && EF.Functions.Like(x.CustomerName, pattern))
-                || (x.CarNo != null && EF.Functions.Like(x.CarNo, pattern))
-                || (x.VIN != null && EF.Functions.Like(x.VIN, pattern)));
+                x.ReqMemberRegisterCodeSys.ToUpper().Contains(qUpper)
+                || (x.CustomerName != null && x.CustomerName.ToUpper().Contains(qUpper))
+                || (x.CarNo != null && x.CarNo.ToUpper().Contains(qUpper))
+                || (x.VIN != null && x.VIN.ToUpper().Contains(qUpper)));
         }
         var items = await query.OrderByDescending(x => x.Id).ToListAsync();
         return Ok(new { itemCount = items.Count, items = items.Select(MapToDto) });
@@ -292,12 +302,14 @@ public class MembershipController(AppDbContext db) : ControllerBase
     public async Task<IActionResult> GetRegisterByCode(string codeSys)
     {
         if (string.IsNullOrWhiteSpace(codeSys)) return BadRequest(new { error = "codeSys không hợp lệ." });
+        var codeSysUpper = codeSys.Trim().ToUpperInvariant();
         var row = await db.ReqMemberRegisters.AsNoTracking()
-            .FirstOrDefaultAsync(x => EF.Functions.Like(x.ReqMemberRegisterCodeSys, codeSys.Trim()));
+            .FirstOrDefaultAsync(x => x.ReqMemberRegisterCodeSys.ToUpper() == codeSysUpper);
         if (row == null) return NotFound(new { error = $"Không tìm thấy yêu cầu {codeSys}" });
 
+        var rowCodeSysUpper = row.ReqMemberRegisterCodeSys.ToUpperInvariant();
         var files = await db.ReqMemberRegisterAttachFiles.AsNoTracking()
-            .Where(f => EF.Functions.Like(f.ReqMemberRegisterCodeSys, row.ReqMemberRegisterCodeSys))
+            .Where(f => f.ReqMemberRegisterCodeSys.ToUpper() == rowCodeSysUpper)
             .OrderBy(f => f.Idx)
             .ToListAsync();
 
