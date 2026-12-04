@@ -146,7 +146,7 @@
     <div class="actions">
       <button class="secondary" onclick="updStatus()">Cập nhật ReqMemberRegisterUpdStatus</button>
       <button class="ghost" onclick="loadRegisters()">Lọc / Tải danh sách Req_MemberRegister</button>
-      <button class="ghost" onclick="openDetail(document.getElementById('uCodeSys').value)">Xem chi tiết 39 cột</button>
+      <button type="button" class="ghost" id="btnOpenDetail">Xem chi tiết 39 cột</button>
       <span id="updStatus"></span>
     </div>
     <div class="table-wrap" id="regTable" style="margin-top:10px"></div>
@@ -188,7 +188,7 @@ const attachFiles = { ID: [], VEHICLE: [], OTHER: [] };
 const groupMeta = {
   ID: { typeId: "idFileType", nameId: "idFileName", pathId: "idFilePath", listId: "idFileList" },
   VEHICLE: { typeId: "vehFileType", nameId: "vehFileName", pathId: "vehFilePath", listId: "vehFileList" },
-  OTHER: { typeId: "othFileType", nameId: "othFileName", pathId: "othFileList" }
+  OTHER: { typeId: "othFileType", nameId: "othFileName", pathId: "othFilePath", listId: "othFileList" }
 };
 
 function syncGenderName() {
@@ -316,7 +316,7 @@ function renderRegisterTable(items) {
     + "</tr></thead><tbody>";
   for (const row of items) {
     const code = row.ReqMemberRegisterCodeSys || "";
-    html += "<tr><td><button type='button' class='ghost btn-sm' onclick=\"openDetail('" + HTC.esc(code) + "')\">Chi tiết</button></td>"
+    html += "<tr><td><button type=\"button\" class=\"ghost btn-sm btn-detail\" data-code=\"" + HTC.esc(code) + "\">Chi tiết</button></td>"
       + REG_COLS.map(function (c) { return "<td>" + HTC.esc(row[c]) + "</td>"; }).join("")
       + "</tr>";
   }
@@ -379,6 +379,16 @@ async function openDetail(codeSys) {
 function closeModal() {
   document.getElementById("detailModal").classList.remove("open");
 }
+
+document.getElementById("btnOpenDetail").addEventListener("click", function () {
+  openDetail(document.getElementById("uCodeSys").value);
+});
+
+document.getElementById("regTable").addEventListener("click", function (e) {
+  const btn = e.target.closest("button[data-code]");
+  if (!btn) return;
+  openDetail(btn.dataset.code);
+});
 
 renderFileList("ID");
 renderFileList("VEHICLE");
