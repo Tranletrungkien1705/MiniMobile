@@ -1,14 +1,14 @@
 /**
- * @fileoverview Màn hình Cấu hình Gateway API (CheckGatewayAuthentication_OS), MiniSSO RS256 và cổng WebAPI Home/Index.cshtml.
+ * @fileoverview Màn hình Cấu hình Kết nối DMS, Đăng nhập SSO và Nhật ký Trạng thái Dịch vụ.
  */
 import React, { useEffect, useState } from 'react';
 import { apiGet, getGatewayCreds, getSsoToken, saveGatewayCreds, setSsoToken, ssoLogin } from '../api';
+import DataTable from '../components/DataTable';
+import DetailDrawer from '../components/DetailDrawer';
+import { Icon } from '../components/EnterprisePrimitives';
 
 /**
- * Trang cấu hình thông tin xác thực Gateway, đăng nhập MiniSSO và truy cập nhanh Swagger / HTML 1:1.
- * @param {object} props
- * @param {(user: object|null) => void} [props.onSsoChange] Callback cập nhật trạng thái người dùng SSO lên App Shell
- * @returns {JSX.Element}
+ * Trang cấu hình thông tin xác thực kết nối DMS, đăng nhập SSO và theo dõi nhật ký dịch vụ.
  */
 export default function SsoGatewayPage({ onSsoChange }) {
   const [gw, setGw] = useState(getGatewayCreds);
@@ -16,15 +16,53 @@ export default function SsoGatewayPage({ onSsoChange }) {
   const [password, setPassword] = useState('Admin@123');
   const [me, setMe] = useState(null);
   const [health, setHealth] = useState(null);
+  const [logs, setLogs] = useState([]);
+  const [drawerLog, setDrawerLog] = useState(null);
+  const [probing, setProbing] = useState(false);
   const [flash, setFlash] = useState(null);
 
-  const loadStatus = async () => {
-    try {
-      const res = await fetch('/healthz');
-      setHealth(await res.text());
-    } catch {
-      setHealth('err');
+  const probeGatewayLogs = async () => {
+    setProbing(true);
+    const targets = [
+      { Id: 'LOG-01', Service: 'Kiểm tra sức khỏe hệ thống', Endpoint: '/healthz', Method: 'GET' },
+      { Id: 'LOG-02', Service: 'Tổng hợp KPI điều hành', Endpoint: '/api/ops/dashboard', Method: 'GET' },
+      { Id: 'LOG-03', Service: 'Danh mục đại lý & dòng xe', Endpoint: '/api/ops/pickers', Method: 'GET' },
+      { Id: 'LOG-04', Service: 'Dịch vụ lịch hẹn khách hàng', Endpoint: '/api/AppointmentService/ServiceApps', Method: 'GET' },
+      { Id: 'LOG-05', Service: 'Dịch vụ hồ sơ hội viên', Endpoint: '/api/Membership/ReqMemberRegister', Method: 'GET' }
+    ];
+    const results = [];
+    for (const t of targets) {
+      const started = performance.now();
+      try {
+        const res = await fetch(t.Endpoint);
+        const ms = Math.round(performance.now() - started);
+        results.push({
+          ...t,
+          StatusCode: res.status,
+          Status: res.ok ? 'Hoạt động bình thường' : 'Cảnh báo',
+          LatencyMs: ms,
+          CheckedAt: new Date().toLocaleTimeString('vi-VN')
+        });
+        if (t.Endpoint === '/healthz') {
+          setHealth(res.ok ? 'ok' : 'err');
+        }
+      } catch (err) {
+        results.push({
+          ...t,
+          StatusCode: 0,
+          Status: 'Mất kết nối',
+          LatencyMs: Math.round(performance.now() - started),
+          CheckedAt: new Date().toLocaleTimeString('vi-VN'),
+          Error: err.message
+        });
+      }
     }
+    setLogs(results);
+    setProbing(false);
+  };
+
+  const loadStatus = async () => {
+    await probeGatewayLogs();
     if (getSsoToken()) {
       try {
         const m = await apiGet('/api/me', true);
@@ -40,7 +78,7 @@ export default function SsoGatewayPage({ onSsoChange }) {
   const saveGw = (e) => {
     e.preventDefault();
     saveGatewayCreds(gw.GwUserCode.trim(), gw.GwPassword);
-    setFlash({ ok: true, msg: 'Đã lưu cấu hình Gateway API Credentials' });
+    setFlash({ ok: true, msg: 'Đã lưu cấu hình tài khoản kết nối DMS' });
   };
 
   const doSsoLogin = async (e) => {
@@ -50,9 +88,9 @@ export default function SsoGatewayPage({ onSsoChange }) {
       const m = await apiGet('/api/me', true);
       setMe(m);
       onSsoChange?.(m);
-      setFlash({ ok: true, msg: `Đăng nhập MiniSSO thành công (${m.name || m.sub})` });
+      setFlash({ ok: true, msg: `Đăng nhập SSO thành công (${m.name || m.sub})` });
     } catch (err) {
-      setFlash({ ok: false, msg: `MiniSSO: ${err.message}` });
+      setFlash({ ok: false, msg: `Đăng nhập SSO: ${err.message}` });
     }
   };
 
@@ -60,15 +98,15 @@ export default function SsoGatewayPage({ onSsoChange }) {
     setSsoToken('');
     setMe(null);
     onSsoChange?.(null);
-    setFlash({ ok: true, msg: 'Đã đăng xuất phiên MiniSSO' });
+    setFlash({ ok: true, msg: 'Đã đăng xuất phiên SSO' });
   };
 
   return (
     <div>
       <div className="page-header">
         <div>
-          <h1>Cấu hình Gateway API &amp; MiniSSO BFF</h1>
-          <div className="provenance">Program.cs (/healthz, /api/auth/login, /api/me, /api/home) · Swagger /swagger · Trang 1:1 HTML gốc</div>
+          <h1>Cấu hình Kết nối &amp; Đăng nhập SSO</h1>
+          <div className="provenance">Quản lý thông tin xác thực đồng bộ DMS, phiên đăng nhập tập trung SSO và nhật ký kết nối dịch vụ</div>
         </div>
       </div>
 
@@ -81,55 +119,102 @@ export default function SsoGatewayPage({ onSsoChange }) {
 
       <div className="grid-2">
         <form className="card" onSubmit={saveGw}>
-          <h2>Xác thực Gateway 1:1 (CheckGatewayAuthentication_OS)</h2>
+          <h2>Xác thực kết nối DMS</h2>
           <div className="field" style={{ marginBottom: 10 }}>
-            <label>GwUserCode (không phân biệt hoa/thường)</label>
+            <label>Mã tài khoản kết nối</label>
             <input value={gw.GwUserCode} onChange={e => setGw({ ...gw, GwUserCode: e.target.value })} />
           </div>
           <div className="field" style={{ marginBottom: 12 }}>
-            <label>GwPassword (có phân biệt hoa/thường)</label>
-            <input value={gw.GwPassword} onChange={e => setGw({ ...gw, GwPassword: e.target.value })} />
+            <label>Mật khẩu kết nối</label>
+            <input type="password" value={gw.GwPassword} onChange={e => setGw({ ...gw, GwPassword: e.target.value })} />
           </div>
           <div className="toolbar">
-            <button type="submit">Lưu Gateway Credentials</button>
-            <span className={`badge ${health === 'ok' ? 'ok' : 'warn'}`}>/healthz: {health || '...'}</span>
+            <button type="submit">Lưu cấu hình kết nối</button>
+            <span className={`badge ${health === 'ok' ? 'ok' : 'warn'}`}>
+              Trạng thái hệ thống: {health === 'ok' ? 'Ổn định' : 'Đang kiểm tra'}
+            </span>
           </div>
         </form>
 
         <div className="card">
-          <h2>Phiên MiniSSO RS256 (/api/auth/login · /api/me)</h2>
+          <h2>Phiên đăng nhập SSO Tập trung</h2>
           {me ? (
             <div>
               <p>Đang đăng nhập: <b>{me.name}</b> ({me.email || me.sub})</p>
               <p>Tổ chức: <b>{me.tenant || '—'}</b> · Quyền: {(me.roles || []).join(', ') || 'user'}</p>
-              <button type="button" className="danger" onClick={logoutSso}>Đăng xuất MiniSSO</button>
+              <button type="button" className="danger" onClick={logoutSso}>Đăng xuất SSO</button>
             </div>
           ) : (
             <form onSubmit={doSsoLogin}>
               <div className="field" style={{ marginBottom: 10 }}>
-                <label>Email SSO</label>
+                <label>Email đăng nhập</label>
                 <input value={email} onChange={e => setEmail(e.target.value)} />
               </div>
               <div className="field" style={{ marginBottom: 12 }}>
-                <label>Mật khẩu SSO</label>
+                <label>Mật khẩu</label>
                 <input type="password" value={password} onChange={e => setPassword(e.target.value)} />
               </div>
-              <button type="submit">Đăng nhập MiniSSO</button>
+              <button type="submit">Đăng nhập SSO</button>
             </form>
           )}
         </div>
       </div>
 
       <div className="card">
-        <h2>Liên kết tài liệu API &amp; Màn hình kiểm thử 1:1 gốc</h2>
-        <div className="toolbar-group">
-          <a className="module-tile" style={{ padding: '10px 14px' }} href="/swagger" target="_blank" rel="noreferrer">📘 Swagger OpenAPI</a>
-          <a className="module-tile" style={{ padding: '10px 14px' }} href="/serviceapp.html" target="_blank" rel="noreferrer">serviceapp.html</a>
-          <a className="module-tile" style={{ padding: '10px 14px' }} href="/membership-register.html" target="_blank" rel="noreferrer">membership-register.html</a>
-          <a className="module-tile" style={{ padding: '10px 14px' }} href="/htcreport.html" target="_blank" rel="noreferrer">htcreport.html</a>
-          <a className="module-tile" style={{ padding: '10px 14px' }} href="/htchmobile.html" target="_blank" rel="noreferrer">htchmobile.html</a>
+        <div className="card-header">
+          <h2 className="card-title">Nhật ký kết nối &amp; Trạng thái dịch vụ ({logs.length})</h2>
+          <button type="button" className="btn secondary sm" disabled={probing} onClick={probeGatewayLogs}>
+            <Icon name="shield" size={14} />
+            <span>{probing ? 'Đang kiểm tra...' : 'Kiểm tra lại kết nối'}</span>
+          </button>
         </div>
+        <DataTable
+          rows={logs}
+          pageSize={8}
+          onRowClick={setDrawerLog}
+          columns={[
+            { key: 'Id', label: 'Mã log', render: r => <b className="mono">{r.Id}</b> },
+            { key: 'Service', label: 'Dịch vụ' },
+            { key: 'Method', label: 'Phương thức', render: r => <span className="pill mono">{r.Method}</span> },
+            { key: 'StatusCode', label: 'Mã HTTP', render: r => <span className={`badge ${r.StatusCode >= 200 && r.StatusCode < 300 ? 'ok' : 'err'}`}>{r.StatusCode}</span> },
+            { key: 'Status', label: 'Tình trạng' },
+            { key: 'LatencyMs', label: 'Độ trễ', align: 'right', render: r => <span className="tnum">{r.LatencyMs} ms</span> },
+            { key: 'CheckedAt', label: 'Thời điểm', render: r => <span className="tnum">{r.CheckedAt}</span> }
+          ]}
+        />
       </div>
+
+      <DetailDrawer
+        open={Boolean(drawerLog)}
+        onClose={() => setDrawerLog(null)}
+        code={drawerLog?.Id}
+        title={drawerLog?.Service || 'Chi tiết nhật ký kết nối'}
+        subtitle={`Kiểm tra lúc ${drawerLog?.CheckedAt || ''}`}
+        badges={drawerLog ? [
+          { label: `HTTP ${drawerLog.StatusCode}`, tone: drawerLog.StatusCode >= 200 && drawerLog.StatusCode < 300 ? 'ok' : 'err' },
+          { label: `${drawerLog.LatencyMs} ms`, tone: 'info' }
+        ] : []}
+        sections={drawerLog ? [
+          {
+            title: 'Thông số kiểm tra kết nối',
+            items: [
+              { label: 'Mã nhật ký', value: drawerLog.Id, mono: true },
+              { label: 'Tên dịch vụ', value: drawerLog.Service },
+              { label: 'Phương thức', value: drawerLog.Method, mono: true },
+              { label: 'Đường dẫn dịch vụ', value: drawerLog.Endpoint, mono: true },
+              { label: 'Trạng thái phản hồi', value: drawerLog.Status },
+              { label: 'Thời gian phản hồi', value: `${drawerLog.LatencyMs} ms`, mono: true },
+              { label: 'Thời điểm ghi nhận', value: drawerLog.CheckedAt, mono: true },
+              ...(drawerLog.Error ? [{ label: 'Chi tiết lỗi', value: drawerLog.Error, full: true }] : [])
+            ]
+          }
+        ] : []}
+        actions={
+          <button type="button" className="btn secondary sm" disabled={probing} onClick={probeGatewayLogs}>
+            Kiểm tra lại tất cả
+          </button>
+        }
+      />
     </div>
   );
 }

@@ -52,8 +52,12 @@ export default function PickerModal({ open, title, rows = [], columns = [], onPi
                 </thead>
                 <tbody>
                   {filtered.map((row, idx) => (
-                    <tr key={idx}>
-                      <td>
+                    <tr
+                      key={idx}
+                      className="clickable-row"
+                      onClick={() => { onPick(row); setFilter(''); onClose(); }}
+                    >
+                      <td onClick={e => e.stopPropagation()}>
                         <button
                           type="button"
                           className="secondary sm"

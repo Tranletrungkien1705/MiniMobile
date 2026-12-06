@@ -1,19 +1,12 @@
 /**
- * @fileoverview Bộ thành phần UI doanh nghiệp dùng chung cho hệ sản phẩm Hyundai Me · Mobile Ops.
- * Bao gồm:
- * - {@link Icon}: Biểu tượng vector nét mảnh (Lucide-style 16px)
- * - {@link EnterpriseBarChart}: Biểu đồ cột SVG tương tác cho Dashboard
- * - {@link EnterpriseDonutChart}: Biểu đồ Donut SVG phân bổ tỷ trọng
- * - {@link WorkflowStepper}: Thanh tiến trình phê duyệt nghiệp vụ nhiều bước
- * - {@link CommandPalette}: Hộp tìm nhanh toàn cục (Ctrl+K)
- * - {@link SkeletonRows}: Bảng hiệu ứng tải dữ liệu mượt (Skeleton)
+ * @fileoverview Bộ thành phần UI doanh nghiệp dùng chung cho Hyundai Me · Mobile Ops.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 
 /**
  * Biểu tượng vector nét mảnh theo chuẩn SaaS doanh nghiệp.
  * @param {object} props
- * @param {string} props.name Tên biểu tượng ('dashboard' | 'order' | 'car' | 'warehouse' | 'finance' | 'chart' | 'shield' | 'users' | 'settings' | 'search' | 'printer' | 'wrench' | 'qr' | 'layers' | 'calendar' | 'award' | 'news' | 'menu')
+ * @param {string} props.name Tên biểu tượng
  * @param {number} [props.size=16] Kích thước cạnh SVG (px)
  * @returns {JSX.Element}
  */
@@ -74,6 +67,10 @@ export function Icon({ name, size = 16 }) {
       return <svg {...props}><polyline points="9 18 15 12 9 6" /></svg>;
     case 'x':
       return <svg {...props}><line x1="18" x2="6" y1="6" y2="18" /><line x1="6" x2="18" y1="6" y2="18" /></svg>;
+    case 'check':
+      return <svg {...props}><polyline points="20 6 9 17 4 12" /></svg>;
+    case 'star':
+      return <svg {...props}><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>;
     default:
       return <svg {...props}><circle cx="12" cy="12" r="9" /><path d="M12 8v4l2.5 2.5" /></svg>;
   }
@@ -81,12 +78,6 @@ export function Icon({ name, size = 16 }) {
 
 /**
  * Biểu đồ cột SVG tương tác cho Dashboard doanh nghiệp.
- * @param {object} props
- * @param {Array<{label: string, value: number, color?: string}>} [props.data=[]] Danh sách cột dữ liệu
- * @param {number} [props.height=210] Chiều cao SVG
- * @param {string} [props.color='var(--brand)'] Màu mặc định của cột
- * @param {(v: number) => string} [props.valueFmt] Bộ định dạng giá trị tooltip
- * @returns {JSX.Element}
  */
 export function EnterpriseBarChart({ data = [], height = 210, color = 'var(--brand)', valueFmt = v => v.toLocaleString('vi-VN') }) {
   const max = Math.max(1, ...data.map(d => Number(d.value) || 0));
@@ -128,11 +119,6 @@ export function EnterpriseBarChart({ data = [], height = 210, color = 'var(--bra
 
 /**
  * Biểu đồ Donut SVG phân bổ tỷ trọng trạng thái / hạng thẻ.
- * @param {object} props
- * @param {Array<{label: string, value: number, color: string}>} [props.slices=[]] Các phần tử phân bổ
- * @param {number} [props.size=168] Đường kính SVG (px)
- * @param {string} [props.totalLabel='Tổng bản ghi'] Nhãn hiển thị ở tâm biểu đồ
- * @returns {JSX.Element}
  */
 export function EnterpriseDonutChart({ slices = [], size = 168, totalLabel = 'Tổng bản ghi' }) {
   const sum = slices.reduce((s, x) => s + (Number(x.value) || 0), 0);
@@ -189,19 +175,26 @@ export function EnterpriseDonutChart({ slices = [], size = 168, totalLabel = 'T�
  * Thanh tiến trình phê duyệt nghiệp vụ nhiều bước (Stepper).
  * @param {object} props
  * @param {string[]} [props.steps=[]] Danh sách nhãn bước theo thứ tự
- * @param {number} [props.currentIdx=0] Chỉ số bước hiện tại (0-based; truyền >= steps.length nếu đã hoàn tất toàn bộ)
- * @returns {JSX.Element}
+ * @param {number} [props.currentIdx=0] Chỉ số bước hiện tại (0-based; >= steps.length nếu hoàn tất toàn bộ)
+ * @param {boolean} [props.canceled=false] Đánh dấu bước cuối ở trạng thái hủy/từ chối
  */
-export function WorkflowStepper({ steps = [], currentIdx = 0 }) {
+export function WorkflowStepper({ steps = [], currentIdx = 0, canceled = false }) {
   return (
     <div className="stepper" role="list" aria-label="Tiến trình xử lý">
       {steps.map((s, i) => {
-        const cls = i < currentIdx ? 'done' : i === currentIdx ? 'active' : '';
+        const isLast = i === steps.length - 1;
+        const cls = canceled && isLast
+          ? 'canceled'
+          : i < currentIdx
+            ? 'done'
+            : i === currentIdx
+              ? 'active'
+              : '';
         return (
           <div key={i} className={`step-node ${cls}`} role="listitem">
-            <div className="step-dot">{i < currentIdx ? '✓' : i + 1}</div>
+            <div className="step-dot">{canceled && isLast ? '✕' : i < currentIdx ? '✓' : i + 1}</div>
             <span className="step-label">{s}</span>
-            {i < steps.length - 1 && <div className="step-line" />}
+            {!isLast && <div className="step-line" />}
           </div>
         );
       })}
@@ -211,12 +204,6 @@ export function WorkflowStepper({ steps = [], currentIdx = 0 }) {
 
 /**
  * Hộp tìm nhanh toàn cục Ctrl+K (Command Palette).
- * @param {object} props
- * @param {boolean} props.open Trạng thái mở/đóng modal
- * @param {() => void} props.onClose Callback đóng modal
- * @param {Array<{label: string, path: string, group?: string}>} [props.items=[]] Danh mục điều hướng
- * @param {(path: string) => void} props.onNavigate Callback chuyển phân hệ
- * @returns {JSX.Element|null}
  */
 export function CommandPalette({ open, onClose, items = [], onNavigate }) {
   const [q, setQ] = useState('');
@@ -267,10 +254,6 @@ export function CommandPalette({ open, onClose, items = [], onNavigate }) {
 
 /**
  * Bảng hiệu ứng tải dữ liệu mượt (Skeleton).
- * @param {object} props
- * @param {number} [props.cols=6] Số cột
- * @param {number} [props.rows=5] Số dòng giả lập
- * @returns {JSX.Element}
  */
 export function SkeletonRows({ cols = 6, rows = 5 }) {
   return (

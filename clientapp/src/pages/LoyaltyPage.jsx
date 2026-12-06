@@ -1,9 +1,11 @@
 /**
- * @fileoverview Màn hình Quản lý Thẻ hội viên, Điểm thưởng, Chương trình ưu đãi và Nâng hạng (Crd_Card / Mst_Program).
+ * @fileoverview Màn hình Quản lý Thẻ hội viên, Điểm thưởng, Chương trình ưu đãi và Hạng thẻ.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiDelete, apiPost, apiPut, callGateway, fmtNum, fmtVnd, stripHtmlErr } from '../api';
 import DataTable from '../components/DataTable';
+import DetailDrawer from '../components/DetailDrawer';
+import { Icon } from '../components/EnterprisePrimitives';
 import PickerModal from '../components/PickerModal';
 
 const EMPTY_CARD = {
@@ -39,10 +41,6 @@ const EMPTY_PROG = {
 
 /**
  * Trang quản lý hệ sinh thái Loyalty: phát hành thẻ, cộng điểm, lịch sử điểm, chương trình ưu đãi và xét hạng.
- * @param {object} props
- * @param {object} props.pickers Danh mục chọn nhanh khách hàng, hạng thẻ, đại lý
- * @param {string} props.globalSearch Từ khóa lọc nhanh từ Topbar
- * @returns {JSX.Element}
  */
 export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabChange }) {
   const [tab, setLocalTab] = useState(activeTab || 'cards');
@@ -53,6 +51,7 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
     setLocalTab(next);
     onTabChange?.(next);
   };
+
   const [cards, setCards] = useState([]);
   const [points, setPoints] = useState([]);
   const [expPoints, setExpPoints] = useState([]);
@@ -70,34 +69,35 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
   const [pickerType, setPickerType] = useState('');
   const [pointModalCard, setPointModalCard] = useState(null);
   const [addPts, setAddPts] = useState(200);
+  const [drawerItem, setDrawerItem] = useState(null); // { kind, data }
   const [flash, setFlash] = useState(null);
 
   const range = { FromDate: '2020-01-01 00:00:00', ToDate: '2030-12-31 23:59:59', Count: 0 };
 
-  const loadAllForTab = async (activeTab) => {
+  const loadAllForTab = async (currentTab) => {
     try {
-      if (activeTab === 'cards') {
+      if (currentTab === 'cards') {
         const r = await callGateway('/api/HTCReport/GetMembershipCards', range);
         if (r.Message !== '0') throw new Error(stripHtmlErr(r.Message));
         setCards(r.MembershipCards?.Items || []);
-      } else if (activeTab === 'points') {
+      } else if (currentTab === 'points') {
         const [p1, p2] = await Promise.all([
           callGateway('/api/HTCReport/GetPointsHistory', range),
           callGateway('/api/HTCReport/GetExpirationPoints', range)
         ]);
         setPoints(p1.PointsHistory?.Items || []);
         setExpPoints(p2.ExpirationPoints?.Items || []);
-      } else if (activeTab === 'benefits-used') {
+      } else if (currentTab === 'benefits-used') {
         const [u1, u2] = await Promise.all([
           callGateway('/api/HTCReport/GetUsedBenefitsHistory', range),
           callGateway('/api/HTCReport/GetMemberDiscountTransactions', { ...range, MemberNo: memberFilter })
         ]);
         setUsedBenefits(u1.UsedBenefitsHistory?.Items || []);
         setDiscounts(u2.MemberDiscountTransactions?.Items || []);
-      } else if (activeTab === 'programs') {
+      } else if (currentTab === 'programs') {
         const r = await callGateway('/api/HTCReport/GetBenefits', range);
         setBenefits(r.Benefits?.Items || []);
-      } else if (activeTab === 'ranks') {
+      } else if (currentTab === 'ranks') {
         const [rk, up, pol, exp] = await Promise.all([
           callGateway('/api/HTCReport/GetMembershipRanks', { FromDate: range.FromDate, ToDate: range.ToDate }),
           callGateway('/api/HTCReport/GetUpgradeCardConditions', { ...range, MemberNo: memberFilter }),
@@ -136,12 +136,15 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
     e.preventDefault();
     if (!pointModalCard) return;
     try {
-      await apiPut(`/api/ops/cards/${encodeURIComponent(pointModalCard.CardNo)}/add-points`, {
+      const res = await apiPut(`/api/ops/cards/${encodeURIComponent(pointModalCard.CardNo)}/add-points`, {
         Points: Number(addPts || 0),
         DealPointType: 'SERVICE',
         AmountRef: Number(addPts || 0) * 10000
       });
       setFlash({ ok: true, msg: `Đã cộng ${addPts} điểm vào thẻ ${pointModalCard.CardNo}` });
+      if (drawerItem?.kind === 'card' && drawerItem.data?.CardNo === pointModalCard.CardNo && res?.card) {
+        setDrawerItem({ kind: 'card', data: { ...drawerItem.data, ...res.card } });
+      }
       setPointModalCard(null);
       await loadAllForTab('cards');
     } catch (err) {
@@ -153,6 +156,7 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
     try {
       await apiDelete(`/api/ops/cards/${encodeURIComponent(cardNo)}`);
       setFlash({ ok: true, msg: `Đã xóa thẻ ${cardNo}` });
+      if (drawerItem?.kind === 'card' && drawerItem.data?.CardNo === cardNo) setDrawerItem(null);
       await loadAllForTab('cards');
     } catch (e) {
       setFlash({ ok: false, msg: e.message });
@@ -181,6 +185,7 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
     try {
       await apiDelete(`/api/ops/programs/${encodeURIComponent(code)}`);
       setFlash({ ok: true, msg: `Đã xóa chương trình ${code}` });
+      if (drawerItem?.kind === 'program' && drawerItem.data?.ProgramCode === code) setDrawerItem(null);
       await loadAllForTab('programs');
     } catch (e) {
       setFlash({ ok: false, msg: e.message });
@@ -199,7 +204,7 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
           { key: 'CustomerName', label: 'Khách hàng' },
           { key: 'CustomerMobile', label: 'SĐT' },
           { key: 'PlateNo', label: 'Biển số' },
-          { key: 'ModelCode', label: 'Model' },
+          { key: 'ModelCode', label: 'Dòng xe' },
           { key: 'DealerCode', label: 'Đại lý' }
         ],
         onPick: r => setCardForm(f => ({
@@ -218,7 +223,7 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
     }
     if (pickerType === 'cardType') {
       return {
-        title: 'Chọn Hạng thẻ hội viên (Mst_CardType)',
+        title: 'Chọn Hạng thẻ hội viên',
         rows: pickers?.cardTypes || [],
         columns: [
           { key: 'CardType', label: 'Mã hạng thẻ' },
@@ -241,12 +246,259 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
     return null;
   }, [pickerType, pickers]);
 
+  const renderDrawer = () => {
+    if (!drawerItem) return null;
+    const { kind, data } = drawerItem;
+
+    if (kind === 'card') {
+      return (
+        <DetailDrawer
+          open
+          onClose={() => setDrawerItem(null)}
+          code={data.CardNo}
+          title={data.CustomerName || 'Thẻ hội viên Hyundai Me'}
+          subtitle={`Mã HV: ${data.MemberNo || '—'} · ${data.PlateNo || '—'} · Đại lý ${data.DealerCode || '—'}`}
+          badges={[
+            { label: data.CardTypeName || data.CardType, tone: 'primary' },
+            { label: data.CardStatus || 'ACTIVE', tone: data.CardStatus === 'ACTIVE' ? 'ok' : 'warn' }
+          ]}
+          sections={[
+            {
+              title: 'Số dư điểm & Giá trị tích lũy',
+              items: [
+                { label: 'Điểm khả dụng', value: fmtNum(data.PointAvail ?? data.PointsInThePeriod), mono: true },
+                { label: 'Điểm trong kỳ', value: fmtNum(data.PointsInThePeriod), mono: true },
+                { label: 'Tổng điểm tích lũy', value: fmtNum(data.PointTotal ?? data.PointsInThePeriod), mono: true },
+                { label: 'Số dư tài khoản', value: fmtVnd(data.Balance), mono: true },
+                { label: 'Tổng chi tiêu hội viên', value: fmtVnd(data.TotalAmountMember), mono: true },
+                { label: 'Lượt dịch vụ còn lại', value: fmtNum(data.QtyVisitAvail ?? 0), mono: true }
+              ]
+            },
+            {
+              title: 'Thời hạn hiệu lực & Thông tin thẻ',
+              items: [
+                { label: 'Mã hội viên', value: data.MemberNo, mono: true },
+                { label: 'Số thẻ', value: data.CardNo, mono: true },
+                { label: 'Ngày hiệu lực', value: data.EffDateStart || data.RegistrationDate, mono: true },
+                { label: 'Ngày hết hạn', value: data.EffDateEnd, mono: true },
+                { label: 'Nguồn phát hành', value: data.CardSourceCode || 'HYUNDAIME' },
+                { label: 'Đại lý phát hành', value: data.DealerCode, mono: true }
+              ]
+            },
+            {
+              title: 'Chủ thẻ & Phương tiện',
+              items: [
+                { label: 'Khách hàng', value: data.CustomerName },
+                { label: 'SĐT', value: data.CustomerMobile, mono: true },
+                { label: 'Biển số xe', value: data.PlateNo, mono: true },
+                { label: 'Số khung (VIN)', value: data.VIN, mono: true },
+                { label: 'Dòng xe', value: data.ModelName || data.ModelCode },
+                { label: 'Địa chỉ', value: data.CustomerAddress, full: true }
+              ]
+            }
+          ]}
+          actions={
+            <>
+              <button type="button" className="btn secondary sm" onClick={() => setPointModalCard(data)}>
+                + Cộng điểm thẻ
+              </button>
+              <button type="button" className="btn danger sm" onClick={() => deleteCard(data.CardNo)}>
+                Xóa thẻ
+              </button>
+            </>
+          }
+        />
+      );
+    }
+
+    if (kind === 'point') {
+      const pts = Number(data.PointChTotal || 0);
+      return (
+        <DetailDrawer
+          open
+          onClose={() => setDrawerItem(null)}
+          code={data.AutoId}
+          title={data.CustomerName || 'Giao dịch biến động điểm'}
+          subtitle={`Số thẻ ${data.CardNo || '—'} · Tham chiếu ${data.RefCode || '—'}`}
+          badges={[
+            { label: data.DealPointType || 'SERVICE', tone: 'info' },
+            { label: `${pts >= 0 ? '+' : ''}${fmtNum(pts)} điểm`, tone: pts >= 0 ? 'ok' : 'warn' }
+          ]}
+          sections={[
+            {
+              title: 'Chi tiết biến động điểm',
+              items: [
+                { label: 'Mã giao dịch', value: data.AutoId, mono: true },
+                { label: 'Chứng từ tham chiếu', value: data.RefCode, mono: true },
+                { label: 'Loại giao dịch', value: data.DealPointType },
+                { label: 'Số điểm thay đổi', value: `${pts >= 0 ? '+' : ''}${fmtNum(pts)}`, mono: true },
+                { label: 'Giá trị quy đổi', value: fmtVnd(data.AmountChTotal), mono: true },
+                { label: 'Hạn sử dụng điểm', value: data.PointExpiryDTime, mono: true },
+                { label: 'Ngày ghi nhận', value: data.CreateDateTime || data.LogLUDateTime, mono: true },
+                { label: 'Đại lý', value: data.DealerCode, mono: true }
+              ]
+            },
+            {
+              title: 'Hội viên & Xe',
+              items: [
+                { label: 'Mã hội viên', value: data.MemberNo, mono: true },
+                { label: 'Số thẻ', value: data.CardNo, mono: true },
+                { label: 'Khách hàng', value: data.CustomerName },
+                { label: 'Biển số', value: data.PlateNo, mono: true }
+              ]
+            }
+          ]}
+        />
+      );
+    }
+
+    if (kind === 'exp-point') {
+      return (
+        <DetailDrawer
+          open
+          onClose={() => setDrawerItem(null)}
+          code={data.CardNo || data.MemberNo}
+          title={data.CustomerName || `Hội viên ${data.MemberNo}`}
+          subtitle={`Hạng ${data.CardTypeName || data.CardType || '—'}`}
+          badges={[{ label: `${fmtNum(data.PointAvail)} điểm sắp hết hạn`, tone: 'warn' }]}
+          sections={[
+            {
+              title: 'Thông tin điểm sắp hết hạn',
+              items: [
+                { label: 'Mã hội viên', value: data.MemberNo, mono: true },
+                { label: 'Số thẻ', value: data.CardNo, mono: true },
+                { label: 'Hạng thẻ', value: data.CardTypeName || data.CardType },
+                { label: 'Điểm khả dụng', value: fmtNum(data.PointAvail), mono: true },
+                { label: 'Tổng điểm', value: fmtNum(data.PointTotal), mono: true },
+                { label: 'Giá trị quy đổi', value: fmtVnd(data.AmountChTotal), mono: true },
+                { label: 'Thời điểm hết hạn', value: data.PointExpiryDTime || data.EffDateEnd, mono: true }
+              ]
+            }
+          ]}
+        />
+      );
+    }
+
+    if (kind === 'used-benefit') {
+      return (
+        <DetailDrawer
+          open
+          onClose={() => setDrawerItem(null)}
+          code={data.AutoId}
+          title={data.PrProgramName || 'Lịch sử sử dụng ưu đãi'}
+          subtitle={`${data.CustomerName || '—'} · ${data.UsePrmDTime || ''}`}
+          badges={[{ label: data.PrProgramCode, tone: 'primary' }]}
+          sections={[
+            {
+              title: 'Chi tiết sử dụng ưu đãi',
+              items: [
+                { label: 'Mã giao dịch', value: data.AutoId, mono: true },
+                { label: 'Mã chương trình', value: data.PrProgramCode, mono: true },
+                { label: 'Tên chương trình', value: data.PrProgramName, full: true },
+                { label: 'Khách hàng', value: data.CustomerName },
+                { label: 'Số lượng đã dùng', value: fmtNum(data.QtyPrUsed), mono: true },
+                { label: 'Thời điểm sử dụng', value: data.UsePrmDTime, mono: true },
+                { label: 'Đại lý áp dụng', value: data.DealerCode, mono: true }
+              ]
+            }
+          ]}
+        />
+      );
+    }
+
+    if (kind === 'discount') {
+      return (
+        <DetailDrawer
+          open
+          onClose={() => setDrawerItem(null)}
+          code={data.AutoId}
+          title={data.MemberName || `Hội viên ${data.MemberNo}`}
+          subtitle={`Chính sách ${data.PolicyCode || '—'} · Chiết khấu ${data.PolicyDiscountRate}%`}
+          badges={[{ label: fmtVnd(data.PointChTotal), tone: 'ok' }]}
+          sections={[
+            {
+              title: 'Giao dịch chiết khấu hội viên',
+              items: [
+                { label: 'Mã giao dịch', value: data.AutoId, mono: true },
+                { label: 'Mã hội viên', value: data.MemberNo, mono: true },
+                { label: 'Tên hội viên', value: data.MemberName },
+                { label: 'Chính sách áp dụng', value: data.PolicyCode, mono: true },
+                { label: 'Tỷ lệ chiết khấu', value: `${data.PolicyDiscountRate}%`, mono: true },
+                { label: 'Doanh thu tính chiết khấu', value: fmtVnd(data.AmountForDC), mono: true },
+                { label: 'Số tiền chiết khấu', value: fmtVnd(data.PointChTotal), mono: true },
+                { label: 'Ngày giao dịch', value: data.CreateDateTime, mono: true }
+              ]
+            }
+          ]}
+        />
+      );
+    }
+
+    if (kind === 'program') {
+      return (
+        <DetailDrawer
+          open
+          onClose={() => setDrawerItem(null)}
+          code={data.ProgramCode}
+          title={data.ProgramName || 'Chương trình ưu đãi'}
+          subtitle={`Hạng áp dụng: ${data.CardType || 'Tất cả'} · Loại: ${data.ProgramType || '—'}`}
+          badges={[
+            { label: data.FlagActive === '1' ? 'Đang hiệu lực' : 'Tạm ngưng', tone: data.FlagActive === '1' ? 'ok' : 'neutral' }
+          ]}
+          sections={[
+            {
+              title: 'Thông số chương trình ưu đãi',
+              items: [
+                { label: 'Mã chương trình', value: data.ProgramCode, mono: true },
+                { label: 'Tên chương trình', value: data.ProgramName, full: true },
+                { label: 'Hạng thẻ áp dụng', value: data.CardType },
+                { label: 'Nhóm ưu đãi', value: data.ProgramType },
+                { label: 'Điểm tặng', value: fmtNum(data.Point), mono: true },
+                { label: 'Tỷ lệ điểm', value: data.PointRatio, mono: true },
+                { label: 'Chiết khấu (%)', value: `${data.DiscountRate ?? 0}%`, mono: true },
+                { label: 'Dòng xe áp dụng', value: data.ModelCode || 'ALL' },
+                { label: 'Hiệu lực từ', value: data.EffDateStart, mono: true },
+                { label: 'Hiệu lực đến', value: data.EffDateEnd, mono: true },
+                { label: 'Mô tả chi tiết', value: data.ProgramDesc, full: true }
+              ]
+            }
+          ]}
+          actions={
+            <button type="button" className="btn danger sm" onClick={() => deleteProgram(data.ProgramCode)}>
+              Xóa chương trình
+            </button>
+          }
+        />
+      );
+    }
+
+    return (
+      <DetailDrawer
+        open
+        onClose={() => setDrawerItem(null)}
+        code={data.MemberNo || data.RankPolicyCode || data.CardType}
+        title={data.CardTypeName || data.RankPolicyCode || data.MemberNo || 'Chi tiết hạng thẻ'}
+        subtitle="Thông tin xét hạng & chính sách hội viên"
+        sections={[
+          {
+            title: 'Thông tin chi tiết',
+            items: Object.entries(data).map(([k, v]) => ({
+              label: k,
+              value: v !== null && v !== undefined && v !== '' ? String(v) : '—',
+              mono: typeof v === 'number' || k.toLowerCase().includes('code') || k.toLowerCase().includes('no')
+            }))
+          }
+        ]}
+      />
+    );
+  };
+
   return (
     <div>
       <div className="page-header">
         <div>
-          <h1>Thẻ hội viên, Điểm &amp; Chương trình ưu đãi — port 1:1 HTCReportController.cs — Crd_Card / Mst_Program</h1>
-          <div className="provenance">GetMembershipCards (39 cột) · GetPointsHistory · GetExpirationPoints · GetBenefits · GetUpgradeCardConditions · GetCardRankExpect</div>
+          <h1>Quản lý Thẻ hội viên, Điểm thưởng &amp; Ưu đãi</h1>
+          <div className="provenance">Phát hành thẻ · Tích/đổi điểm · Theo dõi điểm sắp hết hạn · Chính sách ưu đãi &amp; Xét hạng tự động</div>
         </div>
       </div>
 
@@ -259,11 +511,11 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
 
       <div className="tabs">
         {[
-          { k: 'cards', l: '1. Thẻ hội viên (Crd_Card)' },
+          { k: 'cards', l: '1. Thẻ hội viên' },
           { k: 'points', l: '2. Lịch sử điểm & Sắp hết hạn' },
           { k: 'benefits-used', l: '3. Ưu đãi đã dùng & Chiết khấu' },
-          { k: 'programs', l: '4. Chương trình ưu đãi (Mst_Program)' },
-          { k: 'ranks', l: '5. Hạng thẻ, Nâng hạng & Dự báo' }
+          { k: 'programs', l: '4. Chương trình ưu đãi' },
+          { k: 'ranks', l: '5. Hạng thẻ & Nâng hạng' }
         ].map(t => (
           <button key={t.k} type="button" className={`tab ${tab === t.k ? 'active' : ''}`} onClick={() => setTab(t.k)}>
             {t.l}
@@ -275,15 +527,18 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
         <>
           <form className="card" id="card-form" onSubmit={createCard}>
             <h2>
-              <span>Phát hành Thẻ hội viên mới (Crd_Card)</span>
-              <button type="button" className="secondary sm" onClick={() => setPickerType('customer')}>🔍 Chọn Khách hàng có sẵn</button>
+              <span>Phát hành Thẻ hội viên mới</span>
+              <button type="button" className="secondary sm" onClick={() => setPickerType('customer')}>
+                <Icon name="search" size={14} />
+                <span>Chọn Khách hàng có sẵn</span>
+              </button>
             </h2>
             <div className="form-grid">
               <div className="field"><label>Tên hội viên *</label><input required value={cardForm.CustomerName} onChange={e => setCardForm({ ...cardForm, CustomerName: e.target.value })} /></div>
-              <div className="field"><label>SĐT</label><input value={cardForm.CustomerMobile} onChange={e => setCardForm({ ...cardForm, CustomerMobile: e.target.value })} /></div>
+              <div className="field"><label>Số điện thoại</label><input value={cardForm.CustomerMobile} onChange={e => setCardForm({ ...cardForm, CustomerMobile: e.target.value })} /></div>
               <div className="field"><label>Biển số xe</label><input value={cardForm.PlateNo} onChange={e => setCardForm({ ...cardForm, PlateNo: e.target.value })} /></div>
               <div className="field">
-                <label>Hạng thẻ (CardType)</label>
+                <label>Hạng thẻ</label>
                 <div className="field-row">
                   <input value={cardForm.CardType} onChange={e => setCardForm({ ...cardForm, CardType: e.target.value })} />
                   <button type="button" className="ghost sm" onClick={() => setPickerType('cardType')}>Chọn</button>
@@ -306,19 +561,20 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
           </form>
 
           <div className="card">
-            <h2>Danh sách Thẻ hội viên — GetMembershipCards ({cards.length} thẻ)</h2>
+            <h2>Danh sách Thẻ hội viên ({cards.length} thẻ)</h2>
             <DataTable
               rows={filterRows(cards)}
               pageSize={8}
+              onRowClick={r => setDrawerItem({ kind: 'card', data: r })}
               columns={[
-                { key: 'MemberNo', label: 'Mã HV', render: r => <b>{r.MemberNo}</b> },
-                { key: 'CardNo', label: 'Số thẻ' },
+                { key: 'MemberNo', label: 'Mã HV', render: r => <b className="mono">{r.MemberNo}</b> },
+                { key: 'CardNo', label: 'Số thẻ', render: r => <span className="mono">{r.CardNo}</span> },
                 { key: 'CardType', label: 'Hạng', render: r => <span className="badge info">{r.CardTypeName || r.CardType}</span> },
                 { key: 'CustomerName', label: 'Khách hàng' },
-                { key: 'CustomerMobile', label: 'SĐT' },
-                { key: 'PlateNo', label: 'Biển số' },
-                { key: 'PointsInThePeriod', label: 'Điểm trong kỳ', render: r => <b>{fmtNum(r.PointsInThePeriod)}</b> },
-                { key: 'Balance', label: 'Số dư', render: r => fmtVnd(r.Balance) },
+                { key: 'CustomerMobile', label: 'SĐT', render: r => <span className="tnum">{r.CustomerMobile}</span> },
+                { key: 'PlateNo', label: 'Biển số', render: r => <span className="pill">{r.PlateNo}</span> },
+                { key: 'PointsInThePeriod', label: 'Điểm kỳ', align: 'right', render: r => <b>{fmtNum(r.PointsInThePeriod)}</b> },
+                { key: 'Balance', label: 'Số dư', align: 'right', render: r => fmtVnd(r.Balance) },
                 { key: 'DealerCode', label: 'Đại lý' },
                 { key: 'CardStatus', label: 'Trạng thái', render: r => <span className="badge ok">{r.CardStatus}</span> }
               ]}
@@ -336,33 +592,35 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
       {tab === 'points' && (
         <div className="grid-2">
           <div className="card">
-            <h2>Lịch sử biến động điểm — GetPointsHistory ({points.length})</h2>
+            <h2>Lịch sử biến động điểm ({points.length})</h2>
             <DataTable
               rows={filterRows(points)}
               pageSize={6}
+              onRowClick={r => setDrawerItem({ kind: 'point', data: r })}
               columns={[
-                { key: 'AutoId', label: 'Mã GD' },
-                { key: 'RefCode', label: 'Tham chiếu' },
+                { key: 'AutoId', label: 'Mã GD', render: r => <span className="mono">{r.AutoId}</span> },
+                { key: 'RefCode', label: 'Tham chiếu', render: r => <span className="mono">{r.RefCode}</span> },
                 { key: 'DealPointType', label: 'Loại' },
-                { key: 'CardNo', label: 'Số thẻ' },
+                { key: 'CardNo', label: 'Số thẻ', render: r => <span className="mono">{r.CardNo}</span> },
                 { key: 'CustomerName', label: 'Khách hàng' },
-                { key: 'PointChTotal', label: 'Điểm +/-', render: r => <b>{fmtNum(r.PointChTotal)}</b> },
-                { key: 'AmountChTotal', label: 'Tiền +/-', render: r => fmtVnd(r.AmountChTotal) }
+                { key: 'PointChTotal', label: 'Điểm +/-', align: 'right', render: r => <b>{fmtNum(r.PointChTotal)}</b> },
+                { key: 'AmountChTotal', label: 'Tiền +/-', align: 'right', render: r => fmtVnd(r.AmountChTotal) }
               ]}
             />
           </div>
           <div className="card">
-            <h2>Điểm sắp hết hạn — GetExpirationPoints ({expPoints.length})</h2>
+            <h2>Điểm sắp hết hạn ({expPoints.length})</h2>
             <DataTable
               rows={filterRows(expPoints)}
               pageSize={6}
+              onRowClick={r => setDrawerItem({ kind: 'exp-point', data: r })}
               columns={[
-                { key: 'MemberNo', label: 'Mã HV' },
-                { key: 'CardNo', label: 'Số thẻ' },
+                { key: 'MemberNo', label: 'Mã HV', render: r => <span className="mono">{r.MemberNo}</span> },
+                { key: 'CardNo', label: 'Số thẻ', render: r => <span className="mono">{r.CardNo}</span> },
                 { key: 'CardTypeName', label: 'Hạng' },
-                { key: 'PointAvail', label: 'Điểm khả dụng', render: r => <b>{fmtNum(r.PointAvail)}</b> },
-                { key: 'PointTotal', label: 'Tổng điểm', render: r => fmtNum(r.PointTotal) },
-                { key: 'AmountChTotal', label: 'Quy đổi tiền', render: r => fmtVnd(r.AmountChTotal) }
+                { key: 'PointAvail', label: 'Điểm khả dụng', align: 'right', render: r => <b>{fmtNum(r.PointAvail)}</b> },
+                { key: 'PointTotal', label: 'Tổng điểm', align: 'right', render: r => fmtNum(r.PointTotal) },
+                { key: 'AmountChTotal', label: 'Quy đổi tiền', align: 'right', render: r => fmtVnd(r.AmountChTotal) }
               ]}
             />
           </div>
@@ -372,39 +630,41 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
       {tab === 'benefits-used' && (
         <div className="grid-2">
           <div className="card">
-            <h2>Lịch sử sử dụng ưu đãi — GetUsedBenefitsHistory ({usedBenefits.length})</h2>
+            <h2>Lịch sử sử dụng ưu đãi ({usedBenefits.length})</h2>
             <DataTable
               rows={filterRows(usedBenefits)}
               pageSize={6}
+              onRowClick={r => setDrawerItem({ kind: 'used-benefit', data: r })}
               columns={[
-                { key: 'AutoId', label: 'Mã GD' },
-                { key: 'PrProgramCode', label: 'Mã CT' },
+                { key: 'AutoId', label: 'Mã GD', render: r => <span className="mono">{r.AutoId}</span> },
+                { key: 'PrProgramCode', label: 'Mã CT', render: r => <span className="mono">{r.PrProgramCode}</span> },
                 { key: 'PrProgramName', label: 'Tên chương trình' },
                 { key: 'CustomerName', label: 'Khách hàng' },
-                { key: 'QtyPrUsed', label: 'Đã dùng' },
-                { key: 'UsePrmDTime', label: 'Thời điểm' }
+                { key: 'QtyPrUsed', label: 'Đã dùng', align: 'right' },
+                { key: 'UsePrmDTime', label: 'Thời điểm', render: r => <span className="tnum">{r.UsePrmDTime}</span> }
               ]}
             />
           </div>
           <div className="card">
             <h2>
-              <span>Giao dịch chiết khấu — GetMemberDiscountTransactions ({discounts.length})</span>
+              <span>Giao dịch chiết khấu ({discounts.length})</span>
               <div className="toolbar-group">
-                <input placeholder="Lọc MemberNo..." value={memberFilter} onChange={e => setMemberFilter(e.target.value)} style={{ width: 150 }} />
+                <input placeholder="Lọc mã hội viên..." value={memberFilter} onChange={e => setMemberFilter(e.target.value)} style={{ width: 150 }} />
                 <button type="button" className="ghost sm" onClick={() => loadAllForTab('benefits-used')}>Lọc</button>
               </div>
             </h2>
             <DataTable
               rows={filterRows(discounts)}
               pageSize={6}
+              onRowClick={r => setDrawerItem({ kind: 'discount', data: r })}
               columns={[
-                { key: 'AutoId', label: 'Mã GD' },
-                { key: 'MemberNo', label: 'Mã HV' },
+                { key: 'AutoId', label: 'Mã GD', render: r => <span className="mono">{r.AutoId}</span> },
+                { key: 'MemberNo', label: 'Mã HV', render: r => <span className="mono">{r.MemberNo}</span> },
                 { key: 'MemberName', label: 'Hội viên' },
                 { key: 'PolicyCode', label: 'Chính sách' },
-                { key: 'PolicyDiscountRate', label: '% CK', render: r => `${r.PolicyDiscountRate}%` },
-                { key: 'AmountForDC', label: 'Doanh thu', render: r => fmtVnd(r.AmountForDC) },
-                { key: 'PointChTotal', label: 'Tiền CK', render: r => <b>{fmtVnd(r.PointChTotal)}</b> }
+                { key: 'PolicyDiscountRate', label: '% CK', align: 'right', render: r => `${r.PolicyDiscountRate}%` },
+                { key: 'AmountForDC', label: 'Doanh thu', align: 'right', render: r => fmtVnd(r.AmountForDC) },
+                { key: 'PointChTotal', label: 'Tiền CK', align: 'right', render: r => <b>{fmtVnd(r.PointChTotal)}</b> }
               ]}
             />
           </div>
@@ -414,11 +674,11 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
       {tab === 'programs' && (
         <>
           <form className="card" onSubmit={createProgram}>
-            <h2>Tạo Chương trình ưu đãi mới (Mst_Program)</h2>
+            <h2>Tạo Chương trình ưu đãi mới</h2>
             <div className="form-grid">
               <div className="field"><label>Mã chương trình *</label><input required value={progForm.ProgramCode} onChange={e => setProgForm({ ...progForm, ProgramCode: e.target.value })} placeholder="VD: SV-GOLD-2026" /></div>
               <div className="field"><label>Tên chương trình *</label><input required value={progForm.ProgramName} onChange={e => setProgForm({ ...progForm, ProgramName: e.target.value })} placeholder="VD: Ưu đãi bảo dưỡng Vàng" /></div>
-              <div className="field"><label>Loại CT</label>
+              <div className="field"><label>Loại chương trình</label>
                 <select value={progForm.ProgramType} onChange={e => setProgForm({ ...progForm, ProgramType: e.target.value, DealPointType: e.target.value })}>
                   <option value="SERVICE">SERVICE</option>
                   <option value="BIRTHDAY">BIRTHDAY</option>
@@ -426,7 +686,7 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
                   <option value="SALES">SALES</option>
                 </select>
               </div>
-              <div className="field"><label>Hạng thẻ</label>
+              <div className="field"><label>Hạng thẻ áp dụng</label>
                 <select value={progForm.CardType} onChange={e => setProgForm({ ...progForm, CardType: e.target.value })}>
                   <option value="PLATINUM">PLATINUM</option>
                   <option value="GOLD">GOLD</option>
@@ -441,18 +701,19 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
           </form>
 
           <div className="card">
-            <h2>Chính sách ưu đãi — GetBenefits ({benefits.length})</h2>
+            <h2>Danh sách Chương trình ưu đãi ({benefits.length})</h2>
             <DataTable
               rows={filterRows(benefits)}
               pageSize={8}
+              onRowClick={r => setDrawerItem({ kind: 'program', data: r })}
               columns={[
-                { key: 'ProgramCode', label: 'Mã CT', render: r => <b>{r.ProgramCode}</b> },
+                { key: 'ProgramCode', label: 'Mã CT', render: r => <b className="mono">{r.ProgramCode}</b> },
                 { key: 'ProgramName', label: 'Tên chương trình' },
                 { key: 'CardType', label: 'Hạng' },
                 { key: 'ProgramType', label: 'Loại' },
-                { key: 'Point', label: 'Điểm', render: r => fmtNum(r.Point) },
-                { key: 'PointRatio', label: 'Tỷ lệ điểm' },
-                { key: 'DiscountRate', label: '% CK', render: r => `${r.DiscountRate}%` },
+                { key: 'Point', label: 'Điểm', align: 'right', render: r => fmtNum(r.Point) },
+                { key: 'PointRatio', label: 'Tỷ lệ điểm', align: 'right' },
+                { key: 'DiscountRate', label: '% CK', align: 'right', render: r => `${r.DiscountRate}%` },
                 { key: 'FlagActive', label: 'Hiệu lực', render: r => <span className="badge ok">{r.FlagActive === '1' ? 'Đang bật' : 'Tắt'}</span> }
               ]}
               renderActions={r => (
@@ -466,39 +727,59 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
       {tab === 'ranks' && (
         <div className="grid-2">
           <div className="card">
-            <h2>Danh mục Hạng thẻ — GetMembershipRanks ({ranks.length})</h2>
-            <DataTable rows={ranks} pageSize={5} columns={[
-              { key: 'CardType', label: 'Mã hạng' },
-              { key: 'CardTypeName', label: 'Tên hạng' },
-              { key: 'FlagActive', label: 'Hiệu lực' }
-            ]} />
-            <h2 style={{ marginTop: 16 }}>Chính sách xét hạng — GetMstRankPolicy ({rankPolicies.length})</h2>
-            <DataTable rows={rankPolicies} pageSize={5} columns={[
-              { key: 'RankPolicyCode', label: 'Mã chính sách' },
-              { key: 'CardType', label: 'Hạng' },
-              { key: 'PointUpBegin', label: 'Điểm lên hạng' },
-              { key: 'QtyVisitUpBegin', label: 'Lượt lên hạng' },
-              { key: 'PointKeepBegin', label: 'Điểm giữ hạng' }
-            ]} />
+            <h2>Danh mục Hạng thẻ ({ranks.length})</h2>
+            <DataTable
+              rows={ranks}
+              pageSize={5}
+              onRowClick={r => setDrawerItem({ kind: 'rank', data: r })}
+              columns={[
+                { key: 'CardType', label: 'Mã hạng', render: r => <b className="mono">{r.CardType}</b> },
+                { key: 'CardTypeName', label: 'Tên hạng' },
+                { key: 'FlagActive', label: 'Hiệu lực', render: r => <span className="badge ok">{r.FlagActive === '1' ? 'Đang áp dụng' : 'Tạm ngưng'}</span> }
+              ]}
+            />
+            <h2 style={{ marginTop: 18 }}>Chính sách xét hạng ({rankPolicies.length})</h2>
+            <DataTable
+              rows={rankPolicies}
+              pageSize={5}
+              onRowClick={r => setDrawerItem({ kind: 'rank', data: r })}
+              columns={[
+                { key: 'RankPolicyCode', label: 'Mã chính sách', render: r => <b className="mono">{r.RankPolicyCode}</b> },
+                { key: 'CardType', label: 'Hạng' },
+                { key: 'PointUpBegin', label: 'Điểm lên hạng', align: 'right' },
+                { key: 'QtyVisitUpBegin', label: 'Lượt lên hạng', align: 'right' },
+                { key: 'PointKeepBegin', label: 'Điểm giữ hạng', align: 'right' }
+              ]}
+            />
           </div>
           <div className="card">
-            <h2>Điều kiện nâng hạng — GetUpgradeCardConditions ({upgradeConds.length})</h2>
-            <DataTable rows={upgradeConds} pageSize={5} columns={[
-              { key: 'MemberNo', label: 'Mã HV' },
-              { key: 'CardType', label: 'Hạng hiện tại' },
-              { key: 'PointAvail', label: 'Điểm hiện có' },
-              { key: 'MaxPointsInThePeriod', label: 'Mục tiêu điểm' },
-              { key: 'QtyVisitAvail', label: 'Lượt DV' },
-              { key: 'MaxServicesInThePeriod', label: 'Mục tiêu lượt' }
-            ]} />
-            <h2 style={{ marginTop: 16 }}>Dự báo hạng kỳ tới — GetCardRankExpect ({rankExpects.length})</h2>
-            <DataTable rows={rankExpects} pageSize={5} columns={[
-              { key: 'MemberNo', label: 'Mã HV' },
-              { key: 'CardType', label: 'Hạng hiện tại' },
-              { key: 'CardTypeUseExpect', label: 'Dự kiến' },
-              { key: 'RankActionType', label: 'Biến động', render: r => <span className={`badge ${r.RankActionType === 'UP' ? 'ok' : r.RankActionType === 'KEEP' ? 'info' : 'warn'}`}>{r.RankActionType}</span> },
-              { key: 'PointCardRank', label: 'Điểm kỳ' }
-            ]} />
+            <h2>Điều kiện nâng hạng ({upgradeConds.length})</h2>
+            <DataTable
+              rows={upgradeConds}
+              pageSize={5}
+              onRowClick={r => setDrawerItem({ kind: 'rank', data: r })}
+              columns={[
+                { key: 'MemberNo', label: 'Mã HV', render: r => <b className="mono">{r.MemberNo}</b> },
+                { key: 'CardType', label: 'Hạng hiện tại' },
+                { key: 'PointAvail', label: 'Điểm hiện có', align: 'right' },
+                { key: 'MaxPointsInThePeriod', label: 'Mục tiêu điểm', align: 'right' },
+                { key: 'QtyVisitAvail', label: 'Lượt DV', align: 'right' },
+                { key: 'MaxServicesInThePeriod', label: 'Mục tiêu lượt', align: 'right' }
+              ]}
+            />
+            <h2 style={{ marginTop: 18 }}>Dự báo hạng kỳ tới ({rankExpects.length})</h2>
+            <DataTable
+              rows={rankExpects}
+              pageSize={5}
+              onRowClick={r => setDrawerItem({ kind: 'rank', data: r })}
+              columns={[
+                { key: 'MemberNo', label: 'Mã HV', render: r => <b className="mono">{r.MemberNo}</b> },
+                { key: 'CardType', label: 'Hạng hiện tại' },
+                { key: 'CardTypeUseExpect', label: 'Dự kiến' },
+                { key: 'RankActionType', label: 'Biến động', render: r => <span className={`badge ${r.RankActionType === 'UP' ? 'ok' : r.RankActionType === 'KEEP' ? 'info' : 'warn'}`}>{r.RankActionType}</span> },
+                { key: 'PointCardRank', label: 'Điểm kỳ', align: 'right' }
+              ]}
+            />
           </div>
         </div>
       )}
@@ -535,6 +816,8 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
           </div>
         </div>
       )}
+
+      {renderDrawer()}
     </div>
   );
 }

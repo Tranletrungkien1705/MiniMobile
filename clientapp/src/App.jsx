@@ -1,9 +1,5 @@
 /**
- * @fileoverview Khung ứng dụng chính 2 cấp eCore+ (App Shell) của MiniMobile — Hyundai Me · Mobile Ops.
- * - Top Navbar 56px (#002c5f): Brand MiniMobile, 5 module cấp 1, tìm nhanh Ctrl+K, liên kết Portal.
- * - Left Sub-Sidebar trắng (#ffffff, thu gọn 242px/58px trên desktop, slide-over drawer trên <=900px)
- *   chỉ hiển thị các màn hình con thuộc module đang chọn.
- * - Bottom Nav cố định trên mobile (390x844) giúp chuyển 5 module mượt mà, 0 tràn ngang.
+ * @fileoverview Khung ứng dụng chính 2 cấp cho Hyundai Me · Trung tâm Điều hành Dịch vụ & Hội viên.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiGet, getSsoToken } from './api';
@@ -25,8 +21,8 @@ const MODULES = [
     icon: 'dashboard',
     items: [
       { route: 'dashboard', page: 'dashboard', subTab: '', icon: 'dashboard', label: 'Tổng quan điều hành' },
-      { route: 'appointments', page: 'appointments', subTab: '', icon: 'calendar', label: 'Đặt hẹn dịch vụ (Ser_App)' },
-      { route: 'memberships', page: 'memberships', subTab: '', icon: 'users', label: 'Duyệt ĐK hội viên (HyundaiMe)' }
+      { route: 'appointments', page: 'appointments', subTab: '', icon: 'calendar', label: 'Đặt hẹn dịch vụ' },
+      { route: 'memberships', page: 'memberships', subTab: '', icon: 'users', label: 'Duyệt đăng ký hội viên' }
     ]
   },
   {
@@ -35,10 +31,12 @@ const MODULES = [
     shortLabel: 'Dịch vụ',
     icon: 'wrench',
     items: [
-      { route: 'service-ops:ro-crud', page: 'service-ops', subTab: 'ro-crud', icon: 'wrench', label: 'Lệnh sửa chữa (Ser_RO)' },
-      { route: 'service-ops:reminders', page: 'service-ops', subTab: 'reminders', icon: 'calendar', label: 'Nhắc bảo dưỡng' },
+      { route: 'service-ops:ro-crud', page: 'service-ops', subTab: 'ro-crud', icon: 'wrench', label: 'Lệnh sửa chữa RO' },
+      { route: 'service-ops:reminders', page: 'service-ops', subTab: 'reminders', icon: 'calendar', label: 'Lịch sử & Nhắc bảo dưỡng' },
+      { route: 'service-ops:warranty', page: 'service-ops', subTab: 'warranty', icon: 'shield', label: 'Bảo hành & Bảo hiểm' },
+      { route: 'service-ops:reviews', page: 'service-ops', subTab: 'reviews', icon: 'star', label: 'Đánh giá dịch vụ' },
       { route: 'service-ops:serro-v1', page: 'service-ops', subTab: 'serro-v1', icon: 'order', label: 'Báo giá & Tiến độ RO' },
-      { route: 'service-ops:used-v1', page: 'service-ops', subTab: 'used-v1', icon: 'users', label: 'KH đã làm dịch vụ' }
+      { route: 'service-ops:used-v1', page: 'service-ops', subTab: 'used-v1', icon: 'users', label: 'Khách hàng đã làm dịch vụ' }
     ]
   },
   {
@@ -47,10 +45,10 @@ const MODULES = [
     shortLabel: 'Loyalty',
     icon: 'award',
     items: [
-      { route: 'loyalty:cards', page: 'loyalty', subTab: 'cards', icon: 'award', label: 'Thẻ hội viên (Crd_Card)' },
-      { route: 'loyalty:points', page: 'loyalty', subTab: 'points', icon: 'chart', label: 'Điểm & Sắp hết hạn' },
-      { route: 'loyalty:benefits-used', page: 'loyalty', subTab: 'benefits-used', icon: 'finance', label: 'Ưu đãi & Chiết khấu' },
-      { route: 'loyalty:programs', page: 'loyalty', subTab: 'programs', icon: 'layers', label: 'Chương trình (Mst_Program)' },
+      { route: 'loyalty:cards', page: 'loyalty', subTab: 'cards', icon: 'award', label: 'Thẻ hội viên' },
+      { route: 'loyalty:points', page: 'loyalty', subTab: 'points', icon: 'chart', label: 'Lịch sử tích/đổi điểm' },
+      { route: 'loyalty:benefits-used', page: 'loyalty', subTab: 'benefits-used', icon: 'finance', label: 'Giao dịch & Chiết khấu' },
+      { route: 'loyalty:programs', page: 'loyalty', subTab: 'programs', icon: 'layers', label: 'Chương trình ưu đãi' },
       { route: 'loyalty:ranks', page: 'loyalty', subTab: 'ranks', icon: 'shield', label: 'Hạng thẻ & Nâng hạng' }
     ]
   },
@@ -60,22 +58,22 @@ const MODULES = [
     shortLabel: 'Bán xe',
     icon: 'car',
     items: [
-      { route: 'sales-reports:deals', page: 'sales-reports', subTab: 'deals', icon: 'order', label: 'Hợp đồng bán xe (Deal)' },
-      { route: 'sales-reports:reports14', page: 'sales-reports', subTab: 'reports14', icon: 'chart', label: '14 Báo cáo DMS/Loyalty' },
-      { route: 'showroom:cars', page: 'showroom', subTab: 'cars', icon: 'car', label: 'Danh mục Xe & Thông số' },
-      { route: 'showroom:fees', page: 'showroom', subTab: 'fees', icon: 'finance', label: 'Biểu phí & Lăn bánh' },
+      { route: 'sales-reports:deals', page: 'sales-reports', subTab: 'deals', icon: 'order', label: 'Hợp đồng bán xe' },
+      { route: 'sales-reports:reports14', page: 'sales-reports', subTab: 'reports14', icon: 'chart', label: 'Báo cáo DMS & Loyalty' },
+      { route: 'showroom:cars', page: 'showroom', subTab: 'cars', icon: 'car', label: 'Danh sách Xe & Thông số' },
+      { route: 'showroom:fees', page: 'showroom', subTab: 'fees', icon: 'finance', label: 'Biểu phí & Giá lăn bánh' },
       { route: 'showroom:360', page: 'showroom', subTab: '360', icon: 'qr', label: 'Thư viện Ảnh 360°' },
-      { route: 'showroom:web-news', page: 'showroom', subTab: 'web-news', icon: 'news', label: 'Tin tức Website (HTCWeb)' },
-      { route: 'showroom:tablet-news', page: 'showroom', subTab: 'tablet-news', icon: 'news', label: 'Tin tức Tablet (HTCTablet)' }
+      { route: 'showroom:web-news', page: 'showroom', subTab: 'web-news', icon: 'news', label: 'Tin tức Website' },
+      { route: 'showroom:tablet-news', page: 'showroom', subTab: 'tablet-news', icon: 'news', label: 'Tin tức Showroom Tablet' }
     ]
   },
   {
     id: 'admin',
-    label: 'Gateway & SSO',
+    label: 'Kết nối & SSO',
     shortLabel: 'Hệ thống',
     icon: 'settings',
     items: [
-      { route: 'sso-gateway', page: 'sso-gateway', subTab: '', icon: 'settings', label: 'Cấu hình Gateway & MiniSSO' }
+      { route: 'sso-gateway', page: 'sso-gateway', subTab: '', icon: 'settings', label: 'Cấu hình Kết nối & SSO' }
     ]
   }
 ];
@@ -92,7 +90,7 @@ function resolveRoute(target) {
 }
 
 /**
- * Component gốc điều phối khung giao diện 2 cấp eCore+, định tuyến SPA, phiên MiniSSO và Ctrl+K.
+ * Component gốc điều phối khung giao diện 2 cấp, định tuyến SPA, phiên SSO và tìm nhanh Ctrl+K.
  * @returns {JSX.Element}
  */
 export default function App() {
@@ -170,11 +168,11 @@ export default function App() {
 
   const paletteItems = useMemo(() => [
     ...ALL_SUBITEMS.map(n => ({ path: n.route, label: n.label, group: n.moduleLabel })),
-    { path: 'appointments', label: 'Tạo lịch hẹn bảo dưỡng mới (CreateServiceApp)', group: 'Tác vụ nhanh' },
+    { path: 'appointments', label: 'Tạo lịch hẹn bảo dưỡng mới', group: 'Tác vụ nhanh' },
     { path: 'memberships', label: 'Duyệt & Đồng bộ DMS hồ sơ hội viên', group: 'Tác vụ nhanh' },
-    { path: 'service-ops:ro-crud', label: 'Tiếp nhận Lệnh sửa chữa (Ser_RO)', group: 'Tác vụ nhanh' },
+    { path: 'service-ops:ro-crud', label: 'Tiếp nhận Lệnh sửa chữa mới', group: 'Tác vụ nhanh' },
     { path: 'loyalty:cards', label: 'Phát hành thẻ & Cộng điểm hội viên', group: 'Tác vụ nhanh' },
-    { path: 'sales-reports:reports14', label: 'Tra cứu 14 API Báo cáo HTCReport', group: 'Tác vụ nhanh' },
+    { path: 'sales-reports:reports14', label: 'Tra cứu Báo cáo DMS & Loyalty', group: 'Tác vụ nhanh' },
     { path: 'showroom:fees', label: 'Dự toán giá lăn bánh & Xem ảnh 360°', group: 'Tác vụ nhanh' }
   ], []);
 
@@ -182,12 +180,12 @@ export default function App() {
   const subTab = currentItem.subTab;
 
   return (
-    <div className="ecore-shell">
-      <header className="ecore-topbar">
-        <div className="ecore-topbar-left">
+    <div className="hm-shell">
+      <header className="hm-topbar">
+        <div className="hm-topbar-left">
           <button
             type="button"
-            className="ecore-mobile-menu-btn"
+            className="hm-mobile-menu-btn"
             onClick={() => setMobileDrawerOpen(o => !o)}
             aria-label="Mở menu danh mục con"
           >
@@ -196,23 +194,23 @@ export default function App() {
 
           <a
             href="#dashboard"
-            className="ecore-brand"
+            className="hm-brand"
             onClick={(e) => { e.preventDefault(); navigate('dashboard'); }}
           >
-            <div className="ecore-brand-mark">HM</div>
+            <div className="hm-brand-mark">HM</div>
             <div>
-              <div className="ecore-brand-name">MiniMobile</div>
-              <div className="ecore-brand-sub">Hyundai Me · Mobile Ops</div>
+              <div className="hm-brand-name">Hyundai Me</div>
+              <div className="hm-brand-sub">Điều hành Dịch vụ &amp; Hội viên</div>
             </div>
           </a>
         </div>
 
-        <nav className="ecore-top-tabs" aria-label="Phân hệ chính">
+        <nav className="hm-top-tabs" aria-label="Phân hệ chính">
           {MODULES.map(mod => (
             <button
               key={mod.id}
               type="button"
-              className={`ecore-top-tab ${currentModule.id === mod.id ? 'active' : ''}`}
+              className={`hm-top-tab ${currentModule.id === mod.id ? 'active' : ''}`}
               onClick={() => selectModule(mod.id)}
             >
               <Icon name={mod.icon} size={15} />
@@ -221,25 +219,25 @@ export default function App() {
           ))}
         </nav>
 
-        <div className="ecore-top-right">
+        <div className="hm-top-right">
           <button
             type="button"
-            className="ecore-top-btn"
+            className="hm-top-btn"
             onClick={() => setCmdOpen(true)}
             title="Tìm nhanh phân hệ (Ctrl+K)"
             aria-label="Tìm nhanh phân hệ"
           >
             <Icon name="search" size={14} />
-            <span className="ecore-top-btn-label">Tìm nhanh</span>
-            <span className="ecore-kbd">Ctrl+K</span>
+            <span className="hm-top-btn-label">Tìm nhanh</span>
+            <span className="hm-kbd">Ctrl+K</span>
           </button>
 
           <a
-            className="ecore-top-btn"
+            className="hm-top-btn"
             href="https://minisso.onrender.com/portal"
             target="_blank"
             rel="noreferrer"
-            title="Về cổng dịch vụ MiniSSO Portal"
+            title="Về cổng dịch vụ Hyundai Thành Công"
           >
             <Icon name="external" size={14} />
             <span>Portal</span>
@@ -247,31 +245,31 @@ export default function App() {
 
           <button
             type="button"
-            className="ecore-top-btn"
+            className="hm-top-btn"
             onClick={() => navigate('sso-gateway')}
-            title="Cấu hình Gateway & MiniSSO"
+            title="Cấu hình Kết nối & Đăng nhập SSO"
           >
             <Icon name={ssoUser ? 'shield' : 'settings'} size={14} />
-            <span className="ecore-top-btn-label">{ssoUser ? ssoUser.name : 'SSO'}</span>
+            <span className="hm-top-btn-label">{ssoUser ? ssoUser.name : 'SSO'}</span>
           </button>
         </div>
       </header>
 
-      <div className="ecore-body">
+      <div className="hm-body">
         <div
-          className={`ecore-sidebar-backdrop ${mobileDrawerOpen ? 'open' : ''}`}
+          className={`hm-sidebar-backdrop ${mobileDrawerOpen ? 'open' : ''}`}
           onClick={() => setMobileDrawerOpen(false)}
         />
 
         <aside
-          className={`ecore-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${mobileDrawerOpen ? 'open' : ''}`}
+          className={`hm-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${mobileDrawerOpen ? 'open' : ''}`}
           aria-label="Danh mục màn hình con"
         >
-          <div className="ecore-sidebar-head">
-            <span className="ecore-sidebar-title">{currentModule.label}</span>
+          <div className="hm-sidebar-head">
+            <span className="hm-sidebar-title">{currentModule.label}</span>
             <button
               type="button"
-              className="ecore-collapse-btn"
+              className="hm-collapse-btn"
               onClick={() => {
                 if (window.innerWidth <= 900) setMobileDrawerOpen(false);
                 else setSidebarCollapsed(c => !c);
@@ -283,7 +281,7 @@ export default function App() {
             </button>
           </div>
 
-          <div className="ecore-sidebar-search">
+          <div className="hm-sidebar-search">
             <input
               type="search"
               value={sidebarFilter}
@@ -293,13 +291,13 @@ export default function App() {
             />
           </div>
 
-          <nav className="ecore-subnav" aria-label="Màn hình thuộc phân hệ">
-            <div className="ecore-subnav-group-label">Chức năng ({visibleSubItems.length})</div>
+          <nav className="hm-subnav" aria-label="Màn hình thuộc phân hệ">
+            <div className="hm-subnav-group-label">Chức năng ({visibleSubItems.length})</div>
             {visibleSubItems.map(item => (
               <a
                 key={item.route}
                 href={`#${item.route}`}
-                className={`ecore-sublink ${currentItem.route === item.route ? 'active' : ''}`}
+                className={`hm-sublink ${currentItem.route === item.route ? 'active' : ''}`}
                 title={item.label}
                 onClick={e => { e.preventDefault(); navigate(item.route); }}
               >
@@ -312,25 +310,25 @@ export default function App() {
             )}
           </nav>
 
-          <div className="ecore-sidebar-foot">
+          <div className="hm-sidebar-foot">
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 700, color: 'var(--brand)', fontSize: 11.5 }}>HTC.TV.MobileApp.API</div>
+              <div style={{ fontWeight: 700, color: 'var(--brand)', fontSize: 11.5 }}>Hyundai Me · Mobile Ops</div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 1 }}>
-                {ssoUser ? `MiniSSO: ${ssoUser.name}` : '23 Actions · Gateway Ready'}
+                {ssoUser ? `Tài khoản: ${ssoUser.name}` : 'Kết nối DMS trực tuyến'}
               </div>
             </div>
           </div>
         </aside>
 
-        <div className="ecore-main">
-          <div className="ecore-subbar">
+        <div className="hm-main">
+          <div className="hm-subbar">
             <div className="breadcrumb">
               <span>{currentModule.label}</span>
               <span>/</span>
               <strong>{currentItem.label}</strong>
             </div>
 
-            <div className="ecore-subbar-right">
+            <div className="hm-subbar-right">
               <div className="global-search">
                 <span className="search-ic"><Icon name="search" size={14} /></span>
                 <input
@@ -340,7 +338,7 @@ export default function App() {
                   aria-label="Tìm kiếm toàn cục"
                 />
               </div>
-              <span className="badge success ecore-gw-badge">Gateway Ready</span>
+              <span className="badge success hm-gw-badge">Hệ thống sẵn sàng</span>
             </div>
           </div>
 
@@ -384,12 +382,12 @@ export default function App() {
         </div>
       </div>
 
-      <nav className="ecore-mobile-bottomnav" aria-label="Điều hướng module nhanh">
+      <nav className="hm-mobile-bottomnav" aria-label="Điều hướng module nhanh">
         {MODULES.map(mod => (
           <button
             key={mod.id}
             type="button"
-            className={`ecore-mob-nav-btn ${currentModule.id === mod.id ? 'active' : ''}`}
+            className={`hm-mob-nav-btn ${currentModule.id === mod.id ? 'active' : ''}`}
             onClick={() => selectModule(mod.id)}
           >
             <Icon name={mod.icon} size={17} />

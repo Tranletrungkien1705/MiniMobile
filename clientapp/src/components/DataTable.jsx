@@ -1,16 +1,18 @@
 /**
- * @fileoverview Bảng dữ liệu phân trang dùng chung cho toàn bộ phân hệ Hyundai Me · Mobile Ops.
+ * @fileoverview Bảng dữ liệu phân trang dùng chung với hỗ trợ click-to-detail và bàn phím.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 
 /**
- * Bảng dữ liệu có phân trang, cột tùy biến render và cột thao tác.
+ * Bảng dữ liệu có phân trang, hỗ trợ nhấp dòng mở ngăn kéo chi tiết, phím Enter/Space và cột thao tác tách biệt.
  * @param {object} props
  * @param {Array<object>} [props.rows=[]] Dữ liệu hàng
  * @param {Array<{key: string, label: string, render?: (row: object) => React.ReactNode}>} [props.columns=[]] Cấu hình cột
  * @param {number} [props.pageSize=8] Số dòng mỗi trang
  * @param {string} [props.emptyText='Không có dữ liệu phù hợp.'] Thông báo khi rỗng
  * @param {((row: object) => React.ReactNode)|null} [props.renderActions=null] Hàm render nút thao tác
+ * @param {((row: object) => void)|null} [props.onRowClick=null] Callback khi nhấp hoặc nhấn Enter/Space vào dòng
+ * @param {string} [props.rowCue='Chi tiết →'] Nhãn gợi ý ở cạnh phải mỗi dòng có thể nhấp
  * @returns {JSX.Element}
  */
 export default function DataTable({
@@ -18,7 +20,9 @@ export default function DataTable({
   columns = [],
   pageSize = 8,
   emptyText = 'Không có dữ liệu phù hợp.',
-  renderActions = null
+  renderActions = null,
+  onRowClick = null,
+  rowCue = 'Chi tiết →'
 }) {
   const [page, setPage] = useState(1);
 
@@ -34,8 +38,23 @@ export default function DataTable({
   }, [rows, page, pageSize]);
 
   if (!rows.length) {
-    return <div style={{ padding: 16, color: 'var(--muted)', textAlign: 'center', border: '1px dashed var(--border)', borderRadius: 8 }}>{emptyText}</div>;
+    return (
+      <div style={{ padding: 18, color: 'var(--muted)', textAlign: 'center', border: '1px dashed var(--border)', borderRadius: 10 }}>
+        {emptyText}
+      </div>
+    );
   }
+
+  const clickable = typeof onRowClick === 'function';
+
+  const handleRowKeyDown = (e, row) => {
+    if (!clickable) return;
+    if (e.target !== e.currentTarget && e.target.closest('button, a, input, select, textarea')) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onRowClick(row);
+    }
+  };
 
   return (
     <div>
@@ -45,17 +64,33 @@ export default function DataTable({
             <tr>
               {renderActions && <th>Thao tác</th>}
               {columns.map(c => <th key={c.key}>{c.label}</th>)}
+              {clickable && <th className="row-cue-th" aria-label="Xem chi tiết" />}
             </tr>
           </thead>
           <tbody>
             {sliced.map((row, i) => (
-              <tr key={row.Id || row.AppNo || row.ReqMemberRegisterCodeSys || row.ROID || row.CardNo || row.ProgramCode || i}>
-                {renderActions && <td>{renderActions(row)}</td>}
+              <tr
+                key={row.Id || row.AppNo || row.ReqMemberRegisterCodeSys || row.ROID || row.CardNo || row.ProgramCode || row.AutoId || i}
+                className={clickable ? 'clickable-row' : undefined}
+                tabIndex={clickable ? 0 : undefined}
+                onClick={clickable ? () => onRowClick(row) : undefined}
+                onKeyDown={clickable ? (e) => handleRowKeyDown(e, row) : undefined}
+              >
+                {renderActions && (
+                  <td onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                    {renderActions(row)}
+                  </td>
+                )}
                 {columns.map(c => (
-                  <td key={c.key}>
+                  <td key={c.key} className={c.align === 'right' ? 'right tnum' : undefined}>
                     {c.render ? c.render(row) : (row[c.key] !== null && row[c.key] !== undefined && row[c.key] !== '' ? String(row[c.key]) : '—')}
                   </td>
                 ))}
+                {clickable && (
+                  <td className="row-cue-cell">
+                    <span className="row-cue-pill">{rowCue}</span>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -66,7 +101,7 @@ export default function DataTable({
           <span>Hiển thị {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, rows.length)} / {rows.length} bản ghi</span>
           <div className="toolbar-group">
             <button type="button" className="ghost sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>← Trước</button>
-            <span>Trang {page}/{totalPages}</span>
+            <span className="tnum">Trang {page}/{totalPages}</span>
             <button type="button" className="ghost sm" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>Sau →</button>
           </div>
         </div>

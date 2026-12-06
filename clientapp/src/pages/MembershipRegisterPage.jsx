@@ -1,26 +1,20 @@
 /**
- * @fileoverview Màn hình Đăng ký Hội viên HyundaiMe (port 1:1 MembershipController.cs — Req_MemberRegister).
- * Hỗ trợ đủ 39 cột hồ sơ, 3 bảng tệp đính kèm đa dòng (ID / VEHICLE / OTHER),
- * quy trình phê duyệt qua WorkflowStepper (Mới -> Đã duyệt -> Hoàn tất -> Đồng bộ DMS).
+ * @fileoverview Màn hình Quản lý & Phê duyệt Đăng ký Hội viên HyundaiMe.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiDelete, apiGet, apiPost, callGateway, stripHtmlErr } from '../api';
 import DataTable from '../components/DataTable';
-import { WorkflowStepper } from '../components/EnterprisePrimitives';
+import DetailDrawer from '../components/DetailDrawer';
+import { Icon } from '../components/EnterprisePrimitives';
 import PickerModal from '../components/PickerModal';
 
-const MEMBER_STEPS = ['Mới', 'Đã duyệt', 'Hoàn tất', 'Đồng bộ DMS'];
+const MEMBER_STEPS = ['Chờ duyệt', 'Đã duyệt', 'Đã đồng bộ DMS'];
 
-/**
- * Xác định chỉ số bước hiện tại trên WorkflowStepper cho hồ sơ đăng ký hội viên.
- * @param {object|null} reg Bản ghi Req_MemberRegister
- * @returns {number} Chỉ số bước (0..4)
- */
 function getMemberStepIdx(reg) {
   if (!reg) return 0;
-  if (reg.FlagIsSyncDMS === '1') return reg.ReqMemberRegisterStatus === 'FINISH' ? 4 : 3;
-  if (reg.ReqMemberRegisterStatus === 'FINISH') return 2;
-  if (reg.ReqMemberRegisterStatus === 'APPROVE') return 1;
+  if (reg.FlagIsSyncDMS === '1') return 3;
+  if (reg.ReqMemberRegisterStatus === 'FINISH' || reg.ReqMemberRegisterStatus === 'APPROVE') return 1;
+  if (reg.ReqMemberRegisterStatus === 'CANCEL' || reg.ReqMemberRegisterStatus === 'REJECT') return 2;
   return 0;
 }
 
@@ -42,7 +36,7 @@ const INITIAL_REG = {
   DistrictName: 'Quận Cầu Giấy',
   CarNo: '',
   VIN: '',
-  TradeMarkName: 'KIA', // Chứng minh side-effect server ép HYUNDAI
+  TradeMarkName: 'HYUNDAI',
   ModelName: 'Hyundai Accent 2026',
   MemberNoIntro: '',
   Remark: ''
@@ -51,8 +45,8 @@ const INITIAL_REG = {
 /**
  * Thành phần quản lý và phê duyệt hồ sơ đăng ký hội viên HyundaiMe.
  * @param {object} props
- * @param {object} props.pickers Danh mục dữ liệu Popup Picker từ /api/ops/pickers
- * @param {string} props.globalSearch Từ khóa lọc nhanh từ Topbar
+ * @param {object} props.pickers Danh mục dữ liệu chọn nhanh đại lý, dòng xe, hội viên giới thiệu
+ * @param {string} props.globalSearch Từ khóa lọc nhanh từ thanh tìm kiếm chung
  * @returns {JSX.Element}
  */
 export default function MembershipRegisterPage({ pickers, globalSearch }) {
@@ -72,6 +66,7 @@ export default function MembershipRegisterPage({ pickers, globalSearch }) {
   const [q, setQ] = useState('');
   const [flash, setFlash] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
 
   const [pickerType, setPickerType] = useState('');
   const [detailData, setDetailData] = useState(null);
@@ -102,7 +97,7 @@ export default function MembershipRegisterPage({ pickers, globalSearch }) {
       const res = await callGateway('/api/Membership/ReqMemberRegisterSave', payload);
       if (res.Message !== '0') throw new Error(stripHtmlErr(res.Message));
       const codeSys = res.Req_MemberRegister?.ReqMemberRegisterCodeSys;
-      setFlash({ ok: true, msg: `Đã lưu đăng ký hội viên ${codeSys} (TradeMarkName chuẩn hóa HYUNDAI)` });
+      setFlash({ ok: true, msg: `Đã lưu đăng ký hội viên ${codeSys}` });
       setForm(INITIAL_REG);
       await loadList();
     } catch (err) {
@@ -112,24 +107,41 @@ export default function MembershipRegisterPage({ pickers, globalSearch }) {
     }
   };
 
+  const openDetail = async (rowOrCode) => {
+    const codeSys = typeof rowOrCode === 'string' ? rowOrCode : rowOrCode?.ReqMemberRegisterCodeSys;
+    if (typeof rowOrCode === 'object' && rowOrCode) {
+      setDetailData({ Req_MemberRegister: rowOrCode });
+    }
+    try {
+      const res = await apiGet(`/api/Membership/ReqMemberRegister/${encodeURIComponent(codeSys)}`);
+      setDetailData(res);
+    } catch (e) {
+      setFlash({ ok: false, msg: e.message });
+    }
+  };
+
   const updStatus = async (codeSys, status) => {
+    setActionBusy(true);
     try {
       const res = await callGateway('/api/Membership/ReqMemberRegisterUpdStatus', {
         Req_MemberRegister: { ReqMemberRegisterCodeSys: codeSys, ReqMemberRegisterStatus: status }
       });
       if (!res?.Success) throw new Error(res?.Message || 'Cập nhật thất bại');
       const desc = res?.Data?.RT_Req_MemberRegister_HyundaiMe?.message || status;
-      setFlash({ ok: true, msg: `${codeSys} → ${status} (${desc})` });
+      setFlash({ ok: true, msg: `Hồ sơ ${codeSys} → ${status} (${desc})` });
       await loadList();
       if (detailData?.Req_MemberRegister?.ReqMemberRegisterCodeSys === codeSys) {
         await openDetail(codeSys);
       }
     } catch (e) {
       setFlash({ ok: false, msg: e.message });
+    } finally {
+      setActionBusy(false);
     }
   };
 
   const syncDms = async (codeSys) => {
+    setActionBusy(true);
     try {
       await apiPost(`/api/Membership/ReqMemberRegister/${encodeURIComponent(codeSys)}/sync-dms`, {});
       setFlash({ ok: true, msg: `Đã đồng bộ DMS cho hồ sơ ${codeSys}` });
@@ -139,29 +151,29 @@ export default function MembershipRegisterPage({ pickers, globalSearch }) {
       }
     } catch (e) {
       setFlash({ ok: false, msg: e.message });
+    } finally {
+      setActionBusy(false);
     }
   };
 
   const removeReg = async (codeSys) => {
+    setActionBusy(true);
     try {
       await apiDelete(`/api/Membership/ReqMemberRegister/${encodeURIComponent(codeSys)}`);
       setFlash({ ok: true, msg: `Đã xóa yêu cầu ${codeSys}` });
+      if (detailData?.Req_MemberRegister?.ReqMemberRegisterCodeSys === codeSys) {
+        setDetailData(null);
+      }
       await loadList();
     } catch (e) {
       setFlash({ ok: false, msg: e.message });
-    }
-  };
-
-  const openDetail = async (codeSys) => {
-    try {
-      const res = await apiGet(`/api/Membership/ReqMemberRegister/${encodeURIComponent(codeSys)}`);
-      setDetailData(res);
-    } catch (e) {
-      setFlash({ ok: false, msg: e.message });
+    } finally {
+      setActionBusy(false);
     }
   };
 
   const editFromRow = async (codeSys) => {
+    setDetailData(null);
     try {
       const res = await apiGet(`/api/Membership/ReqMemberRegister/${encodeURIComponent(codeSys)}`);
       const r = res.Req_MemberRegister;
@@ -207,7 +219,7 @@ export default function MembershipRegisterPage({ pickers, globalSearch }) {
           className="ghost sm"
           onClick={() => setList([...list, { FileType: 'IMAGE', FileName: `${defaultPrefix}_${list.length + 1}.jpg`, FilePath: `/uploads/${defaultPrefix}_${list.length + 1}.jpg` }])}
         >
-          + Thêm dòng tệp
+          + Thêm tệp
         </button>
       </div>
       {list.length === 0 ? (
@@ -254,7 +266,7 @@ export default function MembershipRegisterPage({ pickers, globalSearch }) {
   const pickerConfig = useMemo(() => {
     if (pickerType === 'dealer') {
       return {
-        title: 'Chọn Đại lý đăng ký (DLCodeRegis)',
+        title: 'Chọn Đại lý đăng ký',
         rows: pickers?.dealers || [],
         columns: [
           { key: 'DealerCode', label: 'Mã đại lý' },
@@ -278,7 +290,7 @@ export default function MembershipRegisterPage({ pickers, globalSearch }) {
     }
     if (pickerType === 'intro') {
       return {
-        title: 'Chọn Hội viên giới thiệu (MemberNoIntro)',
+        title: 'Chọn Hội viên giới thiệu',
         rows: (pickers?.customers || []).filter(c => c.MemberNo),
         columns: [
           { key: 'MemberNo', label: 'Mã hội viên' },
@@ -297,12 +309,23 @@ export default function MembershipRegisterPage({ pickers, globalSearch }) {
     return <span className={`badge ${map[st] || 'neutral'}`}>{st}</span>;
   };
 
+  const reg = detailData?.Req_MemberRegister || null;
+  const regStatus = reg?.ReqMemberRegisterStatus || 'PENDING';
+  const regSynced = reg?.FlagIsSyncDMS === '1';
+  const dealerInfo = (pickers?.dealers || []).find(d => d.DealerCode === reg?.DLCodeRegis);
+
+  const attachGroups = detailData ? [
+    { label: 'CCCD/CMND', list: detailData.Lst_Req_MemberRegisterIDAttachFile || [] },
+    { label: 'Giấy tờ xe', list: detailData.Lst_Req_MemberRegisterVehicleAttachFile || [] },
+    { label: 'Tệp đính kèm khác', list: detailData.Lst_Req_MemberRegisterAttachFile || [] }
+  ] : [];
+
   return (
     <div>
       <div className="page-header">
         <div>
-          <h1>Đăng ký hội viên HyundaiMe — port 1:1 MembershipController.cs — Req_MemberRegister</h1>
-          <div className="provenance">39 cột Req_MemberRegister + 3 bảng tệp đính kèm đa dòng (ID / VEHICLE / OTHER) · Quy trình APPROVE / FINISH / CANCEL / Sync DMS</div>
+          <h1>Quản lý &amp; Phê duyệt Đăng ký Hội viên</h1>
+          <div className="provenance">Tiếp nhận hồ sơ đăng ký Hyundai Me · Thẩm định giấy tờ · Phê duyệt &amp; Đồng bộ sang hệ thống DMS</div>
         </div>
       </div>
 
@@ -315,64 +338,64 @@ export default function MembershipRegisterPage({ pickers, globalSearch }) {
 
       <form className="card" id="mem-form" onSubmit={handleSave}>
         <h2>
-          <span>{form.ReqMemberRegisterCodeSys ? `Sửa hồ sơ ${form.ReqMemberRegisterCodeSys}` : '1. Gửi đăng ký hội viên (ReqMemberRegisterSave)'}</span>
+          <span>{form.ReqMemberRegisterCodeSys ? `Cập nhật hồ sơ ${form.ReqMemberRegisterCodeSys}` : '1. Tạo hồ sơ đăng ký hội viên mới'}</span>
           {form.ReqMemberRegisterCodeSys && (
             <button type="button" className="ghost sm" onClick={() => setForm(INITIAL_REG)}>+ Tạo hồ sơ mới</button>
           )}
         </h2>
         <div className="form-grid">
           <div className="field">
-            <label>Tên khách hàng (CustomerName) *</label>
+            <label>Tên khách hàng *</label>
             <input required value={form.CustomerName} onChange={e => setForm({ ...form, CustomerName: e.target.value })} placeholder="VD: Vũ Minh Quang" />
           </div>
           <div className="field">
-            <label>SĐT (CustomerPhoneNo) *</label>
+            <label>Số điện thoại *</label>
             <input required value={form.CustomerPhoneNo} onChange={e => setForm({ ...form, CustomerPhoneNo: e.target.value })} placeholder="VD: 0977665544" />
           </div>
           <div className="field">
-            <label>Ngày sinh (CustomerDateOfBirth)</label>
+            <label>Ngày sinh</label>
             <input value={form.CustomerDateOfBirth} onChange={e => setForm({ ...form, CustomerDateOfBirth: e.target.value })} />
           </div>
           <div className="field">
-            <label>Giới tính (GenderCode)</label>
+            <label>Giới tính</label>
             <select value={form.GenderCode} onChange={e => {
               const code = e.target.value;
               setForm({ ...form, GenderCode: code, GenderName: code === 'F' ? 'Nữ' : code === 'M' ? 'Nam' : 'Khác' });
             }}>
-              <option value="M">M — Nam</option>
-              <option value="F">F — Nữ</option>
-              <option value="O">O — Khác</option>
+              <option value="M">Nam</option>
+              <option value="F">Nữ</option>
+              <option value="O">Khác</option>
             </select>
           </div>
           <div className="field">
-            <label>CCCD/MST (CustomerIDNo)</label>
+            <label>Số CCCD/MST</label>
             <input value={form.CustomerIDNo} onChange={e => setForm({ ...form, CustomerIDNo: e.target.value })} placeholder="001093001122" />
           </div>
           <div className="field">
-            <label>Email (CustomerEmail)</label>
+            <label>Email</label>
             <input value={form.CustomerEmail} onChange={e => setForm({ ...form, CustomerEmail: e.target.value })} placeholder="email@example.com" />
           </div>
           <div className="field">
-            <label>Địa chỉ (CustomerAddress)</label>
+            <label>Địa chỉ</label>
             <input value={form.CustomerAddress} onChange={e => setForm({ ...form, CustomerAddress: e.target.value })} />
           </div>
           <div className="field">
-            <label>Tỉnh/TP (ProvinceName)</label>
+            <label>Tỉnh/TP</label>
             <input value={form.ProvinceName} onChange={e => setForm({ ...form, ProvinceName: e.target.value })} />
           </div>
           <div className="field">
-            <label>Quận/Huyện (DistrictName)</label>
+            <label>Quận/Huyện</label>
             <input value={form.DistrictName} onChange={e => setForm({ ...form, DistrictName: e.target.value })} />
           </div>
           <div className="field">
-            <label>Đại lý đăng ký (DLCodeRegis)</label>
+            <label>Đại lý đăng ký</label>
             <div className="field-row">
               <input value={form.DLCodeRegis} onChange={e => setForm({ ...form, DLCodeRegis: e.target.value })} />
               <button type="button" className="ghost sm" onClick={() => setPickerType('dealer')}>Chọn</button>
             </div>
           </div>
           <div className="field">
-            <label>Biển số xe (CarNo)</label>
+            <label>Biển số xe</label>
             <input value={form.CarNo} onChange={e => setForm({ ...form, CarNo: e.target.value })} placeholder="VD: 30M-112.23" />
           </div>
           <div className="field">
@@ -380,42 +403,43 @@ export default function MembershipRegisterPage({ pickers, globalSearch }) {
             <input value={form.VIN} onChange={e => setForm({ ...form, VIN: e.target.value })} placeholder="RLUA241BBN0009911" />
           </div>
           <div className="field">
-            <label>Model xe (ModelName)</label>
+            <label>Dòng xe</label>
             <div className="field-row">
               <input value={form.ModelName} onChange={e => setForm({ ...form, ModelName: e.target.value })} />
               <button type="button" className="ghost sm" onClick={() => setPickerType('model')}>Chọn</button>
             </div>
           </div>
           <div className="field">
-            <label>Hiệu xe nhập (Server ép HYUNDAI)</label>
+            <label>Hiệu xe</label>
             <input value={form.TradeMarkName} onChange={e => setForm({ ...form, TradeMarkName: e.target.value })} />
           </div>
           <div className="field">
-            <label>HV giới thiệu (MemberNoIntro)</label>
+            <label>Hội viên giới thiệu</label>
             <div className="field-row">
               <input value={form.MemberNoIntro} onChange={e => setForm({ ...form, MemberNoIntro: e.target.value })} placeholder="MEM20260001" />
               <button type="button" className="ghost sm" onClick={() => setPickerType('intro')}>Chọn</button>
             </div>
           </div>
           <div className="field">
-            <label>Ghi chú (Remark)</label>
+            <label>Ghi chú</label>
             <input value={form.Remark} onChange={e => setForm({ ...form, Remark: e.target.value })} />
           </div>
         </div>
 
-        {renderAttachEditor('Tệp CCCD/CMND (Lst_Req_MemberRegisterIDAttachFile)', idFiles, setIdFiles, 'cccd')}
-        {renderAttachEditor('Tệp Giấy tờ xe (Lst_Req_MemberRegisterVehicleAttachFile)', vehFiles, setVehFiles, 'dangkyxe')}
-        {renderAttachEditor('Tệp đính kèm khác (Lst_Req_MemberRegisterAttachFile)', othFiles, setOthFiles, 'khac')}
+        {renderAttachEditor('Giấy tờ tùy thân (CCCD/CMND)', idFiles, setIdFiles, 'cccd')}
+        {renderAttachEditor('Giấy tờ xe (Đăng ký xe)', vehFiles, setVehFiles, 'dangkyxe')}
+        {renderAttachEditor('Tài liệu bổ sung khác', othFiles, setOthFiles, 'khac')}
 
         <div className="toolbar" style={{ marginTop: 14, marginBottom: 0 }}>
           <button type="submit" disabled={busy}>
-            {busy ? 'Đang lưu...' : 'Lưu đăng ký (ReqMemberRegisterSave)'}
+            <Icon name="check" size={15} />
+            <span>{busy ? 'Đang lưu...' : 'Lưu hồ sơ đăng ký'}</span>
           </button>
         </div>
       </form>
 
       <div className="card">
-        <h2>2. Danh sách &amp; Quy trình phê duyệt đăng ký hội viên ({items.length})</h2>
+        <h2>2. Danh sách &amp; Quy trình phê duyệt hội viên ({items.length})</h2>
         <div className="toolbar">
           <div className="tabs" style={{ marginBottom: 0 }}>
             {['', 'PENDING', 'APPROVE', 'FINISH', 'CANCEL', 'REJECT'].map(st => (
@@ -426,7 +450,7 @@ export default function MembershipRegisterPage({ pickers, globalSearch }) {
           </div>
           <div className="toolbar-group">
             <input
-              placeholder="Tìm CodeSys, tên KH, biển số, VIN..."
+              placeholder="Tìm mã hồ sơ, tên KH, biển số, VIN..."
               value={q}
               onChange={e => setQ(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && loadList()}
@@ -439,30 +463,26 @@ export default function MembershipRegisterPage({ pickers, globalSearch }) {
         <DataTable
           rows={items}
           pageSize={8}
+          onRowClick={openDetail}
           columns={[
-            { key: 'ReqMemberRegisterCodeSys', label: 'Mã hệ thống', render: r => <b>{r.ReqMemberRegisterCodeSys}</b> },
+            { key: 'ReqMemberRegisterCodeSys', label: 'Mã hồ sơ', render: r => <b className="mono">{r.ReqMemberRegisterCodeSys}</b> },
             { key: 'ReqMemberRegisterStatus', label: 'Trạng thái', render: r => statusBadge(r.ReqMemberRegisterStatus) },
             { key: 'FlagIsSyncDMS', label: 'Đồng bộ DMS', render: r => <span className={`badge ${r.FlagIsSyncDMS === '1' ? 'ok' : 'neutral'}`}>{r.FlagIsSyncDMS === '1' ? 'Đã sync' : 'Chưa sync'}</span> },
             { key: 'CustomerName', label: 'Khách hàng' },
-            { key: 'CustomerPhoneNo', label: 'SĐT' },
-            { key: 'CarNo', label: 'Biển số' },
-            { key: 'TradeMarkName', label: 'Hiệu xe' },
-            { key: 'ModelName', label: 'Model' },
-            { key: 'DLCodeRegis', label: 'Đại lý' },
-            { key: 'Remark', label: 'Mô tả' }
+            { key: 'CustomerPhoneNo', label: 'SĐT', render: r => <span className="tnum">{r.CustomerPhoneNo || '—'}</span> },
+            { key: 'CarNo', label: 'Biển số', render: r => <span className="pill">{r.CarNo || '—'}</span> },
+            { key: 'VIN', label: 'Số khung VIN', render: r => <span className="mono">{r.VIN || '—'}</span> },
+            { key: 'ModelName', label: 'Dòng xe' },
+            { key: 'DLCodeRegis', label: 'Đại lý' }
           ]}
           renderActions={r => (
             <div className="toolbar-group">
-              <button type="button" className="ghost sm" onClick={() => openDetail(r.ReqMemberRegisterCodeSys)}>Chi tiết 39 cột</button>
               <button type="button" className="ghost sm" onClick={() => editFromRow(r.ReqMemberRegisterCodeSys)}>Sửa</button>
               {r.ReqMemberRegisterStatus === 'PENDING' && (
                 <button type="button" className="secondary sm" onClick={() => updStatus(r.ReqMemberRegisterCodeSys, 'APPROVE')}>Duyệt</button>
               )}
               {r.ReqMemberRegisterStatus === 'APPROVE' && (
-                <button type="button" className="ok sm" onClick={() => updStatus(r.ReqMemberRegisterCodeSys, 'FINISH')}>Hoàn thành</button>
-              )}
-              {r.ReqMemberRegisterStatus !== 'CANCEL' && r.ReqMemberRegisterStatus !== 'FINISH' && (
-                <button type="button" className="ghost sm" onClick={() => updStatus(r.ReqMemberRegisterCodeSys, 'CANCEL')}>Từ chối</button>
+                <button type="button" className="ok sm" onClick={() => updStatus(r.ReqMemberRegisterCodeSys, 'FINISH')}>Hoàn tất</button>
               )}
               {r.FlagIsSyncDMS !== '1' && (
                 <button type="button" className="ok sm" onClick={() => syncDms(r.ReqMemberRegisterCodeSys)}>Sync DMS</button>
@@ -484,79 +504,117 @@ export default function MembershipRegisterPage({ pickers, globalSearch }) {
         />
       )}
 
-      {detailData && (
-        <div className="modal-bg" role="dialog" aria-modal="true" onClick={e => e.target === e.currentTarget && setDetailData(null)}>
-          <div className="modal wide">
-            <div className="modal-head">
-              <h3>Chi tiết {detailData.Req_MemberRegister?.ReqMemberRegisterCodeSys} (39 cột + 3 nhóm tệp)</h3>
-              <button type="button" className="btn ghost sm" onClick={() => setDetailData(null)}>Đóng</button>
-            </div>
-            <div className="modal-body">
-              <div className="subgrid-card" style={{ marginTop: 0, marginBottom: 14 }}>
-                <div className="toolbar" style={{ marginBottom: 4 }}>
-                  <b style={{ color: 'var(--brand)', fontSize: 13 }}>Tiến trình xử lý hồ sơ hội viên</b>
-                  <div className="toolbar-group">
-                    {statusBadge(detailData.Req_MemberRegister?.ReqMemberRegisterStatus)}
-                    <span className={`badge ${detailData.Req_MemberRegister?.FlagIsSyncDMS === '1' ? 'success' : 'secondary'}`}>
-                      {detailData.Req_MemberRegister?.FlagIsSyncDMS === '1' ? 'Đã đồng bộ DMS' : 'Chưa đồng bộ DMS'}
-                    </span>
-                  </div>
-                </div>
-                <WorkflowStepper
-                  steps={MEMBER_STEPS}
-                  currentIdx={getMemberStepIdx(detailData.Req_MemberRegister)}
-                />
-                <div className="toolbar-group">
-                  {detailData.Req_MemberRegister?.ReqMemberRegisterStatus === 'PENDING' && (
-                    <button type="button" className="btn secondary sm" onClick={() => updStatus(detailData.Req_MemberRegister.ReqMemberRegisterCodeSys, 'APPROVE')}>
-                      Duyệt hồ sơ (APPROVE)
-                    </button>
-                  )}
-                  {detailData.Req_MemberRegister?.ReqMemberRegisterStatus === 'APPROVE' && (
-                    <button type="button" className="btn ok sm" onClick={() => updStatus(detailData.Req_MemberRegister.ReqMemberRegisterCodeSys, 'FINISH')}>
-                      Hoàn tất (FINISH)
-                    </button>
-                  )}
-                  {detailData.Req_MemberRegister?.FlagIsSyncDMS !== '1' && (
-                    <button type="button" className="btn ok sm" onClick={() => syncDms(detailData.Req_MemberRegister.ReqMemberRegisterCodeSys)}>
-                      Đồng bộ DMS
-                    </button>
-                  )}
-                </div>
-              </div>
-              <div className="detail-grid" style={{ marginBottom: 14 }}>
-                {Object.entries(detailData.Req_MemberRegister || {}).map(([k, v]) => (
-                  <div className="detail-item" key={k}>
-                    <div className="k">{k}</div>
-                    <div className="v">{v !== null && v !== undefined && v !== '' ? String(v) : '—'}</div>
+      <DetailDrawer
+        open={Boolean(reg)}
+        onClose={() => setDetailData(null)}
+        code={reg?.ReqMemberRegisterCodeSys}
+        title={reg?.CustomerName || 'Hồ sơ đăng ký hội viên'}
+        subtitle={`${reg?.CarNo || '—'} · ${reg?.ModelName || 'Hyundai'} · ${reg?.DLCodeRegis || ''}`}
+        badges={reg ? [
+          {
+            label: regStatus,
+            tone: regStatus === 'FINISH' ? 'ok' : regStatus === 'APPROVE' ? 'info' : regStatus === 'PENDING' ? 'warn' : 'err'
+          },
+          {
+            label: regSynced ? 'Đã đồng bộ DMS' : 'Chưa đồng bộ DMS',
+            tone: regSynced ? 'ok' : 'neutral'
+          }
+        ] : []}
+        stepper={reg ? {
+          title: 'Tiến trình phê duyệt & Đồng bộ DMS',
+          steps: regStatus === 'CANCEL' || regStatus === 'REJECT' ? ['Chờ duyệt', 'Đã duyệt', 'Đã từ chối'] : MEMBER_STEPS,
+          currentIdx: getMemberStepIdx(reg),
+          canceled: regStatus === 'CANCEL' || regStatus === 'REJECT'
+        } : null}
+        sections={reg ? [
+          {
+            title: 'Hồ sơ cá nhân hội viên',
+            items: [
+              { label: 'Họ tên khách hàng', value: reg.CustomerName },
+              { label: 'Số điện thoại', value: reg.CustomerPhoneNo, mono: true },
+              { label: 'Ngày sinh', value: reg.CustomerDateOfBirth, mono: true },
+              { label: 'Giới tính', value: reg.GenderName || reg.GenderCode },
+              { label: 'CCCD/CMND/MST', value: reg.CustomerIDNo, mono: true },
+              { label: 'Email', value: reg.CustomerEmail },
+              { label: 'Địa chỉ', value: [reg.CustomerAddress, reg.DistrictName, reg.ProvinceName].filter(Boolean).join(', '), full: true }
+            ]
+          },
+          {
+            title: 'Thông tin xe & Đại lý tiếp nhận',
+            items: [
+              { label: 'Biển số xe', value: reg.CarNo, mono: true },
+              { label: 'Số khung (VIN)', value: reg.VIN, mono: true },
+              { label: 'Hãng xe', value: reg.TradeMarkName },
+              { label: 'Dòng xe', value: reg.ModelName },
+              { label: 'Đại lý đăng ký', value: dealerInfo ? `${dealerInfo.DealerName} (${reg.DLCodeRegis})` : reg.DLCodeRegis },
+              { label: 'Mã hội viên được cấp', value: reg.MemberNo, mono: true },
+              { label: 'HV giới thiệu', value: reg.MemberNoIntro, mono: true },
+              { label: 'Ngày gửi yêu cầu', value: reg.CreateDateTime, mono: true },
+              { label: 'Ghi chú hồ sơ', value: reg.Remark, full: true }
+            ]
+          },
+          {
+            title: 'Tệp đính kèm thẩm định',
+            badge: `${attachGroups.reduce((s, g) => s + g.list.length, 0)} tệp`,
+            custom: (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {attachGroups.map(g => (
+                  <div key={g.label}>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--brand)', marginBottom: 4 }}>
+                      {g.label} ({g.list.length})
+                    </div>
+                    {g.list.length === 0 ? (
+                      <div className="muted">Không có tệp đính kèm.</div>
+                    ) : (
+                      <div className="table-wrap">
+                        <table>
+                          <thead><tr><th>Loại</th><th>Tên tệp</th><th>Đường dẫn</th></tr></thead>
+                          <tbody>
+                            {g.list.map((f, idx) => (
+                              <tr key={idx}>
+                                <td><span className="pill">{f.FileType}</span></td>
+                                <td>{f.FileName}</td>
+                                <td className="mono">{f.FilePath}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
-              {[
-                { label: 'CCCD/CMND (ID)', list: detailData.Lst_Req_MemberRegisterIDAttachFile || [] },
-                { label: 'Giấy tờ xe (VEHICLE)', list: detailData.Lst_Req_MemberRegisterVehicleAttachFile || [] },
-                { label: 'Tệp khác (OTHER)', list: detailData.Lst_Req_MemberRegisterAttachFile || [] }
-              ].map(g => (
-                <div key={g.label} style={{ marginTop: 10 }}>
-                  <b style={{ color: 'var(--brand)', fontSize: 13 }}>{g.label} ({g.list.length})</b>
-                  {g.list.length > 0 && (
-                    <div className="table-wrap" style={{ marginTop: 4 }}>
-                      <table>
-                        <thead><tr><th>Idx</th><th>Loại</th><th>Tên tệp</th><th>Đường dẫn</th></tr></thead>
-                        <tbody>
-                          {g.list.map((f, i) => (
-                            <tr key={i}><td>{f.Idx}</td><td>{f.FileType}</td><td>{f.FileName}</td><td>{f.FilePath}</td></tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+            )
+          }
+        ] : []}
+        actions={reg && (
+          <>
+            {regStatus === 'PENDING' && (
+              <button type="button" className="btn secondary sm" disabled={actionBusy} onClick={() => updStatus(reg.ReqMemberRegisterCodeSys, 'APPROVE')}>
+                Duyệt
+              </button>
+            )}
+            {regStatus === 'APPROVE' && (
+              <button type="button" className="btn ok sm" disabled={actionBusy} onClick={() => updStatus(reg.ReqMemberRegisterCodeSys, 'FINISH')}>
+                Hoàn tất
+              </button>
+            )}
+            {regStatus !== 'CANCEL' && regStatus !== 'REJECT' && regStatus !== 'FINISH' && (
+              <button type="button" className="btn danger sm" disabled={actionBusy} onClick={() => updStatus(reg.ReqMemberRegisterCodeSys, 'REJECT')}>
+                Từ chối
+              </button>
+            )}
+            {!regSynced && (
+              <button type="button" className="btn ok sm" disabled={actionBusy} onClick={() => syncDms(reg.ReqMemberRegisterCodeSys)}>
+                Đồng bộ DMS
+              </button>
+            )}
+            <button type="button" className="btn ghost sm" onClick={() => editFromRow(reg.ReqMemberRegisterCodeSys)}>
+              Sửa
+            </button>
+          </>
+        )}
+      />
     </div>
   );
 }

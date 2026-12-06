@@ -1,14 +1,15 @@
 /**
- * @fileoverview Màn hình Quản lý Hợp đồng mua xe (Dls_DealCustomer) & 14 API Báo cáo DMS/Loyalty (HTCReportController).
+ * @fileoverview Màn hình Quản lý Hợp đồng Bán xe & Báo cáo Vận hành DMS/Loyalty.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiDelete, apiGet, apiPost, apiPut, callGateway, stripHtmlErr } from '../api';
 import DataTable from '../components/DataTable';
+import DetailDrawer from '../components/DetailDrawer';
 import PickerModal from '../components/PickerModal';
 
 const REPORT_ENDPOINTS = [
   { key: 'GetCustomersBoughtCar', label: '1. KH mua xe', wrap: 'Customers', mode: 'range' },
-  { key: 'GetCustomersUsedService', label: '2. KH làm DV', wrap: 'Ser_Customer', mode: 'range' },
+  { key: 'GetCustomersUsedService', label: '2. KH làm dịch vụ', wrap: 'Ser_Customer', mode: 'range' },
   { key: 'GetServiceReminders', label: '3. Nhắc bảo dưỡng', wrap: 'ServiceReminders', mode: 'singleDate' },
   { key: 'GetMembershipCards', label: '4. Thẻ hội viên', wrap: 'MembershipCards', mode: 'range' },
   { key: 'GetMembershipRanks', label: '5. Hạng thẻ', wrap: 'MstCardType', mode: 'noCount' },
@@ -37,11 +38,7 @@ const EMPTY_DEAL = {
 };
 
 /**
- * Trang quản lý hợp đồng bán xe và bộ chạy kiểm thử 14/14 endpoint HTCReportController.
- * @param {object} props
- * @param {object} props.pickers Danh mục dòng xe và đại lý
- * @param {string} props.globalSearch Từ khóa lọc nhanh từ Topbar
- * @returns {JSX.Element}
+ * Trang quản lý hợp đồng bán xe và tra cứu 14 báo cáo DMS/Loyalty.
  */
 export default function SalesReportsPage({ pickers, globalSearch, activeTab, onTabChange }) {
   const [tab, setLocalTab] = useState(activeTab || 'deals');
@@ -52,13 +49,14 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
     setLocalTab(next);
     onTabChange?.(next);
   };
+
   const [deals, setDeals] = useState([]);
   const [dealForm, setDealForm] = useState(EMPTY_DEAL);
   const [editingId, setEditingId] = useState(null);
   const [pickerType, setPickerType] = useState('');
+  const [drawerItem, setDrawerItem] = useState(null); // { kind: 'deal'|'report', data }
   const [flash, setFlash] = useState(null);
 
-  // 14 Endpoint runner
   const [selectedEp, setSelectedEp] = useState(REPORT_ENDPOINTS[0]);
   const [fromDate, setFromDate] = useState('2026-01-01 00:00:00');
   const [toDate, setToDate] = useState('2026-12-31 23:59:59');
@@ -100,6 +98,7 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
     try {
       await apiDelete(`/api/ops/deals/${id}`);
       setFlash({ ok: true, msg: `Đã xóa hợp đồng #${id}` });
+      if (drawerItem?.kind === 'deal' && drawerItem.data?.Id === id) setDrawerItem(null);
       await loadDeals();
     } catch (e) {
       setFlash({ ok: false, msg: e.message });
@@ -126,7 +125,6 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
       const box = res[ep.wrap] || {};
       setRepCount(box.ItemCount ?? 0);
       setRepRows(box.Items || []);
-      setFlash({ ok: true, msg: `${ep.key}: Message=0 | ItemCount=${box.ItemCount ?? 0}` });
     } catch (e) {
       setFlash({ ok: false, msg: e.message });
     }
@@ -139,7 +137,7 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
   const pickerConfig = useMemo(() => {
     if (pickerType === 'model') {
       return {
-        title: 'Chọn Dòng xe bán (ModelCode)',
+        title: 'Chọn Dòng xe bán',
         rows: pickers?.models || [],
         columns: [
           { key: 'ModelCode', label: 'Mã Model' },
@@ -151,7 +149,7 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
     }
     if (pickerType === 'dealer') {
       return {
-        title: 'Chọn Đại lý bán xe (DealerCode)',
+        title: 'Chọn Đại lý bán xe',
         rows: pickers?.dealers || [],
         columns: [
           { key: 'DealerCode', label: 'Mã đại lý' },
@@ -165,15 +163,100 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
 
   const dynamicCols = useMemo(() => {
     if (!repRows.length) return [];
-    return Object.keys(repRows[0]).map(k => ({ key: k, label: k }));
+    return Object.keys(repRows[0]).slice(0, 8).map(k => ({ key: k, label: k }));
   }, [repRows]);
+
+  const renderDrawer = () => {
+    if (!drawerItem) return null;
+    const { kind, data } = drawerItem;
+
+    if (kind === 'deal') {
+      return (
+        <DetailDrawer
+          open
+          onClose={() => setDrawerItem(null)}
+          code={data.DealNo}
+          title={data.CustomerName || 'Hợp đồng bán xe'}
+          subtitle={`${data.ModelName || data.ModelCode || 'Hyundai'} · ${data.PlateNo || 'Chưa bấm biển'} · ${data.DealerCode || ''}`}
+          badges={[
+            { label: 'Đã bàn giao', tone: 'ok' },
+            { label: data.TradeMarkCode || 'HYUNDAI', tone: 'primary' }
+          ]}
+          sections={[
+            {
+              title: 'Thông tin Khách hàng',
+              items: [
+                { label: 'Mã khách hàng', value: data.CustomerCode, mono: true },
+                { label: 'Họ tên khách hàng', value: data.CustomerName },
+                { label: 'Số điện thoại', value: data.CustomerMobile, mono: true },
+                { label: 'CMND/CCCD', value: data.CustomerIDCardNo, mono: true },
+                { label: 'Địa chỉ', value: data.CustomerAddress, full: true }
+              ]
+            },
+            {
+              title: 'Thông tin Xe & Hợp đồng',
+              items: [
+                { label: 'Số hợp đồng', value: data.DealNo, mono: true },
+                { label: 'Ngày hợp đồng', value: data.DealDate, mono: true },
+                { label: 'Dòng xe', value: `${data.ModelName || ''} (${data.ModelCode || ''})`.trim() },
+                { label: 'Biển số', value: data.PlateNo, mono: true },
+                { label: 'Số khung (VIN)', value: data.VIN, mono: true },
+                { label: 'Đại lý bán xe', value: data.DealerCode, mono: true }
+              ]
+            }
+          ]}
+          actions={
+            <>
+              <button
+                type="button"
+                className="btn secondary sm"
+                onClick={() => {
+                  setEditingId(data.Id);
+                  setDealForm(data);
+                  setDrawerItem(null);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              >
+                Sửa hợp đồng
+              </button>
+              <button type="button" className="btn danger sm" onClick={() => deleteDeal(data.Id)}>
+                Xóa hợp đồng
+              </button>
+            </>
+          }
+        />
+      );
+    }
+
+    const entries = Object.entries(data || {});
+    return (
+      <DetailDrawer
+        open
+        onClose={() => setDrawerItem(null)}
+        code={data.AppNo || data.RONo || data.CardNo || data.MemberNo || data.ProgramCode || data.DealNo || 'Báo cáo'}
+        title={data.CustomerName || data.MemberName || data.ProgramName || data.CardTypeName || selectedEp.label}
+        subtitle={`Chi tiết bản ghi từ ${selectedEp.label}`}
+        badges={[{ label: selectedEp.label, tone: 'primary' }]}
+        sections={[
+          {
+            title: 'Thông tin bản ghi báo cáo',
+            items: entries.map(([k, v]) => ({
+              label: k,
+              value: v !== null && v !== undefined && v !== '' ? (Array.isArray(v) ? `${v.length} mục` : String(v)) : '—',
+              mono: typeof v === 'number' || /Code|No|ID|VIN|Date|Time|Amount|Price|Point/i.test(k)
+            }))
+          }
+        ]}
+      />
+    );
+  };
 
   return (
     <div>
       <div className="page-header">
         <div>
-          <h1>Bán hàng &amp; 14 Báo cáo DMS/Loyalty — port 1:1 HTCReportController.cs — Dls_DealCustomer</h1>
-          <div className="provenance">Quản lý hợp đồng bán xe (Dls_DealCustomer) · Bộ tra cứu 14/14 actions POST /api/HTCReport/*</div>
+          <h1>Hợp đồng Bán xe &amp; Báo cáo Điều hành</h1>
+          <div className="provenance">Quản lý hợp đồng giao xe khách hàng và bộ 14 báo cáo điều hành DMS &amp; Loyalty</div>
         </div>
       </div>
 
@@ -186,10 +269,10 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
 
       <div className="tabs">
         <button type="button" className={`tab ${tab === 'deals' ? 'active' : ''}`} onClick={() => setTab('deals')}>
-          1. Khách hàng mua xe (Dls_DealCustomer CRUD)
+          1. Hợp đồng bán xe ({deals.length})
         </button>
         <button type="button" className={`tab ${tab === 'reports14' ? 'active' : ''}`} onClick={() => setTab('reports14')}>
-          2. 14 Báo cáo DMS/Loyalty (HTCReportController)
+          2. 14 Báo cáo DMS &amp; Loyalty
         </button>
       </div>
 
@@ -197,18 +280,18 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
         <>
           <form className="card" onSubmit={submitDeal}>
             <h2>
-              <span>{editingId ? `Sửa hợp đồng #${editingId}` : 'Ghi nhận Khách hàng mua xe mới (Dls_DealCustomer)'}</span>
+              <span>{editingId ? `Cập nhật hợp đồng #${editingId}` : 'Ghi nhận Hợp đồng bán xe mới'}</span>
               {editingId && <button type="button" className="ghost sm" onClick={() => { setEditingId(null); setDealForm(EMPTY_DEAL); }}>Hủy sửa</button>}
             </h2>
             <div className="form-grid">
               <div className="field"><label>Tên khách hàng *</label><input required value={dealForm.CustomerName} onChange={e => setDealForm({ ...dealForm, CustomerName: e.target.value })} /></div>
-              <div className="field"><label>SĐT</label><input value={dealForm.CustomerMobile} onChange={e => setDealForm({ ...dealForm, CustomerMobile: e.target.value })} /></div>
+              <div className="field"><label>Số điện thoại</label><input value={dealForm.CustomerMobile} onChange={e => setDealForm({ ...dealForm, CustomerMobile: e.target.value })} /></div>
               <div className="field"><label>CMND/CCCD</label><input value={dealForm.CustomerIDCardNo} onChange={e => setDealForm({ ...dealForm, CustomerIDCardNo: e.target.value })} /></div>
               <div className="field"><label>Địa chỉ</label><input value={dealForm.CustomerAddress} onChange={e => setDealForm({ ...dealForm, CustomerAddress: e.target.value })} /></div>
               <div className="field"><label>Biển số</label><input value={dealForm.PlateNo} onChange={e => setDealForm({ ...dealForm, PlateNo: e.target.value })} /></div>
-              <div className="field"><label>VIN</label><input value={dealForm.VIN} onChange={e => setDealForm({ ...dealForm, VIN: e.target.value })} /></div>
+              <div className="field"><label>Số khung (VIN)</label><input value={dealForm.VIN} onChange={e => setDealForm({ ...dealForm, VIN: e.target.value })} /></div>
               <div className="field">
-                <label>Model xe *</label>
+                <label>Dòng xe *</label>
                 <div className="field-row">
                   <input required value={dealForm.ModelCode} onChange={e => setDealForm({ ...dealForm, ModelCode: e.target.value })} />
                   <button type="button" className="ghost sm" onClick={() => setPickerType('model')}>Chọn</button>
@@ -224,24 +307,25 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
               <div className="field"><label>Ngày giao dịch</label><input value={dealForm.DealDate} onChange={e => setDealForm({ ...dealForm, DealDate: e.target.value })} /></div>
             </div>
             <div style={{ marginTop: 12 }}>
-              <button type="submit">{editingId ? 'Lưu cập nhật HĐ' : '+ Lưu Hợp đồng mua xe'}</button>
+              <button type="submit">{editingId ? 'Lưu cập nhật HĐ' : '+ Lưu Hợp đồng bán xe'}</button>
             </div>
           </form>
 
           <div className="card">
-            <h2>Danh sách Khách hàng mua xe ({deals.length})</h2>
+            <h2>Danh sách Hợp đồng bán xe ({deals.length})</h2>
             <DataTable
               rows={deals}
               pageSize={8}
+              onRowClick={r => setDrawerItem({ kind: 'deal', data: r })}
               columns={[
-                { key: 'DealNo', label: 'Số HĐ', render: r => <b>{r.DealNo}</b> },
-                { key: 'CustomerCode', label: 'Mã KH' },
+                { key: 'DealNo', label: 'Số HĐ', render: r => <b className="mono">{r.DealNo}</b> },
+                { key: 'CustomerCode', label: 'Mã KH', render: r => <span className="mono">{r.CustomerCode}</span> },
                 { key: 'CustomerName', label: 'Khách hàng' },
-                { key: 'CustomerMobile', label: 'SĐT' },
-                { key: 'PlateNo', label: 'Biển số' },
-                { key: 'VIN', label: 'VIN' },
+                { key: 'CustomerMobile', label: 'SĐT', render: r => <span className="tnum">{r.CustomerMobile}</span> },
+                { key: 'PlateNo', label: 'Biển số', render: r => <span className="pill">{r.PlateNo || '—'}</span> },
+                { key: 'VIN', label: 'VIN', render: r => <span className="mono">{r.VIN || '—'}</span> },
                 { key: 'ModelName', label: 'Dòng xe' },
-                { key: 'DealDate', label: 'Ngày bán' },
+                { key: 'DealDate', label: 'Ngày bán', render: r => <span className="tnum">{r.DealDate}</span> },
                 { key: 'DealerCode', label: 'Đại lý' }
               ]}
               renderActions={r => (
@@ -257,7 +341,7 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
 
       {tab === 'reports14' && (
         <div className="card">
-          <h2>14 Endpoints POST /api/HTCReport/* (ItemCount={repCount})</h2>
+          <h2>Báo cáo Tổng hợp ({selectedEp.label} · {repCount} bản ghi)</h2>
           <div className="tabs">
             {REPORT_ENDPOINTS.map(ep => (
               <button
@@ -275,22 +359,27 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
             ))}
           </div>
           <div className="form-grid" style={{ marginBottom: 12 }}>
-            <div className="field"><label>{selectedEp.mode === 'singleDate' ? 'Date' : 'FromDate'}</label><input value={fromDate} onChange={e => setFromDate(e.target.value)} /></div>
+            <div className="field"><label>{selectedEp.mode === 'singleDate' ? 'Ngày tra cứu' : 'Từ ngày'}</label><input value={fromDate} onChange={e => setFromDate(e.target.value)} /></div>
             {selectedEp.mode !== 'singleDate' && (
-              <div className="field"><label>ToDate</label><input value={toDate} onChange={e => setToDate(e.target.value)} /></div>
+              <div className="field"><label>Đến ngày</label><input value={toDate} onChange={e => setToDate(e.target.value)} /></div>
             )}
             {selectedEp.mode !== 'noCount' && (
-              <div className="field"><label>Count (0 = Max)</label><input type="number" value={count} onChange={e => setCount(e.target.value)} /></div>
+              <div className="field"><label>Số dòng tối đa (0 = tất cả)</label><input type="number" value={count} onChange={e => setCount(e.target.value)} /></div>
             )}
             {selectedEp.mode === 'member' && (
-              <div className="field"><label>MemberNo</label><input value={memberNo} onChange={e => setMemberNo(e.target.value)} placeholder="VD: MEM20260001" /></div>
+              <div className="field"><label>Mã hội viên</label><input value={memberNo} onChange={e => setMemberNo(e.target.value)} placeholder="VD: MEM20260001" /></div>
             )}
           </div>
           <div className="toolbar">
-            <button type="button" onClick={() => runReport(selectedEp)}>Chạy /api/HTCReport/{selectedEp.key}</button>
-            <span className="badge ok">ItemCount: {repCount} · Rows: {repRows.length}</span>
+            <button type="button" onClick={() => runReport(selectedEp)}>Xem báo cáo {selectedEp.label}</button>
+            <span className="badge ok">Tổng bản ghi: {repCount}</span>
           </div>
-          <DataTable rows={repRows} columns={dynamicCols} pageSize={8} />
+          <DataTable
+            rows={repRows}
+            columns={dynamicCols}
+            pageSize={8}
+            onRowClick={r => setDrawerItem({ kind: 'report', data: r })}
+          />
         </div>
       )}
 
@@ -304,6 +393,8 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
           onClose={() => setPickerType('')}
         />
       )}
+
+      {renderDrawer()}
     </div>
   );
 }

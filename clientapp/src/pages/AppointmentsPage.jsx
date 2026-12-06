@@ -1,9 +1,11 @@
 /**
- * @fileoverview Màn hình Đặt hẹn dịch vụ (port 1:1 AppointmentServiceController.cs — Ser_App).
+ * @fileoverview Màn hình Quản lý Đặt hẹn Dịch vụ cho Hyundai Me · Mobile Ops.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { apiDelete, apiGet, apiPut, callGateway, stripHtmlErr } from '../api';
+import { apiDelete, apiGet, apiPost, apiPut, callGateway, stripHtmlErr } from '../api';
 import DataTable from '../components/DataTable';
+import DetailDrawer from '../components/DetailDrawer';
+import { Icon } from '../components/EnterprisePrimitives';
 import PickerModal from '../components/PickerModal';
 
 const EMPTY_FORM = {
@@ -21,11 +23,17 @@ const EMPTY_FORM = {
   strDealerCode: 'HTC.HN01'
 };
 
+function getAppStepIdx(st) {
+  if (st === '2') return 1;
+  if (st === '0') return 2;
+  return 0;
+}
+
 /**
- * Trang quản lý lịch hẹn dịch vụ: tạo mới, xác nhận ('1' -> '2'), sửa, hủy, xóa và kiểm tra ServiceApp_Get.
+ * Trang quản lý lịch hẹn dịch vụ: tạo mới, xem chi tiết trên Drawer, xác nhận, sửa, hủy, xóa và tra cứu lịch đã duyệt.
  * @param {object} props
- * @param {object} props.pickers Danh mục chọn nhanh đại lý, dòng xe, khách hàng, CVDV
- * @param {string} props.globalSearch Từ khóa lọc nhanh từ Topbar
+ * @param {object} props.pickers Danh mục chọn nhanh đại lý, dòng xe, khách hàng, cố vấn
+ * @param {string} props.globalSearch Từ khóa lọc nhanh từ thanh tìm kiếm chung
  * @returns {JSX.Element}
  */
 export default function AppointmentsPage({ pickers, globalSearch }) {
@@ -36,13 +44,13 @@ export default function AppointmentsPage({ pickers, globalSearch }) {
   const [localSearch, setLocalSearch] = useState('');
   const [flash, setFlash] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
 
-  // Popup picker & detail modals
   const [pickerType, setPickerType] = useState('');
   const [detailRow, setDetailRow] = useState(null);
 
-  // 1:1 ServiceApp_Get (AppStatus='2' only) verification panel
-  const [showV1Panel, setShowV1Panel] = useState(false);
+  // Tra cứu lịch hẹn đã xác nhận theo khoảng thời gian
+  const [showConfirmedPanel, setShowConfirmedPanel] = useState(false);
   const [v1From, setV1From] = useState('2026-01-01 00:00:00');
   const [v1To, setV1To] = useState('2026-12-31 23:59:59');
   const [v1Count, setV1Count] = useState(0);
@@ -74,7 +82,7 @@ export default function AppointmentsPage({ pickers, globalSearch }) {
         const res = await callGateway('/api/AppointmentService/CreateServiceApp', form);
         if (res.Message !== '0') throw new Error(stripHtmlErr(res.Message));
         const appNo = res.CreateServiceApp?.AppNo;
-        setFlash({ ok: true, msg: `Tạo thành công lịch hẹn ${appNo} (AppStatus='1' chờ xác nhận)` });
+        setFlash({ ok: true, msg: `Tạo thành công lịch hẹn ${appNo} (Chờ xác nhận)` });
         setForm(EMPTY_FORM);
       }
       await loadList();
@@ -86,36 +94,85 @@ export default function AppointmentsPage({ pickers, globalSearch }) {
   };
 
   const confirmApp = async (appNo) => {
+    setActionBusy(true);
     try {
       await apiPut(`/api/AppointmentService/ServiceApp/${encodeURIComponent(appNo)}/confirm`);
-      setFlash({ ok: true, msg: `Đã xác nhận lịch hẹn ${appNo} (AppStatus → '2')` });
+      setFlash({ ok: true, msg: `Đã xác nhận lịch hẹn ${appNo}` });
       await loadList();
+      if (detailRow?.AppNo === appNo) {
+        setDetailRow(prev => prev ? { ...prev, AppStatus: '2' } : null);
+      }
     } catch (e) {
       setFlash({ ok: false, msg: e.message });
+    } finally {
+      setActionBusy(false);
     }
   };
 
   const cancelApp = async (appNo) => {
+    setActionBusy(true);
     try {
       await apiPut(`/api/AppointmentService/ServiceApp/${encodeURIComponent(appNo)}/cancel`);
-      setFlash({ ok: true, msg: `Đã hủy lịch hẹn ${appNo} (AppStatus → '0')` });
+      setFlash({ ok: true, msg: `Đã hủy lịch hẹn ${appNo}` });
       await loadList();
+      if (detailRow?.AppNo === appNo) {
+        setDetailRow(prev => prev ? { ...prev, AppStatus: '0' } : null);
+      }
     } catch (e) {
       setFlash({ ok: false, msg: e.message });
+    } finally {
+      setActionBusy(false);
     }
   };
 
   const removeApp = async (appNo) => {
+    setActionBusy(true);
     try {
       await apiDelete(`/api/AppointmentService/ServiceApp/${encodeURIComponent(appNo)}`);
       setFlash({ ok: true, msg: `Đã xóa lịch hẹn ${appNo}` });
+      if (detailRow?.AppNo === appNo) setDetailRow(null);
       await loadList();
     } catch (e) {
       setFlash({ ok: false, msg: e.message });
+    } finally {
+      setActionBusy(false);
     }
   };
 
-  const openDetail = async (appNo) => {
+  const convertToRo = async (app) => {
+    setActionBusy(true);
+    try {
+      if (app.AppStatus === '1') {
+        await apiPut(`/api/AppointmentService/ServiceApp/${encodeURIComponent(app.AppNo)}/confirm`);
+      }
+      const res = await apiPost('/api/ops/repair-orders', {
+        CustomerName: app.CustomerName,
+        CustomerMobile: app.CustomerMobile,
+        PlateNo: app.PlateNo,
+        VIN: app.VIN || '',
+        ModelCode: app.ModelCode || 'TUCSON',
+        ModelName: app.ModelName || app.ModelCode || 'Hyundai',
+        DealerCode: app.DealerCode || 'HTC.HN01',
+        CusRequest: app.CusRequest || 'Bảo dưỡng định kỳ theo lịch hẹn',
+        CreatorCode: app.CVDVCode || 'CVDV01',
+        Creator: app.CVDVName || 'Trần Minh Tuấn',
+        StatusCode: 'CRE'
+      });
+      setFlash({ ok: true, msg: `Đã chuyển phiếu ${app.AppNo} sang Xưởng RO (${res.item?.RONo})` });
+      setDetailRow(null);
+      await loadList();
+    } catch (e) {
+      setFlash({ ok: false, msg: e.message });
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const openDetail = async (rowOrAppNo) => {
+    const appNo = typeof rowOrAppNo === 'string' ? rowOrAppNo : rowOrAppNo?.AppNo;
+    if (typeof rowOrAppNo === 'object' && rowOrAppNo) {
+      setDetailRow(rowOrAppNo);
+    }
     try {
       const row = await apiGet(`/api/AppointmentService/ServiceApp/${encodeURIComponent(appNo)}`);
       setDetailRow(row);
@@ -125,6 +182,7 @@ export default function AppointmentsPage({ pickers, globalSearch }) {
   };
 
   const startEdit = (row) => {
+    setDetailRow(null);
     setEditingAppNo(row.AppNo);
     setForm({
       strCustomerName: row.CustomerName || '',
@@ -143,7 +201,7 @@ export default function AppointmentsPage({ pickers, globalSearch }) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const runV1Get = async () => {
+  const runConfirmedLookup = async () => {
     try {
       const res = await callGateway('/api/AppointmentService/ServiceApp_Get', {
         FromDate: v1From, ToDate: v1To, Count: Number(v1Count || 0)
@@ -171,7 +229,7 @@ export default function AppointmentsPage({ pickers, globalSearch }) {
           { key: 'CustomerName', label: 'Tên khách hàng' },
           { key: 'CustomerMobile', label: 'SĐT' },
           { key: 'PlateNo', label: 'Biển số' },
-          { key: 'ModelCode', label: 'Model' },
+          { key: 'ModelCode', label: 'Dòng xe' },
           { key: 'DealerCode', label: 'Đại lý' }
         ],
         onPick: (r) => setForm(f => ({
@@ -183,13 +241,13 @@ export default function AppointmentsPage({ pickers, globalSearch }) {
           strPlateNo: r.PlateNo || f.strPlateNo,
           strTradeMarkCode: r.TradeMarkCode || 'HYUNDAI',
           strModelCode: r.ModelCode || f.strModelCode,
-          strDealerCode: r.DealerCode || f.strDealerCode
+          strDealerCode: r.DealerCode || f.DealerCode
         }))
       };
     }
     if (pickerType === 'dealer') {
       return {
-        title: 'Chọn Đại lý Hyundai (DealerCode)',
+        title: 'Chọn Đại lý Hyundai',
         rows: pickers?.dealers || [],
         columns: [
           { key: 'DealerCode', label: 'Mã đại lý' },
@@ -201,10 +259,10 @@ export default function AppointmentsPage({ pickers, globalSearch }) {
     }
     if (pickerType === 'model') {
       return {
-        title: 'Chọn Dòng xe Hyundai (ModelCode)',
+        title: 'Chọn Dòng xe Hyundai',
         rows: pickers?.models || [],
         columns: [
-          { key: 'ModelCode', label: 'Mã Model' },
+          { key: 'ModelCode', label: 'Mã dòng xe' },
           { key: 'ModelName', label: 'Tên dòng xe' },
           { key: 'CategoryName', label: 'Phân khúc' }
         ],
@@ -213,7 +271,7 @@ export default function AppointmentsPage({ pickers, globalSearch }) {
     }
     if (pickerType === 'cvdv') {
       return {
-        title: 'Chọn Cố vấn dịch vụ (CVDVCode)',
+        title: 'Chọn Cố vấn dịch vụ (CVDV)',
         rows: pickers?.cvdvs || [],
         columns: [
           { key: 'CVDVCode', label: 'Mã CVDV' },
@@ -227,15 +285,19 @@ export default function AppointmentsPage({ pickers, globalSearch }) {
     return null;
   }, [pickerType, pickers]);
 
+  const currentSt = detailRow?.AppStatus || '1';
+  const cvdvMatched = (pickers?.cvdvs || []).find(c => c.CVDVCode === detailRow?.CVDVCode);
+  const dealerMatched = (pickers?.dealers || []).find(d => d.DealerCode === detailRow?.DealerCode);
+
   return (
     <div>
       <div className="page-header">
         <div>
-          <h1>Đặt hẹn dịch vụ — port 1:1 AppointmentServiceController.cs — Ser_App</h1>
-          <div className="provenance">CreateServiceApp (12 trường input, AppStatus='1') · ServiceApp_Get (AppStatus='2') · Xác nhận / Sửa / Hủy / Xóa</div>
+          <h1>Quản lý Đặt hẹn Dịch vụ</h1>
+          <div className="provenance">Tiếp nhận lịch hẹn khách hàng · Xác nhận lịch hẹn · Phân công cố vấn dịch vụ &amp; Chuyển sang xưởng RO</div>
         </div>
-        <button type="button" className="ghost" onClick={() => setShowV1Panel(v => !v)}>
-          {showV1Panel ? 'Ẩn API 1:1 ServiceApp_Get' : 'Kiểm tra API 1:1 ServiceApp_Get'}
+        <button type="button" className="ghost" onClick={() => setShowConfirmedPanel(v => !v)}>
+          {showConfirmedPanel ? 'Ẩn tra cứu lịch đã xác nhận' : 'Tra cứu lịch hẹn đã xác nhận'}
         </button>
       </div>
 
@@ -248,10 +310,11 @@ export default function AppointmentsPage({ pickers, globalSearch }) {
 
       <form className="card" id="app-form" onSubmit={submitForm}>
         <h2>
-          <span>{editingAppNo ? `Cập nhật phiếu hẹn ${editingAppNo}` : '1. Tạo lịch hẹn dịch vụ mới (CreateServiceApp)'}</span>
+          <span>{editingAppNo ? `Cập nhật phiếu hẹn ${editingAppNo}` : '1. Tạo lịch hẹn dịch vụ mới'}</span>
           <div className="toolbar-group">
             <button type="button" className="secondary sm" onClick={() => setPickerType('customer')}>
-              🔍 Chọn nhanh Khách hàng / Xe
+              <Icon name="search" size={14} />
+              <span>Chọn nhanh Khách hàng / Xe</span>
             </button>
             {editingAppNo && (
               <button type="button" className="ghost sm" onClick={() => { setEditingAppNo(''); setForm(EMPTY_FORM); }}>
@@ -263,91 +326,92 @@ export default function AppointmentsPage({ pickers, globalSearch }) {
 
         <div className="form-grid">
           <div className="field">
-            <label>Tên khách hàng (strCustomerName) *</label>
+            <label>Tên khách hàng *</label>
             <input required value={form.strCustomerName} onChange={e => setForm({ ...form, strCustomerName: e.target.value })} placeholder="VD: Phạm Văn Hùng" />
           </div>
           <div className="field">
-            <label>Số điện thoại (strCustomerMobile) *</label>
+            <label>Số điện thoại *</label>
             <input required value={form.strCustomerMobile} onChange={e => setForm({ ...form, strCustomerMobile: e.target.value })} placeholder="VD: 0911223344" />
           </div>
           <div className="field">
-            <label>CMND/CCCD (strCustomerIDCardNo)</label>
+            <label>Số CCCD/CMND</label>
             <input value={form.strCustomerIDCardNo} onChange={e => setForm({ ...form, strCustomerIDCardNo: e.target.value })} placeholder="VD: 001089004455" />
           </div>
           <div className="field">
-            <label>Địa chỉ (strCustomerAddress) *</label>
+            <label>Địa chỉ *</label>
             <input required value={form.strCustomerAddress} onChange={e => setForm({ ...form, strCustomerAddress: e.target.value })} placeholder="VD: 25 Lê Văn Lương, Hà Nội" />
           </div>
           <div className="field">
-            <label>Biển số xe (strPlateNo) *</label>
+            <label>Biển số xe *</label>
             <input required value={form.strPlateNo} onChange={e => setForm({ ...form, strPlateNo: e.target.value })} placeholder="VD: 30K-888.99" />
           </div>
           <div className="field">
-            <label>Hiệu xe (strTradeMarkCode) *</label>
+            <label>Hiệu xe *</label>
             <input required value={form.strTradeMarkCode} onChange={e => setForm({ ...form, strTradeMarkCode: e.target.value })} />
           </div>
           <div className="field">
-            <label>Model xe (strModelCode)</label>
+            <label>Dòng xe</label>
             <div className="field-row">
               <input value={form.strModelCode} onChange={e => setForm({ ...form, strModelCode: e.target.value })} />
               <button type="button" className="ghost sm" onClick={() => setPickerType('model')}>Chọn</button>
             </div>
           </div>
           <div className="field">
-            <label>Mã đại lý (strDealerCode) *</label>
+            <label>Đại lý tiếp nhận *</label>
             <div className="field-row">
               <input required value={form.strDealerCode} onChange={e => setForm({ ...form, strDealerCode: e.target.value })} />
               <button type="button" className="ghost sm" onClick={() => setPickerType('dealer')}>Chọn</button>
             </div>
           </div>
           <div className="field">
-            <label>Ngày giờ hẹn (strAppDateTime) *</label>
+            <label>Ngày giờ hẹn *</label>
             <input required value={form.strAppDateTime} onChange={e => setForm({ ...form, strAppDateTime: e.target.value })} />
           </div>
           <div className="field">
-            <label>Khung giờ hẹn (strAppTime) *</label>
+            <label>Khung giờ hẹn *</label>
             <input required value={form.strAppTime} onChange={e => setForm({ ...form, strAppTime: e.target.value })} placeholder="09:30" />
           </div>
           <div className="field">
-            <label>Mã CVDV (strCVDVCode)</label>
+            <label>Cố vấn dịch vụ (CVDV)</label>
             <div className="field-row">
               <input value={form.strCVDVCode} onChange={e => setForm({ ...form, strCVDVCode: e.target.value })} />
               <button type="button" className="ghost sm" onClick={() => setPickerType('cvdv')}>Chọn</button>
             </div>
           </div>
           <div className="field">
-            <label>Yêu cầu dịch vụ (strCusRequest) *</label>
+            <label>Yêu cầu dịch vụ *</label>
             <input required value={form.strCusRequest} onChange={e => setForm({ ...form, strCusRequest: e.target.value })} placeholder="VD: Bảo dưỡng định kỳ 20.000 km" />
           </div>
         </div>
 
         <div className="toolbar" style={{ marginTop: 14, marginBottom: 0 }}>
           <button type="submit" disabled={busy}>
-            {busy ? 'Đang xử lý...' : editingAppNo ? 'Lưu cập nhật lịch hẹn' : '+ Tạo lịch hẹn (CreateServiceApp)'}
+            {busy ? 'Đang xử lý...' : editingAppNo ? 'Lưu cập nhật lịch hẹn' : '+ Tạo lịch hẹn mới'}
           </button>
         </div>
       </form>
 
-      {showV1Panel && (
+      {showConfirmedPanel && (
         <div className="card">
-          <h2>Kiểm tra hợp đồng 1:1 — POST /api/AppointmentService/ServiceApp_Get (chỉ trả AppStatus='2')</h2>
+          <h2>Tra cứu Lịch hẹn đã xác nhận theo khoảng thời gian</h2>
           <div className="form-grid" style={{ marginBottom: 10 }}>
-            <div className="field"><label>FromDate</label><input value={v1From} onChange={e => setV1From(e.target.value)} /></div>
-            <div className="field"><label>ToDate</label><input value={v1To} onChange={e => setV1To(e.target.value)} /></div>
-            <div className="field"><label>Count (0 = Max)</label><input type="number" value={v1Count} onChange={e => setV1Count(e.target.value)} /></div>
+            <div className="field"><label>Từ ngày</label><input value={v1From} onChange={e => setV1From(e.target.value)} /></div>
+            <div className="field"><label>Đến ngày</label><input value={v1To} onChange={e => setV1To(e.target.value)} /></div>
+            <div className="field"><label>Giới hạn bản ghi (0 = tất cả)</label><input type="number" value={v1Count} onChange={e => setV1Count(e.target.value)} /></div>
           </div>
-          <button type="button" className="secondary" onClick={runV1Get}>Gọi ServiceApp_Get</button>
+          <button type="button" className="secondary" onClick={runConfirmedLookup}>Tra cứu danh sách đã xác nhận</button>
           {v1Result && (
             <div style={{ marginTop: 10 }}>
-              <div className="badge ok" style={{ marginBottom: 8 }}>ItemCount (sau cắt trang): {v1Result.ItemCount}</div>
+              <div className="badge ok" style={{ marginBottom: 8 }}>Số lượng: {v1Result.ItemCount} lịch hẹn</div>
               <DataTable
                 rows={v1Result.Items || []}
                 pageSize={5}
+                onRowClick={openDetail}
                 columns={[
-                  { key: 'AppNo', label: 'AppNo' },
+                  { key: 'AppNo', label: 'Số phiếu', render: r => <b className="mono">{r.AppNo}</b> },
                   { key: 'CustomerName', label: 'Khách hàng' },
                   { key: 'PlateNo', label: 'Biển số' },
-                  { key: 'ModelCode', label: 'Model' },
+                  { key: 'ModelCode', label: 'Dòng xe' },
                   { key: 'AppDateTime', label: 'Ngày hẹn' },
                   { key: 'DealerCode', label: 'Đại lý' },
                   { key: 'CVDVName', label: 'CVDV' },
@@ -394,15 +458,16 @@ export default function AppointmentsPage({ pickers, globalSearch }) {
         <DataTable
           rows={items}
           pageSize={8}
+          onRowClick={openDetail}
           columns={[
-            { key: 'AppNo', label: 'Số phiếu (AppNo)', render: r => <b>{r.AppNo}</b> },
+            { key: 'AppNo', label: 'Số phiếu', render: r => <b className="mono">{r.AppNo}</b> },
             { key: 'AppStatus', label: 'Trạng thái', render: r => statusBadge(r.AppStatus) },
             { key: 'CustomerName', label: 'Khách hàng' },
-            { key: 'CustomerMobile', label: 'SĐT' },
-            { key: 'PlateNo', label: 'Biển số' },
-            { key: 'ModelCode', label: 'Model' },
-            { key: 'AppDateTime', label: 'Ngày hẹn' },
-            { key: 'AppTime', label: 'Giờ' },
+            { key: 'CustomerMobile', label: 'SĐT', render: r => <span className="tnum">{r.CustomerMobile || '—'}</span> },
+            { key: 'PlateNo', label: 'Biển số', render: r => <span className="pill">{r.PlateNo}</span> },
+            { key: 'ModelCode', label: 'Dòng xe' },
+            { key: 'AppDateTime', label: 'Ngày hẹn', render: r => <span className="tnum">{r.AppDateTime}</span> },
+            { key: 'AppTime', label: 'Giờ', render: r => <span className="tnum">{r.AppTime}</span> },
             { key: 'DealerCode', label: 'Đại lý' },
             { key: 'CusRequest', label: 'Yêu cầu' }
           ]}
@@ -411,7 +476,6 @@ export default function AppointmentsPage({ pickers, globalSearch }) {
               {r.AppStatus === '1' && (
                 <button type="button" className="ok sm" onClick={() => confirmApp(r.AppNo)}>Xác nhận</button>
               )}
-              <button type="button" className="ghost sm" onClick={() => openDetail(r.AppNo)}>Chi tiết</button>
               <button type="button" className="ghost sm" onClick={() => startEdit(r)}>Sửa</button>
               {r.AppStatus !== '0' && (
                 <button type="button" className="ghost sm" onClick={() => cancelApp(r.AppNo)}>Hủy</button>
@@ -433,26 +497,82 @@ export default function AppointmentsPage({ pickers, globalSearch }) {
         />
       )}
 
-      {detailRow && (
-        <div className="modal-bg" role="dialog" aria-modal="true" onClick={e => e.target === e.currentTarget && setDetailRow(null)}>
-          <div className="modal">
-            <div className="modal-head">
-              <h3>Chi tiết lịch hẹn {detailRow.AppNo}</h3>
-              <button type="button" className="ghost sm" onClick={() => setDetailRow(null)}>Đóng</button>
-            </div>
-            <div className="modal-body">
-              <div className="detail-grid">
-                {Object.entries(detailRow).map(([k, v]) => (
-                  <div className="detail-item" key={k}>
-                    <div className="k">{k}</div>
-                    <div className="v">{v !== null && v !== undefined && v !== '' ? String(v) : '—'}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <DetailDrawer
+        open={Boolean(detailRow)}
+        onClose={() => setDetailRow(null)}
+        code={detailRow?.AppNo}
+        title={detailRow?.CustomerName || 'Chi tiết lịch hẹn'}
+        subtitle={`${detailRow?.PlateNo || '—'} · ${detailRow?.ModelCode || 'Hyundai'} · ${detailRow?.AppDateTime || ''}`}
+        badges={detailRow ? [
+          {
+            label: currentSt === '2' ? 'Đã xác nhận' : currentSt === '1' ? 'Chờ xác nhận' : 'Đã hủy',
+            tone: currentSt === '2' ? 'ok' : currentSt === '1' ? 'warn' : 'err'
+          },
+          detailRow.Source ? { label: detailRow.Source, tone: 'primary' } : null
+        ] : []}
+        stepper={detailRow ? {
+          title: 'Tiến trình xác nhận lịch hẹn',
+          steps: ['1. Chờ xác nhận', '2. Đã xác nhận', currentSt === '0' ? 'Đã hủy' : 'Hoàn tất'],
+          currentIdx: getAppStepIdx(currentSt),
+          canceled: currentSt === '0'
+        } : null}
+        sections={detailRow ? [
+          {
+            title: 'Thông tin khách hàng',
+            items: [
+              { label: 'Họ tên khách hàng', value: detailRow.CustomerName },
+              { label: 'Số điện thoại', value: detailRow.CustomerMobile, mono: true },
+              { label: 'CCCD/CMND', value: detailRow.CustomerIDCardNo, mono: true },
+              { label: 'Mã khách hàng', value: detailRow.CustomerCode, mono: true },
+              { label: 'Địa chỉ', value: detailRow.CustomerAddress, full: true }
+            ]
+          },
+          {
+            title: 'Thông tin xe & Lịch hẹn',
+            items: [
+              { label: 'Biển số xe', value: detailRow.PlateNo, mono: true },
+              { label: 'Dòng xe / Hãng', value: `${detailRow.TradeMarkCode || 'HYUNDAI'} · ${detailRow.ModelName || detailRow.ModelCode || '—'}` },
+              { label: 'Số khung (VIN)', value: detailRow.VIN, mono: true },
+              { label: 'Ngày giờ hẹn', value: detailRow.AppDateTime, mono: true },
+              { label: 'Khung giờ', value: detailRow.AppTime, mono: true },
+              { label: 'Ngày tạo phiếu', value: detailRow.CreateDateTime, mono: true },
+              { label: 'Nội dung yêu cầu', value: detailRow.CusRequest, full: true }
+            ]
+          },
+          {
+            title: 'Cố vấn & Đại lý tiếp nhận',
+            items: [
+              { label: 'Mã cố vấn (CVDV)', value: detailRow.CVDVCode, mono: true },
+              { label: 'Tên cố vấn dịch vụ', value: cvdvMatched?.CVDVName || detailRow.CVDVName || detailRow.CVDVCode },
+              { label: 'Chuyên môn cố vấn', value: cvdvMatched?.Specialty },
+              { label: 'Đại lý tiếp nhận', value: dealerMatched ? `${dealerMatched.DealerName} (${detailRow.DealerCode})` : detailRow.DealerCode }
+            ]
+          }
+        ] : []}
+        actions={detailRow && (
+          <>
+            {currentSt === '1' && (
+              <button type="button" className="btn ok sm" disabled={actionBusy} onClick={() => confirmApp(detailRow.AppNo)}>
+                Xác nhận
+              </button>
+            )}
+            <button type="button" className="btn secondary sm" disabled={actionBusy} onClick={() => convertToRo(detailRow)}>
+              Chuyển sang Xưởng RO
+            </button>
+            <button type="button" className="btn ghost sm" onClick={() => startEdit(detailRow)}>
+              Sửa
+            </button>
+            {currentSt !== '0' && (
+              <button type="button" className="btn warning sm" disabled={actionBusy} onClick={() => cancelApp(detailRow.AppNo)}>
+                Hủy lịch
+              </button>
+            )}
+            <button type="button" className="btn danger sm" disabled={actionBusy} onClick={() => removeApp(detailRow.AppNo)}>
+              Xóa
+            </button>
+          </>
+        )}
+      />
     </div>
   );
 }
