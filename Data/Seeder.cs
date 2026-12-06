@@ -14,7 +14,7 @@ public static class Seeder
     public static void Initialize(AppDbContext db)
     {
         db.Database.EnsureCreated();
-        MigrateSqliteAuto(db);
+        if (db.Database.IsSqlite()) MigrateSqliteAuto(db);
         SeedIfEmpty(db);
     }
 

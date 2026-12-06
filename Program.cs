@@ -7,7 +7,8 @@ using MiniMobile.Data;
 using MiniMobile.Services;
 using Serilog;
 
-// Giữ nguyên claim type như IdP phát ("role","name","email","sub") — không remap kiểu cũ.
+// Bật chế độ tương thích DateTime cho Npgsql (Neon/Postgres) & giữ claim type gốc của MiniSSO
+AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 JwtSecurityTokenHandler.DefaultMapInboundClaims = false;
 
 FleetObs.ConfigureLogger("minimobile");
@@ -34,11 +35,16 @@ builder.Services.AddAuthorization();
 builder.Services.AddHttpClient();
 builder.Services.AddFleetObs();
 
-// CSDL SQLite cho 4 Controller port 1:1 (23 actions) — hỗ trợ ConnectionStrings__DefaultConnection
-var connStr = builder.Configuration.GetConnectionString("DefaultConnection")
+// Hỗ trợ cả PostgreSQL (Neon/Render qua CONNECTION_STRING) và SQLite fallback
+var connStr = Environment.GetEnvironmentVariable("CONNECTION_STRING")
+    ?? builder.Configuration.GetConnectionString("DefaultConnection")
     ?? Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
     ?? "Data Source=minimobile.db";
-builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlite(connStr));
+builder.Services.AddDbContext<AppDbContext>(o =>
+{
+    if (DbUtil.IsPostgres(connStr)) o.UseNpgsql(DbUtil.ToNpgsql(connStr));
+    else o.UseSqlite(connStr);
+});
 
 // MVC Controllers giữ nguyên PascalCase cho hợp đồng JSON 1:1 của HTC Mobile WebAPI
 builder.Services.AddControllers()
