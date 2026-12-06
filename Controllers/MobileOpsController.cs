@@ -7,15 +7,21 @@ using MiniMobile.Services;
 namespace MiniMobile.Controllers;
 
 /// <summary>
-/// API vận hành bổ trợ cho React 18 SPA MiniMobile:
-///   - Dashboard KPIs tổng hợp trực tiếp từ 22 bảng SQLite
-///   - Dữ liệu Popup Picker cho các mã khóa ngoại (Đại lý, Model, Khách hàng, Thẻ, Hạng thẻ, CVDV, Chương trình)
-///   - CRUD + workflow đầy đủ cho Dls_DealCustomer, Ser_RO, Crd_Card, Mst_Program, HTCWeb_News
+/// API vận hành bổ trợ cho React 18 SPA Hyundai Me · Mobile Ops:
+/// <list type="bullet">
+///   <item>Dashboard KPI tổng hợp &amp; chuỗi dữ liệu biểu đồ từ 23 bảng CSDL (SQLite/PostgreSQL)</item>
+///   <item>Danh mục Popup Picker cho các mã khóa ngoại (Đại lý, Model, Khách hàng, Thẻ, Hạng thẻ, CVDV, Chương trình)</item>
+///   <item>CRUD &amp; workflow đầy đủ cho <c>Dls_DealCustomer</c>, <c>Ser_RO</c>, <c>Crd_Card</c>, <c>Mst_Program</c>, <c>HTCWeb_News</c></item>
+/// </list>
 /// </summary>
 [ApiController]
 [Route("api/ops")]
 public class MobileOpsController(AppDbContext db) : ControllerBase
 {
+    /// <summary>
+    /// Tổng hợp toàn bộ chỉ số KPI điều hành, chuỗi dữ liệu biểu đồ và danh sách chờ duyệt cho màn hình Dashboard.
+    /// </summary>
+    /// <returns>Đối tượng JSON chứa <c>kpis</c>, <c>opsVolumeSeries</c>, <c>cardRankBreakdown</c>, <c>pendingApps</c>, <c>pendingRegs</c> và <c>recentRos</c>.</returns>
     [HttpGet("dashboard")]
     public async Task<IActionResult> GetDashboard()
     {
@@ -30,24 +36,34 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         var tabNews = await db.HtcTabletNews.AsNoTracking().CountAsync();
         var txPoints = await db.CrdCardTransactions.AsNoTracking().ToListAsync();
 
-        var totalRoRevenue = ros.Sum(r => HtcMobileGuards.CalcCustomerServiceFee(r));
+        var totalRoRevenue = ros.Sum(HtcMobileGuards.CalcCustomerServiceFee);
         var totalPointsAvail = cards.Sum(c => c.PointAvail);
+
+        var appPending = apps.Count(x => x.AppStatus == "1");
+        var appConfirmed = apps.Count(x => x.AppStatus == "2");
+        var roInProgress = ros.Count(x => x.StatusCode is "CRE" or "PRT" or "HRO" or "INGA" or "RPRD" or "CEND");
+        var roFinished = ros.Count(x => x.StatusCode == "FNS");
+
+        var platCount = cards.Count(c => string.Equals(c.CardType, "PLATINUM", StringComparison.OrdinalIgnoreCase));
+        var goldCount = cards.Count(c => string.Equals(c.CardType, "GOLD", StringComparison.OrdinalIgnoreCase));
+        var silvCount = cards.Count(c => !string.Equals(c.CardType, "PLATINUM", StringComparison.OrdinalIgnoreCase)
+                                      && !string.Equals(c.CardType, "GOLD", StringComparison.OrdinalIgnoreCase));
 
         return Ok(new
         {
             kpis = new
             {
                 appTotal = apps.Count,
-                appPending = apps.Count(x => x.AppStatus == "1"),
-                appConfirmed = apps.Count(x => x.AppStatus == "2"),
+                appPending,
+                appConfirmed,
                 regTotal = regs.Count,
                 regPending = regs.Count(x => x.ReqMemberRegisterStatus == "PENDING"),
                 regApproved = regs.Count(x => x.ReqMemberRegisterStatus is "APPROVE" or "FINISH"),
                 regUnsynced = regs.Count(x => x.FlagIsSyncDMS != "1"),
                 dealCount = deals.Count,
                 roTotal = ros.Count,
-                roInProgress = ros.Count(x => x.StatusCode is "CRE" or "PRT" or "HRO" or "INGA" or "RPRD" or "CEND"),
-                roFinished = ros.Count(x => x.StatusCode == "FNS"),
+                roInProgress,
+                roFinished,
                 roRevenue = Math.Round(totalRoRevenue, 0),
                 cardCount = cards.Count,
                 pointsAvailTotal = totalPointsAvail,
@@ -55,6 +71,21 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
                 carModelCount = products.Count,
                 newsCount = webNews + tabNews,
                 txCount = txPoints.Count
+            },
+            opsVolumeSeries = new object[]
+            {
+                new { label = "Hẹn chờ XN", value = appPending, color = "#d97706" },
+                new { label = "Hẹn đã XN", value = appConfirmed, color = "#002c5f" },
+                new { label = "RO đang sửa", value = roInProgress, color = "#0284c7" },
+                new { label = "RO giao xe", value = roFinished, color = "#059669" },
+                new { label = "HĐ bán xe", value = deals.Count, color = "#38bdf8" },
+                new { label = "ĐK Hội viên", value = regs.Count, color = "#6366f1" }
+            },
+            cardRankBreakdown = new object[]
+            {
+                new { label = "Bạch Kim (Platinum)", value = platCount, color = "#002c5f" },
+                new { label = "Vàng (Gold)", value = goldCount, color = "#d97706" },
+                new { label = "Bạc (Silver)", value = silvCount, color = "#64748b" }
             },
             pendingApps = apps.Where(x => x.AppStatus == "1").OrderByDescending(x => x.Id).Take(8).ToList(),
             pendingRegs = regs.Where(x => x.ReqMemberRegisterStatus == "PENDING" || x.FlagIsSyncDMS != "1")
@@ -75,6 +106,10 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         });
     }
 
+    /// <summary>
+    /// Cung cấp danh mục dữ liệu chọn nhanh (Popup Picker) cho các form nghiệp vụ.
+    /// </summary>
+    /// <returns>Danh sách đại lý, dòng xe, khách hàng/xe, hạng thẻ, chương trình ưu đãi và CVDV.</returns>
     [HttpGet("pickers")]
     public async Task<IActionResult> GetPickers()
     {
@@ -108,57 +143,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
             };
         }).ToList();
 
-        var customerMap = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
-        foreach (var c in cards)
-        {
-            var key = $"{c.CustomerCode}|{c.PlateNo}";
-            if (!customerMap.ContainsKey(key))
-            {
-                customerMap[key] = new
-                {
-                    c.CustomerCode,
-                    c.CustomerName,
-                    c.CustomerMobile,
-                    c.CustomerIDCardNo,
-                    c.CustomerAddress,
-                    c.CustomerGender,
-                    c.PlateNo,
-                    c.VIN,
-                    c.TradeMarkCode,
-                    c.ModelCode,
-                    c.ModelName,
-                    c.DealerCode,
-                    c.MemberNo,
-                    c.CardNo,
-                    c.CardType
-                };
-            }
-        }
-        foreach (var d in deals)
-        {
-            var key = $"{d.CustomerCode}|{d.PlateNo}";
-            if (!customerMap.ContainsKey(key))
-            {
-                customerMap[key] = new
-                {
-                    d.CustomerCode,
-                    d.CustomerName,
-                    d.CustomerMobile,
-                    d.CustomerIDCardNo,
-                    d.CustomerAddress,
-                    d.CustomerGender,
-                    d.PlateNo,
-                    d.VIN,
-                    d.TradeMarkCode,
-                    d.ModelCode,
-                    d.ModelName,
-                    d.DealerCode,
-                    MemberNo = (string?)null,
-                    CardNo = (string?)null,
-                    CardType = (string?)null
-                };
-            }
-        }
+        var customerMap = BuildCustomerPickerMap(cards, deals);
 
         var cvdvs = new[]
         {
@@ -179,6 +164,9 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
     }
 
     // ==================== 1. Dls_DealCustomer (Khách hàng mua xe) ====================
+
+    /// <summary>Tìm kiếm danh sách hợp đồng khách hàng mua xe (<c>Dls_DealCustomer</c>).</summary>
+    /// <param name="q">Từ khóa lọc theo số HĐ, tên khách hàng, biển số, VIN hoặc mã dòng xe.</param>
     [HttpGet("deals")]
     public async Task<IActionResult> ListDeals([FromQuery] string? q = null)
     {
@@ -196,6 +184,8 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         return Ok(new { itemCount = items.Count, items });
     }
 
+    /// <summary>Tạo mới hợp đồng khách hàng mua xe (<c>Dls_DealCustomer</c>).</summary>
+    /// <param name="input">Thông tin hợp đồng mua xe cần lưu.</param>
     [HttpPost("deals")]
     public async Task<IActionResult> CreateDeal([FromBody] DlsDealCustomerEntity? input)
     {
@@ -228,6 +218,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         return Ok(new { message = "Đã tạo hợp đồng mua xe", item = entity });
     }
 
+    /// <summary>Cập nhật hợp đồng khách hàng mua xe theo khóa chính <paramref name="id"/>.</summary>
     [HttpPut("deals/{id:int}")]
     public async Task<IActionResult> UpdateDeal(int id, [FromBody] DlsDealCustomerEntity? input)
     {
@@ -250,6 +241,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         return Ok(new { message = "Đã cập nhật hợp đồng mua xe", item = row });
     }
 
+    /// <summary>Xóa hợp đồng mua xe theo khóa chính <paramref name="id"/>.</summary>
     [HttpDelete("deals/{id:int}")]
     public async Task<IActionResult> DeleteDeal(int id)
     {
@@ -261,6 +253,10 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
     }
 
     // ==================== 2. Ser_RO (Lệnh sửa chữa & Nhắc bảo dưỡng) ====================
+
+    /// <summary>Liệt kê lệnh sửa chữa (<c>Ser_RO</c>) kèm tên trạng thái tiếng Việt và phí khách hàng sau VAT.</summary>
+    /// <param name="q">Từ khóa tìm theo số RO, ROID, tên khách hàng, biển số hoặc mã đại lý.</param>
+    /// <param name="status">Mã trạng thái RO cần lọc (CRE/PRT/HRO/INGA/RPRD/CEND/FNS).</param>
     [HttpGet("repair-orders")]
     public async Task<IActionResult> ListRepairOrders([FromQuery] string? q = null, [FromQuery] string? status = null)
     {
@@ -281,20 +277,11 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
                 || (x.PlateNo != null && x.PlateNo.Contains(term, StringComparison.OrdinalIgnoreCase))
                 || (x.DealerCode != null && x.DealerCode.Contains(term, StringComparison.OrdinalIgnoreCase))).ToList();
         }
-        var mapped = items.Select(r => new
-        {
-            r.Id, r.RoNumericId, r.ROID, r.RONo, r.CustomerCode, r.CustomerName, r.CustomerMobile,
-            r.PlateNo, r.VIN, r.TradeMarkCode, r.ModelCode, r.ModelName, r.DealerCode,
-            r.ReminderMaintanceDate, r.CheckInDateTime, r.ActualDeliveryDate, r.PlanedDeliveryDateTime,
-            r.StatusCode, StatusName = HtcMobileGuards.MapSerRoStatusName(r.StatusCode),
-            r.CusRequest, r.KM, r.CreatorCode, r.Creator, r.IsReRepair, r.ROType, r.ExpenseType,
-            r.Price, r.Quantity, r.Factor, r.VAT, r.InsurancePrice,
-            CustomerFee = Math.Round(HtcMobileGuards.CalcCustomerServiceFee(r), 0),
-            r.CreateDateTime, r.LogLUDateTime
-        }).ToList();
+        var mapped = items.Select(MapRepairOrderSummary).ToList();
         return Ok(new { itemCount = mapped.Count, items = mapped });
     }
 
+    /// <summary>Tiếp nhận lệnh sửa chữa mới (<c>Ser_RO</c>) với ngày nhắc bảo dưỡng tự động.</summary>
     [HttpPost("repair-orders")]
     public async Task<IActionResult> CreateRepairOrder([FromBody] SerRoEntity? input)
     {
@@ -355,6 +342,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         return Ok(new { message = "Đã tạo lệnh sửa chữa (Ser_RO)", item = entity });
     }
 
+    /// <summary>Chuyển trạng thái workflow lệnh sửa chữa (<c>CRE → INGA → RPRD → CEND → FNS</c>).</summary>
     [HttpPut("repair-orders/{roid}/status")]
     public async Task<IActionResult> UpdateRepairOrderStatus(string roid, [FromBody] StatusUpdateDto? dto)
     {
@@ -372,6 +360,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         return Ok(new { message = "Đã cập nhật trạng thái RO", row.ROID, row.StatusCode, StatusName = HtcMobileGuards.MapSerRoStatusName(row.StatusCode) });
     }
 
+    /// <summary>Xóa lệnh sửa chữa theo <paramref name="roid"/>.</summary>
     [HttpDelete("repair-orders/{roid}")]
     public async Task<IActionResult> DeleteRepairOrder(string roid)
     {
@@ -383,6 +372,8 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
     }
 
     // ==================== 3. Crd_Card (Thẻ hội viên) ====================
+
+    /// <summary>Phát hành thẻ hội viên mới (<c>Crd_Card</c>).</summary>
     [HttpPost("cards")]
     public async Task<IActionResult> CreateCard([FromBody] CrdCardEntity? input)
     {
@@ -392,12 +383,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         var count = await db.CrdCards.CountAsync() + 1;
         var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
         var cardType = string.IsNullOrWhiteSpace(input.CardType) ? "SILVER" : input.CardType.Trim().ToUpperInvariant();
-        var cardTypeName = cardType switch
-        {
-            "PLATINUM" => "Hạng Bạch Kim",
-            "GOLD" => "Hạng Vàng",
-            _ => "Hạng Bạc"
-        };
+        var cardTypeName = ResolveCardTypeName(cardType);
 
         var entity = new CrdCardEntity
         {
@@ -446,6 +432,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         return Ok(new { message = "Đã phát hành thẻ hội viên", item = entity });
     }
 
+    /// <summary>Cộng/điều chỉnh điểm thẻ hội viên và tự động ghi nhật ký giao dịch <c>Crd_CardTransaction</c>.</summary>
     [HttpPut("cards/{cardNo}/add-points")]
     public async Task<IActionResult> AddCardPoints(string cardNo, [FromBody] AddPointsDto? dto)
     {
@@ -491,6 +478,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         return Ok(new { message = "Đã cập nhật điểm thẻ hội viên", card });
     }
 
+    /// <summary>Xóa thẻ hội viên theo số thẻ <paramref name="cardNo"/>.</summary>
     [HttpDelete("cards/{cardNo}")]
     public async Task<IActionResult> DeleteCard(string cardNo)
     {
@@ -503,6 +491,8 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
     }
 
     // ==================== 4. Mst_Program (Chương trình ưu đãi) ====================
+
+    /// <summary>Tạo chương trình ưu đãi hội viên mới (<c>Mst_Program</c>).</summary>
     [HttpPost("programs")]
     public async Task<IActionResult> CreateProgram([FromBody] MstProgramEntity? input)
     {
@@ -539,6 +529,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         return Ok(new { message = "Đã tạo chương trình ưu đãi", item = entity });
     }
 
+    /// <summary>Xóa chương trình ưu đãi theo mã <paramref name="programCode"/>.</summary>
     [HttpDelete("programs/{programCode}")]
     public async Task<IActionResult> DeleteProgram(string programCode)
     {
@@ -551,6 +542,8 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
     }
 
     // ==================== 5. HTCWeb_News (Tin tức Website HTC) ====================
+
+    /// <summary>Đăng bài viết tin tức Website HTC mới (<c>HTCWeb_News</c>).</summary>
     [HttpPost("news")]
     public async Task<IActionResult> CreateNews([FromBody] HtcWebNewsEntity? input)
     {
@@ -578,6 +571,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         return Ok(new { message = "Đã đăng bài viết Website HTC", item = entity });
     }
 
+    /// <summary>Xóa bài viết Website HTC theo <paramref name="id"/>.</summary>
     [HttpDelete("news/{id:int}")]
     public async Task<IActionResult> DeleteNews(int id)
     {
@@ -587,7 +581,98 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         await db.SaveChangesAsync();
         return Ok(new { message = "Đã xóa bài viết", id });
     }
+
+    // ==================== Private SOLID Projection Helpers ====================
+
+    private static object MapRepairOrderSummary(SerRoEntity r) => new
+    {
+        r.Id,
+        r.RoNumericId,
+        r.ROID,
+        r.RONo,
+        r.CustomerCode,
+        r.CustomerName,
+        r.CustomerMobile,
+        r.PlateNo,
+        r.VIN,
+        r.TradeMarkCode,
+        r.ModelCode,
+        r.ModelName,
+        r.DealerCode,
+        r.ReminderMaintanceDate,
+        r.CheckInDateTime,
+        r.ActualDeliveryDate,
+        r.PlanedDeliveryDateTime,
+        r.StatusCode,
+        StatusName = HtcMobileGuards.MapSerRoStatusName(r.StatusCode),
+        r.CusRequest,
+        r.KM,
+        r.CreatorCode,
+        r.Creator,
+        r.IsReRepair,
+        r.ROType,
+        r.ExpenseType,
+        r.Price,
+        r.Quantity,
+        r.Factor,
+        r.VAT,
+        r.InsurancePrice,
+        CustomerFee = Math.Round(HtcMobileGuards.CalcCustomerServiceFee(r), 0),
+        r.CreateDateTime,
+        r.LogLUDateTime
+    };
+
+    private static string ResolveCardTypeName(string cardType) => cardType switch
+    {
+        "PLATINUM" => "Hạng Bạch Kim",
+        "GOLD" => "Hạng Vàng",
+        _ => "Hạng Bạc"
+    };
+
+    private static Dictionary<string, object> BuildCustomerPickerMap(
+        IEnumerable<CrdCardEntity> cards,
+        IEnumerable<DlsDealCustomerEntity> deals)
+    {
+        var map = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+        foreach (var c in cards)
+        {
+            var key = $"{c.CustomerCode}|{c.PlateNo}";
+            if (!map.ContainsKey(key))
+            {
+                map[key] = new
+                {
+                    c.CustomerCode, c.CustomerName, c.CustomerMobile, c.CustomerIDCardNo,
+                    c.CustomerAddress, c.CustomerGender, c.PlateNo, c.VIN,
+                    c.TradeMarkCode, c.ModelCode, c.ModelName, c.DealerCode,
+                    c.MemberNo, c.CardNo, c.CardType
+                };
+            }
+        }
+        foreach (var d in deals)
+        {
+            var key = $"{d.CustomerCode}|{d.PlateNo}";
+            if (!map.ContainsKey(key))
+            {
+                map[key] = new
+                {
+                    d.CustomerCode, d.CustomerName, d.CustomerMobile, d.CustomerIDCardNo,
+                    d.CustomerAddress, d.CustomerGender, d.PlateNo, d.VIN,
+                    d.TradeMarkCode, d.ModelCode, d.ModelName, d.DealerCode,
+                    MemberNo = (string?)null, CardNo = (string?)null, CardType = (string?)null
+                };
+            }
+        }
+        return map;
+    }
 }
 
+/// <summary>DTO cập nhật trạng thái lệnh sửa chữa (<c>Ser_RO</c>).</summary>
+/// <param name="StatusCode">Mã trạng thái mới (CRE, PRT, HRO, INGA, RPRD, CEND, FNS).</param>
 public record StatusUpdateDto(string? StatusCode);
+
+/// <summary>DTO cộng/trừ điểm thẻ hội viên (<c>Crd_Card</c>).</summary>
+/// <param name="Points">Số điểm điều chỉnh.</param>
+/// <param name="RefCode">Mã chứng từ tham chiếu.</param>
+/// <param name="DealPointType">Loại giao dịch điểm (SERVICE, PRPROGRAM, BIRTHDAY...).</param>
+/// <param name="AmountRef">Giá trị hóa đơn tham chiếu (VNĐ).</param>
 public record AddPointsDto(long Points, string? RefCode, string? DealPointType, double AmountRef);

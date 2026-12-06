@@ -1,3 +1,6 @@
+/**
+ * @fileoverview Màn hình Đặt hẹn dịch vụ (port 1:1 AppointmentServiceController.cs — Ser_App).
+ */
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiDelete, apiGet, apiPut, callGateway, stripHtmlErr } from '../api';
 import DataTable from '../components/DataTable';
@@ -18,6 +21,13 @@ const EMPTY_FORM = {
   strDealerCode: 'HTC.HN01'
 };
 
+/**
+ * Trang quản lý lịch hẹn dịch vụ: tạo mới, xác nhận ('1' -> '2'), sửa, hủy, xóa và kiểm tra ServiceApp_Get.
+ * @param {object} props
+ * @param {object} props.pickers Danh mục chọn nhanh đại lý, dòng xe, khách hàng, CVDV
+ * @param {string} props.globalSearch Từ khóa lọc nhanh từ Topbar
+ * @returns {JSX.Element}
+ */
 export default function AppointmentsPage({ pickers, globalSearch }) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingAppNo, setEditingAppNo] = useState('');

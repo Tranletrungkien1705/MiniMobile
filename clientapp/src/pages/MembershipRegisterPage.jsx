@@ -1,7 +1,28 @@
+/**
+ * @fileoverview Màn hình Đăng ký Hội viên HyundaiMe (port 1:1 MembershipController.cs — Req_MemberRegister).
+ * Hỗ trợ đủ 39 cột hồ sơ, 3 bảng tệp đính kèm đa dòng (ID / VEHICLE / OTHER),
+ * quy trình phê duyệt qua WorkflowStepper (Mới -> Đã duyệt -> Hoàn tất -> Đồng bộ DMS).
+ */
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiDelete, apiGet, apiPost, callGateway, stripHtmlErr } from '../api';
 import DataTable from '../components/DataTable';
+import { WorkflowStepper } from '../components/EnterprisePrimitives';
 import PickerModal from '../components/PickerModal';
+
+const MEMBER_STEPS = ['Mới', 'Đã duyệt', 'Hoàn tất', 'Đồng bộ DMS'];
+
+/**
+ * Xác định chỉ số bước hiện tại trên WorkflowStepper cho hồ sơ đăng ký hội viên.
+ * @param {object|null} reg Bản ghi Req_MemberRegister
+ * @returns {number} Chỉ số bước (0..4)
+ */
+function getMemberStepIdx(reg) {
+  if (!reg) return 0;
+  if (reg.FlagIsSyncDMS === '1') return reg.ReqMemberRegisterStatus === 'FINISH' ? 4 : 3;
+  if (reg.ReqMemberRegisterStatus === 'FINISH') return 2;
+  if (reg.ReqMemberRegisterStatus === 'APPROVE') return 1;
+  return 0;
+}
 
 const INITIAL_REG = {
   ReqMemberRegisterCodeSys: '',
@@ -27,6 +48,13 @@ const INITIAL_REG = {
   Remark: ''
 };
 
+/**
+ * Thành phần quản lý và phê duyệt hồ sơ đăng ký hội viên HyundaiMe.
+ * @param {object} props
+ * @param {object} props.pickers Danh mục dữ liệu Popup Picker từ /api/ops/pickers
+ * @param {string} props.globalSearch Từ khóa lọc nhanh từ Topbar
+ * @returns {JSX.Element}
+ */
 export default function MembershipRegisterPage({ pickers, globalSearch }) {
   const [form, setForm] = useState(INITIAL_REG);
   const [idFiles, setIdFiles] = useState([
@@ -93,6 +121,9 @@ export default function MembershipRegisterPage({ pickers, globalSearch }) {
       const desc = res?.Data?.RT_Req_MemberRegister_HyundaiMe?.message || status;
       setFlash({ ok: true, msg: `${codeSys} → ${status} (${desc})` });
       await loadList();
+      if (detailData?.Req_MemberRegister?.ReqMemberRegisterCodeSys === codeSys) {
+        await openDetail(codeSys);
+      }
     } catch (e) {
       setFlash({ ok: false, msg: e.message });
     }
@@ -103,6 +134,9 @@ export default function MembershipRegisterPage({ pickers, globalSearch }) {
       await apiPost(`/api/Membership/ReqMemberRegister/${encodeURIComponent(codeSys)}/sync-dms`, {});
       setFlash({ ok: true, msg: `Đã đồng bộ DMS cho hồ sơ ${codeSys}` });
       await loadList();
+      if (detailData?.Req_MemberRegister?.ReqMemberRegisterCodeSys === codeSys) {
+        await openDetail(codeSys);
+      }
     } catch (e) {
       setFlash({ ok: false, msg: e.message });
     }
@@ -452,12 +486,44 @@ export default function MembershipRegisterPage({ pickers, globalSearch }) {
 
       {detailData && (
         <div className="modal-bg" role="dialog" aria-modal="true" onClick={e => e.target === e.currentTarget && setDetailData(null)}>
-          <div className="modal">
+          <div className="modal wide">
             <div className="modal-head">
               <h3>Chi tiết {detailData.Req_MemberRegister?.ReqMemberRegisterCodeSys} (39 cột + 3 nhóm tệp)</h3>
-              <button type="button" className="ghost sm" onClick={() => setDetailData(null)}>Đóng</button>
+              <button type="button" className="btn ghost sm" onClick={() => setDetailData(null)}>Đóng</button>
             </div>
             <div className="modal-body">
+              <div className="subgrid-card" style={{ marginTop: 0, marginBottom: 14 }}>
+                <div className="toolbar" style={{ marginBottom: 4 }}>
+                  <b style={{ color: 'var(--brand)', fontSize: 13 }}>Tiến trình xử lý hồ sơ hội viên</b>
+                  <div className="toolbar-group">
+                    {statusBadge(detailData.Req_MemberRegister?.ReqMemberRegisterStatus)}
+                    <span className={`badge ${detailData.Req_MemberRegister?.FlagIsSyncDMS === '1' ? 'success' : 'secondary'}`}>
+                      {detailData.Req_MemberRegister?.FlagIsSyncDMS === '1' ? 'Đã đồng bộ DMS' : 'Chưa đồng bộ DMS'}
+                    </span>
+                  </div>
+                </div>
+                <WorkflowStepper
+                  steps={MEMBER_STEPS}
+                  currentIdx={getMemberStepIdx(detailData.Req_MemberRegister)}
+                />
+                <div className="toolbar-group">
+                  {detailData.Req_MemberRegister?.ReqMemberRegisterStatus === 'PENDING' && (
+                    <button type="button" className="btn secondary sm" onClick={() => updStatus(detailData.Req_MemberRegister.ReqMemberRegisterCodeSys, 'APPROVE')}>
+                      Duyệt hồ sơ (APPROVE)
+                    </button>
+                  )}
+                  {detailData.Req_MemberRegister?.ReqMemberRegisterStatus === 'APPROVE' && (
+                    <button type="button" className="btn ok sm" onClick={() => updStatus(detailData.Req_MemberRegister.ReqMemberRegisterCodeSys, 'FINISH')}>
+                      Hoàn tất (FINISH)
+                    </button>
+                  )}
+                  {detailData.Req_MemberRegister?.FlagIsSyncDMS !== '1' && (
+                    <button type="button" className="btn ok sm" onClick={() => syncDms(detailData.Req_MemberRegister.ReqMemberRegisterCodeSys)}>
+                      Đồng bộ DMS
+                    </button>
+                  )}
+                </div>
+              </div>
               <div className="detail-grid" style={{ marginBottom: 14 }}>
                 {Object.entries(detailData.Req_MemberRegister || {}).map(([k, v]) => (
                   <div className="detail-item" key={k}>

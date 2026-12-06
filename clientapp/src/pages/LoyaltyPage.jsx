@@ -1,3 +1,6 @@
+/**
+ * @fileoverview Màn hình Quản lý Thẻ hội viên, Điểm thưởng, Chương trình ưu đãi và Nâng hạng (Crd_Card / Mst_Program).
+ */
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiDelete, apiPost, apiPut, callGateway, fmtNum, fmtVnd, stripHtmlErr } from '../api';
 import DataTable from '../components/DataTable';
@@ -34,6 +37,13 @@ const EMPTY_PROG = {
   ModelCode: 'ALL'
 };
 
+/**
+ * Trang quản lý hệ sinh thái Loyalty: phát hành thẻ, cộng điểm, lịch sử điểm, chương trình ưu đãi và xét hạng.
+ * @param {object} props
+ * @param {object} props.pickers Danh mục chọn nhanh khách hàng, hạng thẻ, đại lý
+ * @param {string} props.globalSearch Từ khóa lọc nhanh từ Topbar
+ * @returns {JSX.Element}
+ */
 export default function LoyaltyPage({ pickers, globalSearch }) {
   const [tab, setTab] = useState('cards');
   const [cards, setCards] = useState([]);

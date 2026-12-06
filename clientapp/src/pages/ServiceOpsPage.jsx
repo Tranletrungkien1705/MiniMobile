@@ -1,7 +1,30 @@
+/**
+ * @fileoverview Màn hình Quản lý Lệnh sửa chữa & Nhắc bảo dưỡng (port 1:1 HTCReportController.cs — Ser_RO).
+ * Hỗ trợ CRUD lệnh sửa chữa, tiến trình WorkflowStepper 5 bước (CRE -> INGA -> RPRD -> CEND -> FNS),
+ * tra cứu GetServiceReminders, GetSerRoService và GetCustomersUsedService.
+ */
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiDelete, apiGet, apiPost, apiPut, callGateway, fmtVnd, stripHtmlErr } from '../api';
 import DataTable from '../components/DataTable';
+import { WorkflowStepper } from '../components/EnterprisePrimitives';
 import PickerModal from '../components/PickerModal';
+
+const RO_STEPS = ['Tiếp nhận (CRE)', 'Đang sửa (INGA)', 'Sửa xong (RPRD)', 'Kiểm tra (CEND)', 'Giao xe (FNS)'];
+
+/**
+ * Quy đổi mã trạng thái Ser_RO sang chỉ số bước trên WorkflowStepper.
+ * @param {string} statusCode Mã trạng thái RO (CRE, PRT, HRO, INGA, RPRD, CEND, FNS)
+ * @returns {number} Chỉ số bước hiện tại
+ */
+function getRoStepIdx(statusCode) {
+  switch ((statusCode || '').toUpperCase()) {
+    case 'FNS': return 5;
+    case 'CEND': return 3;
+    case 'RPRD': return 2;
+    case 'INGA': return 1;
+    default: return 0;
+  }
+}
 
 const EMPTY_RO = {
   CustomerName: '',
@@ -21,6 +44,13 @@ const EMPTY_RO = {
   ReminderMaintanceDate: '2026-09-29'
 };
 
+/**
+ * Trang quản lý Lệnh sửa chữa (Ser_RO) và các báo cáo dịch vụ xưởng.
+ * @param {object} props
+ * @param {object} props.pickers Danh mục dữ liệu chọn nhanh
+ * @param {string} props.globalSearch Từ khóa lọc nhanh từ Topbar
+ * @returns {JSX.Element}
+ */
 export default function ServiceOpsPage({ pickers, globalSearch }) {
   const [tab, setTab] = useState('ro-crud');
   const [ros, setRos] = useState([]);
@@ -28,6 +58,7 @@ export default function ServiceOpsPage({ pickers, globalSearch }) {
   const [q, setQ] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [pickerType, setPickerType] = useState('');
+  const [detailRo, setDetailRo] = useState(null);
   const [flash, setFlash] = useState(null);
 
   // 1:1 Service Reminders / SerRoService / UsedService
@@ -101,9 +132,12 @@ export default function ServiceOpsPage({ pickers, globalSearch }) {
 
   const advanceStatus = async (roid, nextStatus) => {
     try {
-      await apiPut(`/api/ops/repair-orders/${encodeURIComponent(roid)}/status`, { StatusCode: nextStatus });
+      const res = await apiPut(`/api/ops/repair-orders/${encodeURIComponent(roid)}/status`, { StatusCode: nextStatus });
       setFlash({ ok: true, msg: `ROID ${roid} đã chuyển sang ${nextStatus}` });
       await loadRos();
+      if (detailRo?.ROID === roid) {
+        setDetailRo(prev => prev ? { ...prev, StatusCode: res.StatusCode || nextStatus, StatusName: res.StatusName || prev.StatusName } : null);
+      }
     } catch (e) {
       setFlash({ ok: false, msg: e.message });
     }
@@ -268,13 +302,14 @@ export default function ServiceOpsPage({ pickers, globalSearch }) {
               ]}
               renderActions={r => (
                 <div className="toolbar-group">
+                  <button type="button" className="btn ghost sm" onClick={() => setDetailRo(r)}>Tiến trình</button>
                   {r.StatusCode !== 'INGA' && r.StatusCode !== 'FNS' && (
-                    <button type="button" className="secondary sm" onClick={() => advanceStatus(r.ROID, 'INGA')}>Đang sửa</button>
+                    <button type="button" className="btn secondary sm" onClick={() => advanceStatus(r.ROID, 'INGA')}>Đang sửa</button>
                   )}
                   {r.StatusCode !== 'FNS' && (
-                    <button type="button" className="ok sm" onClick={() => advanceStatus(r.ROID, 'FNS')}>Giao xe (FNS)</button>
+                    <button type="button" className="btn ok sm" onClick={() => advanceStatus(r.ROID, 'FNS')}>Giao xe (FNS)</button>
                   )}
-                  <button type="button" className="danger sm" onClick={() => deleteRo(r.ROID)}>Xóa</button>
+                  <button type="button" className="btn danger sm" onClick={() => deleteRo(r.ROID)}>Xóa</button>
                 </div>
               )}
             />
@@ -358,6 +393,62 @@ export default function ServiceOpsPage({ pickers, globalSearch }) {
           onPick={pickerConfig.onPick}
           onClose={() => setPickerType('')}
         />
+      )}
+
+      {detailRo && (
+        <div className="modal-bg" role="dialog" aria-modal="true" onClick={e => e.target === e.currentTarget && setDetailRo(null)}>
+          <div className="modal wide">
+            <div className="modal-head">
+              <h3>Chi tiết &amp; Tiến trình Lệnh sửa chữa {detailRo.RONo} (ROID #{detailRo.ROID})</h3>
+              <button type="button" className="btn ghost sm" onClick={() => setDetailRo(null)}>Đóng</button>
+            </div>
+            <div className="modal-body">
+              <div className="subgrid-card" style={{ marginTop: 0, marginBottom: 14 }}>
+                <div className="toolbar" style={{ marginBottom: 4 }}>
+                  <b style={{ color: 'var(--brand)', fontSize: 13 }}>Quy trình xưởng dịch vụ (Ser_RO Workflow)</b>
+                  <span className={`badge ${detailRo.StatusCode === 'FNS' ? 'success' : 'info'}`}>
+                    {detailRo.StatusCode} · {detailRo.StatusName}
+                  </span>
+                </div>
+                <WorkflowStepper steps={RO_STEPS} currentIdx={getRoStepIdx(detailRo.StatusCode)} />
+                <div className="toolbar-group">
+                  {['CRE', 'INGA', 'RPRD', 'CEND', 'FNS'].map(st => (
+                    <button
+                      key={st}
+                      type="button"
+                      className={`btn sm ${detailRo.StatusCode === st ? 'primary' : st === 'FNS' ? 'ok' : 'ghost'}`}
+                      disabled={detailRo.StatusCode === st}
+                      onClick={() => advanceStatus(detailRo.ROID, st)}
+                    >
+                      Chuyển → {st}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="detail-grid">
+                {[
+                  ['Số RO', detailRo.RONo],
+                  ['Khách hàng', detailRo.CustomerName],
+                  ['SĐT', detailRo.CustomerMobile],
+                  ['Biển số', detailRo.PlateNo],
+                  ['VIN', detailRo.VIN],
+                  ['Dòng xe', `${detailRo.ModelCode} (${detailRo.ModelName || ''})`],
+                  ['Đại lý', detailRo.DealerCode],
+                  ['Số KM', detailRo.KM],
+                  ['Ngày nhắc BD', detailRo.ReminderMaintanceDate],
+                  ['Yêu cầu KH', detailRo.CusRequest],
+                  ['Phí KH (sau VAT)', fmtVnd(detailRo.CustomerFee)],
+                  ['Cố vấn / Người lập', detailRo.Creator]
+                ].map(([k, v]) => (
+                  <div className="detail-item" key={k}>
+                    <div className="k">{k}</div>
+                    <div className="v">{v !== null && v !== undefined && v !== '' ? String(v) : '—'}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

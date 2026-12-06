@@ -1,6 +1,15 @@
+/**
+ * @fileoverview Màn hình Cấu hình Gateway API (CheckGatewayAuthentication_OS), MiniSSO RS256 và cổng WebAPI Home/Index.cshtml.
+ */
 import React, { useEffect, useState } from 'react';
 import { apiGet, getGatewayCreds, getSsoToken, saveGatewayCreds, setSsoToken, ssoLogin } from '../api';
 
+/**
+ * Trang cấu hình thông tin xác thực Gateway, đăng nhập MiniSSO và truy cập nhanh Swagger / HTML 1:1.
+ * @param {object} props
+ * @param {(user: object|null) => void} [props.onSsoChange] Callback cập nhật trạng thái người dùng SSO lên App Shell
+ * @returns {JSX.Element}
+ */
 export default function SsoGatewayPage({ onSsoChange }) {
   const [gw, setGw] = useState(getGatewayCreds);
   const [email, setEmail] = useState('admin@minisso.dev');

@@ -574,4 +574,32 @@ public class MiniMobileUnitTests
         Assert.IsType<OkObjectResult>(await opsCtrl.UpdateRepairOrderStatus(roid, new StatusUpdateDto("FNS")));
         Assert.IsType<OkObjectResult>(await opsCtrl.DeleteRepairOrder(roid));
     }
+
+    [Fact]
+    public async Task Seeder_EnrichedEnterpriseCounts_And_DashboardCharts_And_DbUtil_WorkCorrectly()
+    {
+        using var scope = new TestDbScope();
+
+        Assert.True(await scope.Db.SerApps.CountAsync() >= 12);
+        Assert.True(await scope.Db.ReqMemberRegisters.CountAsync() >= 10);
+        Assert.True(await scope.Db.ReqMemberRegisterAttachFiles.CountAsync() >= 30);
+        Assert.True(await scope.Db.SerRos.CountAsync() >= 12);
+        Assert.True(await scope.Db.CrdCards.CountAsync() >= 12);
+        Assert.True(await scope.Db.CrdCardTransactions.CountAsync() >= 12);
+        Assert.True(await scope.Db.DlsDealCustomers.CountAsync() >= 10);
+        Assert.True(await scope.Db.HtcWebProducts.CountAsync() >= 8);
+        Assert.True(await scope.Db.HtcWebNews.CountAsync() >= 8);
+
+        var opsCtrl = new MobileOpsController(scope.Db);
+        var dash = Assert.IsType<OkObjectResult>(await opsCtrl.GetDashboard());
+        using var dd = JsonDocument.Parse(JsonSerializer.Serialize(dash.Value));
+        Assert.Equal(6, dd.RootElement.GetProperty("opsVolumeSeries").GetArrayLength());
+        Assert.Equal(3, dd.RootElement.GetProperty("cardRankBreakdown").GetArrayLength());
+
+        Assert.True(DbUtil.IsPostgres("postgresql://user:pass@ep-demo.neon.tech/neondb?sslmode=require"));
+        Assert.False(DbUtil.IsPostgres("Data Source=minimobile.db"));
+        var npgsql = DbUtil.ToNpgsql("postgres://u1:p%40ss@ep-demo.neon.tech:5432/minimobile?sslmode=require");
+        Assert.Contains("Host=ep-demo.neon.tech", npgsql);
+        Assert.Contains("Password=p@ss", npgsql);
+    }
 }

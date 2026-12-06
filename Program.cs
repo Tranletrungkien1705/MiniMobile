@@ -7,7 +7,7 @@ using MiniMobile.Data;
 using MiniMobile.Services;
 using Serilog;
 
-// Bật chế độ tương thích DateTime cho Npgsql (Neon/Postgres) & giữ claim type gốc của MiniSSO
+// Bật chế độ tương thích DateTime cho Npgsql (Neon/Postgres) & giữ nguyên claim type gốc của MiniSSO
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 JwtSecurityTokenHandler.DefaultMapInboundClaims = false;
 
@@ -25,10 +25,12 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         o.RequireHttpsMetadata = ssoAuthority.StartsWith("https");
         o.TokenValidationParameters = new TokenValidationParameters
         {
-            ValidateIssuer = true, ValidIssuer = ssoAuthority,
-            ValidateAudience = false,     // BFF chấp mọi client của IdP
+            ValidateIssuer = true,
+            ValidIssuer = ssoAuthority,
+            ValidateAudience = false, // BFF chấp mọi client của IdP
             ValidateLifetime = true,
-            NameClaimType = "name", RoleClaimType = "role"
+            NameClaimType = "name",
+            RoleClaimType = "role"
         };
     });
 builder.Services.AddAuthorization();
@@ -70,23 +72,28 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 
+/// <summary>Endpoint kiểm tra tình trạng sống (health check) cho hạ tầng Render/Docker.</summary>
 app.MapGet("/healthz", () => "ok");
 
-// Đăng nhập: BFF đổi email/mật khẩu lấy token từ MiniSSO (Resource Owner Password) — app mobile giữ token.
+/// <summary>Đăng nhập BFF: đổi email/mật khẩu lấy access token từ MiniSSO (Resource Owner Password).</summary>
 app.MapPost("/api/auth/login", async (LoginDto dto, IHttpClientFactory hf) =>
 {
     var http = hf.CreateClient();
     var form = new FormUrlEncodedContent(new Dictionary<string, string>
     {
-        ["grant_type"] = "password", ["client_id"] = "fleet-service", ["client_secret"] = "service-secret-demo",
-        ["username"] = dto.Email ?? "", ["password"] = dto.Password ?? "", ["scope"] = "openid profile email roles"
+        ["grant_type"] = "password",
+        ["client_id"] = "fleet-service",
+        ["client_secret"] = "service-secret-demo",
+        ["username"] = dto.Email ?? "",
+        ["password"] = dto.Password ?? "",
+        ["scope"] = "openid profile email roles"
     });
     var resp = await http.PostAsync($"{ssoAuthority}/oauth/token", form);
     var body = await resp.Content.ReadAsStringAsync();
     return Results.Content(body, "application/json", null, (int)resp.StatusCode);
 });
 
-// Hồ sơ người dùng (từ token đã xác thực bởi MiniSSO)
+/// <summary>Trả hồ sơ người dùng hiện tại từ JWT claims đã xác thực qua MiniSSO.</summary>
 app.MapGet("/api/me", (ClaimsPrincipal u) => Results.Ok(new
 {
     sub = u.FindFirstValue("sub"),
@@ -96,12 +103,12 @@ app.MapGet("/api/me", (ClaimsPrincipal u) => Results.Ok(new
     roles = u.FindAll("role").Select(c => c.Value)
 })).RequireAuthorization();
 
-// Màn hình chính mobile (BFF): tổng hợp từ nhiều dịch vụ fleet + module tiles.
+/// <summary>Màn hình chính mobile (BFF): tổng hợp chỉ số trực tiếp từ hệ sinh thái fleet và các module điều hướng.</summary>
 app.MapGet("/api/home", async (ClaimsPrincipal u, IHttpClientFactory hf) =>
 {
     var http = hf.CreateClient();
     http.Timeout = TimeSpan.FromSeconds(12);
-    // Widget "live" thật: tổng tồn kho từ MiniWMS (fallback nếu dịch vụ ngủ).
+    // Widget "live" thật: tổng tồn kho từ MiniWMS (fallback nếu dịch vụ đang ngủ).
     int? stock = null;
     try
     {
@@ -140,4 +147,7 @@ app.MapControllers();
 
 app.Run();
 
+/// <summary>DTO thông tin đăng nhập qua BFF MiniSSO.</summary>
+/// <param name="Email">Email tài khoản MiniSSO.</param>
+/// <param name="Password">Mật khẩu tài khoản.</param>
 record LoginDto(string? Email, string? Password);

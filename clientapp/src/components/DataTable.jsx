@@ -1,5 +1,18 @@
+/**
+ * @fileoverview Bảng dữ liệu phân trang dùng chung cho toàn bộ phân hệ Hyundai Me · Mobile Ops.
+ */
 import React, { useEffect, useMemo, useState } from 'react';
 
+/**
+ * Bảng dữ liệu có phân trang, cột tùy biến render và cột thao tác.
+ * @param {object} props
+ * @param {Array<object>} [props.rows=[]] Dữ liệu hàng
+ * @param {Array<{key: string, label: string, render?: (row: object) => React.ReactNode}>} [props.columns=[]] Cấu hình cột
+ * @param {number} [props.pageSize=8] Số dòng mỗi trang
+ * @param {string} [props.emptyText='Không có dữ liệu phù hợp.'] Thông báo khi rỗng
+ * @param {((row: object) => React.ReactNode)|null} [props.renderActions=null] Hàm render nút thao tác
+ * @returns {JSX.Element}
+ */
 export default function DataTable({
   rows = [],
   columns = [],

@@ -1,7 +1,16 @@
+/**
+ * @fileoverview Màn hình Showroom HTC Website & Tablet (port 1:1 HtcHmobileController.cs).
+ */
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiDelete, apiPost, callGateway, fmtVnd, stripHtmlErr } from '../api';
 import DataTable from '../components/DataTable';
 
+/**
+ * Trang hiển thị danh mục xe Hyundai, phiên bản giá niêm yết, dự toán giá lăn bánh, ảnh 360° và tin tức Web/Tablet.
+ * @param {object} props
+ * @param {string} props.globalSearch Từ khóa lọc nhanh từ Topbar
+ * @returns {JSX.Element}
+ */
 export default function ShowroomWebPage({ globalSearch }) {
   const [tab, setTab] = useState('cars');
   const [webNews, setWebNews] = useState([]);

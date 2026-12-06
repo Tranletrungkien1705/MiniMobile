@@ -1,3 +1,6 @@
+/**
+ * @fileoverview Màn hình Quản lý Hợp đồng mua xe (Dls_DealCustomer) & 14 API Báo cáo DMS/Loyalty (HTCReportController).
+ */
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiDelete, apiGet, apiPost, apiPut, callGateway, stripHtmlErr } from '../api';
 import DataTable from '../components/DataTable';
@@ -33,6 +36,13 @@ const EMPTY_DEAL = {
   DealDate: '2026-10-01'
 };
 
+/**
+ * Trang quản lý hợp đồng bán xe và bộ chạy kiểm thử 14/14 endpoint HTCReportController.
+ * @param {object} props
+ * @param {object} props.pickers Danh mục dòng xe và đại lý
+ * @param {string} props.globalSearch Từ khóa lọc nhanh từ Topbar
+ * @returns {JSX.Element}
+ */
 export default function SalesReportsPage({ pickers, globalSearch }) {
   const [tab, setTab] = useState('deals');
   const [deals, setDeals] = useState([]);
