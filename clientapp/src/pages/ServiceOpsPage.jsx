@@ -8,17 +8,50 @@ import DetailDrawer from '../components/DetailDrawer';
 import { Icon } from '../components/EnterprisePrimitives';
 import PickerModal from '../components/PickerModal';
 
-const RO_STEPS = ['Tiếp nhận (CRE)', 'Đang sửa (INGA)', 'Sửa xong (RPRD)', 'Kiểm tra (CEND)', 'Giao xe (FNS)'];
+const RO_STEPS = ['Tiếp nhận (CRE)', 'Đang sửa (INGA)', 'Sửa xong (RPRD)', 'Kiểm tra (CEND)', 'Giao xe (FNS)', 'Đã thanh toán (PAID)'];
 
 function getRoStepIdx(statusCode) {
   switch ((statusCode || '').toUpperCase()) {
-    case 'FNS': return 5;
+    case 'PAID': return 5;
+    case 'FNS': return 4;
     case 'CEND': return 3;
     case 'RPRD': return 2;
     case 'INGA': return 1;
     default: return 0;
   }
 }
+
+const RO_NEXT_STEP = {
+  CRE: { next: 'INGA', label: 'Đang sửa', cls: 'secondary' },
+  PRT: { next: 'INGA', label: 'Đang sửa', cls: 'secondary' },
+  HRO: { next: 'INGA', label: 'Đang sửa', cls: 'secondary' },
+  INGA: { next: 'RPRD', label: 'Sửa xong', cls: 'secondary' },
+  RPRD: { next: 'CEND', label: 'Kiểm tra', cls: 'secondary' },
+  CEND: { next: 'FNS', label: 'Giao xe', cls: 'ok' },
+  FNS: { next: 'PAID', label: 'Thanh toán (PAID)', cls: 'ok' }
+};
+
+const WARRANTY_STATUS_LABEL = {
+  PENDING: { label: 'Chờ thẩm định', tone: 'warn' },
+  APPROVED: { label: 'Đã duyệt', tone: 'info' },
+  SETTLED: { label: 'Đã quyết toán', tone: 'ok' },
+  REJECTED: { label: 'Từ chối', tone: 'err' }
+};
+
+const EMPTY_CLAIM = {
+  RONo: '',
+  ClaimType: 'WARRANTY',
+  IssueDescription: '',
+  ClaimAmount: 2500000
+};
+
+const EMPTY_CSAT = {
+  RONo: '',
+  Rating: 5.0,
+  ServiceSpeed: 'Đúng hẹn',
+  AdvisorScore: 'Tận tâm · Chuyên nghiệp',
+  FeedbackNote: ''
+};
 
 const EMPTY_RO = {
   CustomerName: '',
@@ -64,6 +97,10 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
   const [remData, setRemData] = useState([]);
   const [roSvcData, setRoSvcData] = useState([]);
   const [usedSvcData, setUsedSvcData] = useState([]);
+  const [warrantyClaims, setWarrantyClaims] = useState([]);
+  const [csatReviews, setCsatReviews] = useState([]);
+  const [claimForm, setClaimForm] = useState(EMPTY_CLAIM);
+  const [csatForm, setCsatForm] = useState(EMPTY_CSAT);
 
   const loadRos = async () => {
     try {
@@ -105,12 +142,32 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
     }
   };
 
+  const loadWarrantyClaims = async () => {
+    try {
+      const res = await apiGet(`/api/ops/warranty-claims?q=${encodeURIComponent(globalSearch || '')}`);
+      setWarrantyClaims(res.items || []);
+    } catch (e) {
+      setFlash({ ok: false, msg: e.message });
+    }
+  };
+
+  const loadCsatReviews = async () => {
+    try {
+      const res = await apiGet(`/api/ops/csat-reviews?q=${encodeURIComponent(globalSearch || '')}`);
+      setCsatReviews(res.items || []);
+    } catch (e) {
+      setFlash({ ok: false, msg: e.message });
+    }
+  };
+
   useEffect(() => { loadRos(); }, [statusFilter, globalSearch]);
   useEffect(() => {
     if (tab === 'reminders') loadReminders();
     else if (tab === 'serro-v1') loadRoService();
-    else if (tab === 'used-v1' || tab === 'reviews') loadUsedService();
-  }, [tab]);
+    else if (tab === 'used-v1') loadUsedService();
+    else if (tab === 'warranty') loadWarrantyClaims();
+    else if (tab === 'reviews') loadCsatReviews();
+  }, [tab, globalSearch]);
 
   const createRo = async (e) => {
     e.preventDefault();
@@ -161,31 +218,85 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
     }
   };
 
-  // Danh sách Bảo hành & Bảo hiểm lấy từ các RO xưởng hiện có
-  const warrantyRows = useMemo(() => {
-    return ros.map(r => {
-      const isIns = (r.InsurancePrice || 0) > 0 || (r.ExpenseType || '').toUpperCase().includes('INS');
-      const isWarranty = (r.ExpenseType || '').toUpperCase().includes('WAR') || (r.ROType || '').toUpperCase() === 'BH';
-      const category = isWarranty ? 'Bảo hành chính hãng' : isIns ? 'Bảo hiểm vật chất' : 'Dịch vụ tiêu chuẩn';
-      return {
-        ...r,
-        WarrantyType: category,
-        WarrantyStatus: r.StatusCode === 'FNS' ? 'Đã quyết toán' : 'Đang thẩm định'
-      };
-    });
-  }, [ros]);
+  const createWarrantyClaim = async (e) => {
+    e.preventDefault();
+    setActionBusy(true);
+    try {
+      const res = await apiPost('/api/ops/warranty-claims', {
+        ...claimForm,
+        ClaimAmount: Number(claimForm.ClaimAmount || 0)
+      });
+      setFlash({ ok: true, msg: res.message || `Đã tạo hồ sơ ${res.item?.ClaimNo}` });
+      setClaimForm(EMPTY_CLAIM);
+      await loadWarrantyClaims();
+    } catch (err) {
+      setFlash({ ok: false, msg: err.message });
+    } finally {
+      setActionBusy(false);
+    }
+  };
 
-  // Danh sách Đánh giá dịch vụ sau giao xe (từ RO hoàn tất + KH đã làm dịch vụ)
-  const reviewRows = useMemo(() => {
-    const source = usedSvcData.length ? usedSvcData : ros.filter(r => r.StatusCode === 'FNS');
-    return source.map((item, idx) => ({
-      ...item,
-      Rating: idx % 4 === 0 ? 4.8 : 5.0,
-      ServiceSpeed: 'Đúng hẹn',
-      AdvisorScore: 'Tận tâm · Chuyên nghiệp',
-      FeedbackNote: item.CusRequest ? `Khách hàng hài lòng với hạng mục: ${item.CusRequest}` : 'Chất lượng bảo dưỡng đạt chuẩn Hyundai 5 sao.'
-    }));
-  }, [usedSvcData, ros]);
+  const updateWarrantyStatus = async (id, nextStatus) => {
+    setActionBusy(true);
+    try {
+      const res = await apiPut(`/api/ops/warranty-claims/${id}/status`, { Status: nextStatus });
+      setFlash({ ok: true, msg: res.message });
+      await loadWarrantyClaims();
+      if (drawerItem?.kind === 'warranty' && drawerItem.data?.Id === id && res.item) {
+        setDrawerItem({ kind: 'warranty', data: res.item });
+      }
+    } catch (err) {
+      setFlash({ ok: false, msg: err.message });
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const deleteWarrantyClaim = async (id) => {
+    setActionBusy(true);
+    try {
+      await apiDelete(`/api/ops/warranty-claims/${id}`);
+      setFlash({ ok: true, msg: `Đã xóa hồ sơ bảo hành #${id}` });
+      if (drawerItem?.kind === 'warranty' && drawerItem.data?.Id === id) setDrawerItem(null);
+      await loadWarrantyClaims();
+    } catch (err) {
+      setFlash({ ok: false, msg: err.message });
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const createCsatReview = async (e) => {
+    e.preventDefault();
+    setActionBusy(true);
+    try {
+      const res = await apiPost('/api/ops/csat-reviews', {
+        ...csatForm,
+        Rating: Number(csatForm.Rating || 5.0)
+      });
+      setFlash({ ok: true, msg: res.message || `Đã ghi nhận đánh giá ${res.item?.ReviewNo}` });
+      setCsatForm(EMPTY_CSAT);
+      await loadCsatReviews();
+    } catch (err) {
+      setFlash({ ok: false, msg: err.message });
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const deleteCsatReview = async (id) => {
+    setActionBusy(true);
+    try {
+      await apiDelete(`/api/ops/csat-reviews/${id}`);
+      setFlash({ ok: true, msg: `Đã xóa đánh giá #${id}` });
+      if (drawerItem?.kind === 'review' && drawerItem.data?.Id === id) setDrawerItem(null);
+      await loadCsatReviews();
+    } catch (err) {
+      setFlash({ ok: false, msg: err.message });
+    } finally {
+      setActionBusy(false);
+    }
+  };
 
   const pickerConfig = useMemo(() => {
     if (pickerType === 'customer') {
@@ -242,7 +353,104 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
   const renderDrawer = () => {
     if (!drawerItem) return null;
     const { kind, data } = drawerItem;
-    const isRoEditable = kind === 'ro' || kind === 'warranty';
+
+    if (kind === 'warranty') {
+      const stMeta = WARRANTY_STATUS_LABEL[data.Status] || { label: data.Status, tone: 'neutral' };
+      return (
+        <DetailDrawer
+          open
+          onClose={() => setDrawerItem(null)}
+          code={data.ClaimNo}
+          title={data.CustomerName || 'Hồ sơ Bảo hành / Bảo hiểm'}
+          subtitle={`RO ${data.RONo} · ${data.PlateNo || '—'} · ${data.DealerCode || ''}`}
+          badges={[
+            { label: data.ClaimType === 'INSURANCE' ? 'Bảo hiểm vật chất' : 'Bảo hành chính hãng', tone: 'primary' },
+            { label: stMeta.label, tone: stMeta.tone }
+          ]}
+          sections={[
+            {
+              title: 'Thông tin Hồ sơ Bảo hành / Bảo hiểm',
+              items: [
+                { label: 'Số hồ sơ', value: data.ClaimNo, mono: true },
+                { label: 'Số lệnh RO', value: data.RONo, mono: true },
+                { label: 'Phân loại', value: data.ClaimType === 'INSURANCE' ? 'Bảo hiểm vật chất' : 'Bảo hành chính hãng' },
+                { label: 'Trạng thái', value: stMeta.label },
+                { label: 'Khách hàng', value: data.CustomerName },
+                { label: 'SĐT', value: data.CustomerMobile, mono: true },
+                { label: 'Biển số', value: data.PlateNo, mono: true },
+                { label: 'Số khung (VIN)', value: data.VIN, mono: true },
+                { label: 'Giá trị đề nghị', value: fmtVnd(data.ClaimAmount), mono: true },
+                { label: 'Giá trị duyệt', value: fmtVnd(data.ApprovedAmount), mono: true },
+                { label: 'Nội dung hạng mục', value: data.IssueDescription, full: true }
+              ]
+            }
+          ]}
+          actions={
+            <>
+              {data.Status === 'PENDING' && (
+                <button type="button" className="btn secondary sm" disabled={actionBusy} onClick={() => updateWarrantyStatus(data.Id, 'APPROVED')}>
+                  Duyệt thẩm định
+                </button>
+              )}
+              {(data.Status === 'PENDING' || data.Status === 'APPROVED') && (
+                <button type="button" className="btn ok sm" disabled={actionBusy} onClick={() => updateWarrantyStatus(data.Id, 'SETTLED')}>
+                  Quyết toán
+                </button>
+              )}
+              {data.Status !== 'SETTLED' && data.Status !== 'REJECTED' && (
+                <button type="button" className="btn danger sm" disabled={actionBusy} onClick={() => updateWarrantyStatus(data.Id, 'REJECTED')}>
+                  Từ chối
+                </button>
+              )}
+              <button type="button" className="btn ghost sm" disabled={actionBusy} onClick={() => deleteWarrantyClaim(data.Id)}>
+                Xóa hồ sơ
+              </button>
+            </>
+          }
+        />
+      );
+    }
+
+    if (kind === 'review') {
+      return (
+        <DetailDrawer
+          open
+          onClose={() => setDrawerItem(null)}
+          code={data.ReviewNo}
+          title={data.CustomerName || 'Đánh giá dịch vụ CSAT'}
+          subtitle={`RO ${data.RONo} · ${data.PlateNo || '—'} · ${data.DealerCode || ''}`}
+          badges={[{ label: `${Number(data.Rating).toFixed(1)} / 5.0 sao`, tone: Number(data.Rating) >= 4.5 ? 'ok' : 'warn' }]}
+          sections={[
+            {
+              title: 'Kết quả Khảo sát CSAT sau sửa chữa',
+              items: [
+                { label: 'Mã phiếu CSAT', value: data.ReviewNo, mono: true },
+                { label: 'Số lệnh RO', value: data.RONo, mono: true },
+                { label: 'Khách hàng', value: data.CustomerName },
+                { label: 'SĐT', value: data.CustomerMobile, mono: true },
+                { label: 'Biển số xe', value: data.PlateNo, mono: true },
+                { label: 'Dòng xe', value: data.ModelName },
+                { label: 'Cố vấn phụ trách', value: data.AdvisorName },
+                { label: 'Đại lý', value: data.DealerCode, mono: true },
+                { label: 'Điểm hài lòng', value: `${Number(data.Rating).toFixed(1)} / 5.0`, mono: true },
+                { label: 'Tiến độ giao xe', value: data.ServiceSpeed },
+                { label: 'Thái độ cố vấn', value: data.AdvisorScore },
+                { label: 'Thời điểm đánh giá', value: data.CreateDateTime, mono: true },
+                { label: 'Nhận xét khách hàng', value: data.FeedbackNote || '—', full: true }
+              ]
+            }
+          ]}
+          actions={
+            <button type="button" className="btn danger sm" disabled={actionBusy} onClick={() => deleteCsatReview(data.Id)}>
+              Xóa đánh giá
+            </button>
+          }
+        />
+      );
+    }
+
+    const isRoEditable = kind === 'ro';
+    const nextTransition = RO_NEXT_STEP[(data.StatusCode || '').toUpperCase()];
     const price = Number(data.Price || 0);
     const qty = Number(data.Quantity || 1);
     const factor = Number(data.Factor || 1);
@@ -261,10 +469,8 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
         badges={[
           data.StatusCode ? {
             label: `${data.StatusCode}${data.StatusName ? ` · ${data.StatusName}` : ''}`,
-            tone: data.StatusCode === 'FNS' ? 'ok' : 'info'
-          } : null,
-          kind === 'warranty' ? { label: data.WarrantyType, tone: 'primary' } : null,
-          kind === 'review' ? { label: `Đánh giá ${data.Rating}/5.0`, tone: 'ok' } : null
+            tone: data.StatusCode === 'PAID' || data.StatusCode === 'FNS' ? 'ok' : 'info'
+          } : null
         ]}
         stepper={data.StatusCode ? {
           title: 'Quy trình Xưởng dịch vụ',
@@ -299,15 +505,6 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
               { label: 'Ngày nhắc bảo dưỡng tới', value: data.ReminderMaintanceDate, mono: true }
             ]
           },
-          ...(kind === 'review' ? [{
-            title: 'Kết quả Đánh giá chất lượng dịch vụ',
-            items: [
-              { label: 'Điểm hài lòng', value: `${data.Rating} / 5.0 sao`, mono: true },
-              { label: 'Tiến độ giao xe', value: data.ServiceSpeed },
-              { label: 'Thái độ cố vấn', value: data.AdvisorScore },
-              { label: 'Nhận xét của khách hàng', value: data.FeedbackNote, full: true }
-            ]
-          }] : []),
           ...(price > 0 || custFee > 0 || ins > 0 ? [{
             title: 'Bảng kê chi phí dịch vụ',
             items: [
@@ -321,17 +518,26 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
         ]}
         actions={isRoEditable && (
           <>
-            {['CRE', 'INGA', 'RPRD', 'CEND', 'FNS'].map(st => (
+            {nextTransition && (
               <button
-                key={st}
                 type="button"
-                className={`btn sm ${data.StatusCode === st ? 'secondary' : st === 'FNS' ? 'ok' : 'ghost'}`}
-                disabled={actionBusy || data.StatusCode === st}
-                onClick={() => advanceStatus(data.ROID, st)}
+                className={`btn sm ${nextTransition.cls}`}
+                disabled={actionBusy}
+                onClick={() => advanceStatus(data.ROID, nextTransition.next)}
               >
-                {st === 'FNS' ? 'Giao xe (FNS)' : `Chuyển → ${st}`}
+                {nextTransition.label}
               </button>
-            ))}
+            )}
+            {data.StatusCode !== 'PAID' && nextTransition?.next !== 'PAID' && (
+              <button
+                type="button"
+                className="btn ok sm"
+                disabled={actionBusy}
+                onClick={() => advanceStatus(data.ROID, 'PAID')}
+              >
+                Thanh toán (PAID)
+              </button>
+            )}
             <button type="button" className="btn danger sm" disabled={actionBusy} onClick={() => deleteRo(data.ROID)}>
               Xóa RO
             </button>
@@ -424,7 +630,7 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
               <div className="toolbar-group">
                 <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
                   <option value="">-- Tất cả trạng thái --</option>
-                  {['CRE', 'INGA', 'RPRD', 'CEND', 'FNS'].map(s => <option key={s} value={s}>{s}</option>)}
+                  {['CRE', 'INGA', 'RPRD', 'CEND', 'FNS', 'PAID'].map(s => <option key={s} value={s}>{s}</option>)}
                 </select>
                 <input placeholder="Tìm số RO, KH, biển số..." value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && loadRos()} />
                 <button type="button" className="ghost" onClick={loadRos}>Lọc</button>
@@ -437,7 +643,7 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
               columns={[
                 { key: 'ROID', label: 'ROID', render: r => <span className="mono">{r.ROID}</span> },
                 { key: 'RONo', label: 'Số RO', render: r => <b className="mono">{r.RONo}</b> },
-                { key: 'StatusCode', label: 'Trạng thái', render: r => <span className={`badge ${r.StatusCode === 'FNS' ? 'ok' : 'info'}`}>{r.StatusCode} · {r.StatusName}</span> },
+                { key: 'StatusCode', label: 'Trạng thái', render: r => <span className={`badge ${r.StatusCode === 'PAID' || r.StatusCode === 'FNS' ? 'ok' : 'info'}`}>{r.StatusCode} · {r.StatusName}</span> },
                 { key: 'CustomerName', label: 'Khách hàng' },
                 { key: 'PlateNo', label: 'Biển số', render: r => <span className="pill">{r.PlateNo}</span> },
                 { key: 'ModelCode', label: 'Dòng xe' },
@@ -445,17 +651,19 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
                 { key: 'ReminderMaintanceDate', label: 'Ngày nhắc BD', render: r => <span className="tnum">{r.ReminderMaintanceDate}</span> },
                 { key: 'CustomerFee', label: 'Phí KH (sau VAT)', align: 'right', render: r => <b>{fmtVnd(r.CustomerFee)}</b> }
               ]}
-              renderActions={r => (
-                <div className="toolbar-group">
-                  {r.StatusCode !== 'INGA' && r.StatusCode !== 'FNS' && (
-                    <button type="button" className="btn secondary sm" onClick={() => advanceStatus(r.ROID, 'INGA')}>Đang sửa</button>
-                  )}
-                  {r.StatusCode !== 'FNS' && (
-                    <button type="button" className="btn ok sm" onClick={() => advanceStatus(r.ROID, 'FNS')}>Giao xe</button>
-                  )}
-                  <button type="button" className="btn danger sm" onClick={() => deleteRo(r.ROID)}>Xóa</button>
-                </div>
-              )}
+              renderActions={r => {
+                const step = RO_NEXT_STEP[(r.StatusCode || '').toUpperCase()];
+                return (
+                  <div className="toolbar-group">
+                    {step && (
+                      <button type="button" className={`btn ${step.cls} sm`} onClick={() => advanceStatus(r.ROID, step.next)}>
+                        {step.label}
+                      </button>
+                    )}
+                    <button type="button" className="btn danger sm" onClick={() => deleteRo(r.ROID)}>Xóa</button>
+                  </div>
+                );
+              }}
             />
           </div>
         </>
@@ -490,44 +698,141 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
       )}
 
       {tab === 'warranty' && (
-        <div className="card">
-          <h2>Theo dõi Bảo hành &amp; Bảo hiểm dịch vụ ({warrantyRows.length})</h2>
-          <DataTable
-            rows={filt(warrantyRows)}
-            pageSize={8}
-            onRowClick={r => setDrawerItem({ kind: 'warranty', data: r })}
-            columns={[
-              { key: 'RONo', label: 'Số lệnh RO', render: r => <b className="mono">{r.RONo}</b> },
-              { key: 'WarrantyType', label: 'Phân loại', render: r => <span className="badge primary">{r.WarrantyType}</span> },
-              { key: 'WarrantyStatus', label: 'Quyết toán', render: r => <span className={`badge ${r.WarrantyStatus === 'Đã quyết toán' ? 'ok' : 'warn'}`}>{r.WarrantyStatus}</span> },
-              { key: 'CustomerName', label: 'Khách hàng' },
-              { key: 'PlateNo', label: 'Biển số', render: r => <span className="pill">{r.PlateNo}</span> },
-              { key: 'ModelCode', label: 'Dòng xe' },
-              { key: 'InsurancePrice', label: 'Bảo hiểm trả', align: 'right', render: r => fmtVnd(r.InsurancePrice) },
-              { key: 'CustomerFee', label: 'Khách trả', align: 'right', render: r => <b>{fmtVnd(r.CustomerFee)}</b> }
-            ]}
-          />
-        </div>
+        <>
+          <form className="card" onSubmit={createWarrantyClaim}>
+            <h2>+ Tạo hồ sơ Bảo hành / Bồi thường Bảo hiểm</h2>
+            <div className="form-grid">
+              <div className="field">
+                <label>Lệnh sửa chữa (RO) *</label>
+                <select required value={claimForm.RONo} onChange={e => setClaimForm({ ...claimForm, RONo: e.target.value })}>
+                  <option value="">-- Chọn số lệnh RO --</option>
+                  {ros.map(r => (
+                    <option key={r.ROID} value={r.RONo}>{r.RONo} — {r.CustomerName} ({r.PlateNo})</option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label>Phân loại</label>
+                <select value={claimForm.ClaimType} onChange={e => setClaimForm({ ...claimForm, ClaimType: e.target.value })}>
+                  <option value="WARRANTY">Bảo hành chính hãng</option>
+                  <option value="INSURANCE">Bảo hiểm vật chất</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Giá trị đề nghị (VNĐ)</label>
+                <input type="number" min="0" value={claimForm.ClaimAmount} onChange={e => setClaimForm({ ...claimForm, ClaimAmount: e.target.value })} />
+              </div>
+              <div className="field">
+                <label>Mô tả hạng mục yêu cầu *</label>
+                <input required value={claimForm.IssueDescription} onChange={e => setClaimForm({ ...claimForm, IssueDescription: e.target.value })} placeholder="VD: Thay cảm biến áp suất lốp TPMS" />
+              </div>
+            </div>
+            <div style={{ marginTop: 12 }}>
+              <button type="submit" disabled={actionBusy}>+ Lưu hồ sơ Bảo hành / Bảo hiểm</button>
+            </div>
+          </form>
+
+          <div className="card">
+            <h2>Danh sách Hồ sơ Bảo hành &amp; Bảo hiểm ({warrantyClaims.length})</h2>
+            <DataTable
+              rows={warrantyClaims}
+              pageSize={8}
+              onRowClick={r => setDrawerItem({ kind: 'warranty', data: r })}
+              columns={[
+                { key: 'ClaimNo', label: 'Số hồ sơ', render: r => <b className="mono">{r.ClaimNo}</b> },
+                { key: 'RONo', label: 'Số RO', render: r => <span className="mono">{r.RONo}</span> },
+                { key: 'ClaimType', label: 'Phân loại', render: r => <span className="badge primary">{r.ClaimType === 'INSURANCE' ? 'Bảo hiểm vật chất' : 'Bảo hành chính hãng'}</span> },
+                { key: 'Status', label: 'Trạng thái', render: r => {
+                  const m = WARRANTY_STATUS_LABEL[r.Status] || { label: r.Status, tone: 'neutral' };
+                  return <span className={`badge ${m.tone}`}>{m.label}</span>;
+                } },
+                { key: 'CustomerName', label: 'Khách hàng' },
+                { key: 'PlateNo', label: 'Biển số', render: r => <span className="pill">{r.PlateNo || '—'}</span> },
+                { key: 'ClaimAmount', label: 'Đề nghị', align: 'right', render: r => fmtVnd(r.ClaimAmount) },
+                { key: 'ApprovedAmount', label: 'Đã duyệt', align: 'right', render: r => <b>{fmtVnd(r.ApprovedAmount)}</b> }
+              ]}
+              renderActions={r => (
+                <div className="toolbar-group">
+                  {r.Status === 'PENDING' && (
+                    <button type="button" className="btn secondary sm" onClick={() => updateWarrantyStatus(r.Id, 'APPROVED')}>Duyệt</button>
+                  )}
+                  {(r.Status === 'PENDING' || r.Status === 'APPROVED') && (
+                    <button type="button" className="btn ok sm" onClick={() => updateWarrantyStatus(r.Id, 'SETTLED')}>Quyết toán</button>
+                  )}
+                  <button type="button" className="btn danger sm" onClick={() => deleteWarrantyClaim(r.Id)}>Xóa</button>
+                </div>
+              )}
+            />
+          </div>
+        </>
       )}
 
       {tab === 'reviews' && (
-        <div className="card">
-          <h2>Đánh giá chất lượng dịch vụ sau sửa chữa ({reviewRows.length})</h2>
-          <DataTable
-            rows={filt(reviewRows)}
-            pageSize={8}
-            onRowClick={r => setDrawerItem({ kind: 'review', data: r })}
-            columns={[
-              { key: 'RONo', label: 'Số RO', render: r => <b className="mono">{r.RONo}</b> },
-              { key: 'CustomerName', label: 'Khách hàng' },
-              { key: 'PlateNo', label: 'Biển số', render: r => <span className="pill">{r.PlateNo}</span> },
-              { key: 'ModelName', label: 'Dòng xe' },
-              { key: 'Rating', label: 'Điểm hài lòng', render: r => <span className="badge ok">{r.Rating} / 5.0</span> },
-              { key: 'ServiceSpeed', label: 'Tiến độ' },
-              { key: 'DealerCode', label: 'Đại lý' }
-            ]}
-          />
-        </div>
+        <>
+          <form className="card" onSubmit={createCsatReview}>
+            <h2>+ Ghi nhận Đánh giá chất lượng dịch vụ (CSAT)</h2>
+            <div className="form-grid">
+              <div className="field">
+                <label>Lệnh sửa chữa (RO) *</label>
+                <select required value={csatForm.RONo} onChange={e => setCsatForm({ ...csatForm, RONo: e.target.value })}>
+                  <option value="">-- Chọn số lệnh RO --</option>
+                  {ros.map(r => (
+                    <option key={r.ROID} value={r.RONo}>{r.RONo} — {r.CustomerName} ({r.PlateNo})</option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label>Điểm hài lòng (1.0 – 5.0) *</label>
+                <input type="number" step="0.1" min="1" max="5" required value={csatForm.Rating} onChange={e => setCsatForm({ ...csatForm, Rating: e.target.value })} />
+              </div>
+              <div className="field">
+                <label>Tiến độ giao xe</label>
+                <select value={csatForm.ServiceSpeed} onChange={e => setCsatForm({ ...csatForm, ServiceSpeed: e.target.value })}>
+                  <option value="Nhanh chóng">Nhanh chóng</option>
+                  <option value="Đúng hẹn">Đúng hẹn</option>
+                  <option value="Chậm trễ">Chậm trễ</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Thái độ cố vấn</label>
+                <select value={csatForm.AdvisorScore} onChange={e => setCsatForm({ ...csatForm, AdvisorScore: e.target.value })}>
+                  <option value="Tận tâm · Chuyên nghiệp">Tận tâm · Chuyên nghiệp</option>
+                  <option value="Chu đáo · Thân thiện">Chu đáo · Thân thiện</option>
+                  <option value="Cần cải thiện">Cần cải thiện</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Nhận xét khách hàng</label>
+                <input value={csatForm.FeedbackNote} onChange={e => setCsatForm({ ...csatForm, FeedbackNote: e.target.value })} placeholder="VD: Xe giao đúng hẹn, tư vấn nhiệt tình" />
+              </div>
+            </div>
+            <div style={{ marginTop: 12 }}>
+              <button type="submit" disabled={actionBusy}>+ Lưu đánh giá CSAT</button>
+            </div>
+          </form>
+
+          <div className="card">
+            <h2>Danh sách Đánh giá chất lượng dịch vụ ({csatReviews.length})</h2>
+            <DataTable
+              rows={csatReviews}
+              pageSize={8}
+              onRowClick={r => setDrawerItem({ kind: 'review', data: r })}
+              columns={[
+                { key: 'ReviewNo', label: 'Mã phiếu', render: r => <b className="mono">{r.ReviewNo}</b> },
+                { key: 'RONo', label: 'Số RO', render: r => <span className="mono">{r.RONo}</span> },
+                { key: 'CustomerName', label: 'Khách hàng' },
+                { key: 'PlateNo', label: 'Biển số', render: r => <span className="pill">{r.PlateNo || '—'}</span> },
+                { key: 'ModelName', label: 'Dòng xe' },
+                { key: 'Rating', label: 'Điểm hài lòng', render: r => <span className={`badge ${Number(r.Rating) >= 4.5 ? 'ok' : 'warn'}`}>{Number(r.Rating).toFixed(1)} / 5.0</span> },
+                { key: 'ServiceSpeed', label: 'Tiến độ' },
+                { key: 'DealerCode', label: 'Đại lý' }
+              ]}
+              renderActions={r => (
+                <button type="button" className="btn danger sm" onClick={() => deleteCsatReview(r.Id)}>Xóa</button>
+              )}
+            />
+          </div>
+        </>
       )}
 
       {tab === 'serro-v1' && (

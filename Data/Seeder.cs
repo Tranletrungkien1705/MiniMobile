@@ -127,6 +127,7 @@ public static class Seeder
         SeedLoyaltyAndPrograms(db);
         SeedMemberRegistrations(db);
         SeedShowroomAndNews(db);
+        SeedWarrantyAndCsat(db);
         db.SaveChanges();
     }
 
@@ -992,6 +993,127 @@ public static class Seeder
                     FlagActive = 1, CreateDateTime = "2026-09-01 00:00:00", LogLUDateTime = "2026-09-15 08:00:00"
                 });
             }
+        }
+    }
+
+    /// <summary>Nạp dữ liệu mẫu thật cho hồ sơ Bảo hành/Bảo hiểm (Ser_WarrantyClaim) và Đánh giá CSAT (Ser_CsatReview).</summary>
+    private static void SeedWarrantyAndCsat(AppDbContext db)
+    {
+        var existingClaims = db.SerWarrantyClaims.Select(x => x.ClaimNo).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var claims = new SerWarrantyClaimEntity[]
+        {
+            new()
+            {
+                ClaimNo = "BH-2026-0001", ROID = "1003", RONo = "RO-HCM01-260925", ClaimType = "INSURANCE",
+                CustomerName = "Lê Thị Bích Ngọc", CustomerMobile = "0988776655", PlateNo = "51K-678.90",
+                VIN = "RLUA241BBN0001002", ModelCode = "SANTAFE", DealerCode = "HTC.HCM01",
+                IssueDescription = "Sửa chữa cản trước và đèn pha trái theo bảo hiểm vật chất PVI",
+                ClaimAmount = 4950000, ApprovedAmount = 4500000, Status = "APPROVED",
+                CreateDateTime = "2026-09-25 10:30:00", LogLUDateTime = "2026-09-25 16:15:00"
+            },
+            new()
+            {
+                ClaimNo = "BH-2026-0002", ROID = "1009", RONo = "RO-HN01-261001", ClaimType = "INSURANCE",
+                CustomerName = "Ngô Thị Mai Phương", CustomerMobile = "0979445566", PlateNo = "30K-412.79",
+                VIN = "RLUA241BBN0001008", ModelCode = "STARGAZER", DealerCode = "HTC.HN01",
+                IssueDescription = "Sơn dặm cản trước & xử lý vết xước thân vỏ theo bảo hiểm Bảo Việt",
+                ClaimAmount = 3300000, ApprovedAmount = 3000000, Status = "PENDING",
+                CreateDateTime = "2026-10-01 10:00:00", LogLUDateTime = "2026-10-01 15:10:00"
+            },
+            new()
+            {
+                ClaimNo = "BH-2026-0003", ROID = "1013", RONo = "RO-HN01-261005", ClaimType = "INSURANCE",
+                CustomerName = "Hoàng Anh Tuấn", CustomerMobile = "0945667799", PlateNo = "30F-992.11",
+                VIN = "RLUA241BBN0001012", ModelCode = "SANTAFE", DealerCode = "HTC.HN01",
+                IssueDescription = "Thay cụm gương chiếu hậu điện tích hợp camera 360°",
+                ClaimAmount = 7700000, ApprovedAmount = 7000000, Status = "PENDING",
+                CreateDateTime = "2026-10-05 09:20:00", LogLUDateTime = "2026-10-05 11:25:00"
+            },
+            new()
+            {
+                ClaimNo = "BH-2026-0004", ROID = "1007", RONo = "RO-HCM01-260929", ClaimType = "WARRANTY",
+                CustomerName = "Trương Tấn Phát", CustomerMobile = "0938667788", PlateNo = "51L-334.55",
+                VIN = "RLUA241BBN0001006", ModelCode = "IONIQ5", DealerCode = "HTC.HCM01",
+                IssueDescription = "Bảo hành chính hãng bộ điều khiển sạc tích hợp ICCU & cập nhật phần mềm",
+                ClaimAmount = 2145000, ApprovedAmount = 2145000, Status = "SETTLED",
+                CreateDateTime = "2026-09-29 11:00:00", LogLUDateTime = "2026-09-29 16:00:00"
+            },
+            new()
+            {
+                ClaimNo = "BH-2026-0005", ROID = "1011", RONo = "RO-HN02-261003", ClaimType = "WARRANTY",
+                CustomerName = "Đặng Quốc Việt", CustomerMobile = "0983556677", PlateNo = "30L-118.68",
+                VIN = "RLUA241BBN0001010", ModelCode = "TUCSON", DealerCode = "HTC.HN02",
+                IssueDescription = "Kiểm tra & thay thế cảm biến áp suất lốp TPMS theo chính sách bảo hành 5 năm",
+                ClaimAmount = 2640000, ApprovedAmount = 0, Status = "PENDING",
+                CreateDateTime = "2026-10-03 09:15:00", LogLUDateTime = "2026-10-03 09:30:00"
+            }
+        };
+        foreach (var c in claims)
+        {
+            if (existingClaims.Add(c.ClaimNo)) db.SerWarrantyClaims.Add(c);
+        }
+
+        var existingReviews = db.SerCsatReviews.Select(x => x.ReviewNo).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var reviews = new SerCsatReviewEntity[]
+        {
+            new()
+            {
+                ReviewNo = "CSAT-2026-0001", ROID = "1002", RONo = "RO-HN01-260920",
+                CustomerName = "Nguyễn Văn An", CustomerMobile = "0912345678", PlateNo = "30G-123.45",
+                ModelName = "Hyundai Tucson 2.0 Đặc biệt", DealerCode = "HTC.HN01", AdvisorName = "Trần Minh Tuấn",
+                Rating = 5.0, ServiceSpeed = "Đúng hẹn", AdvisorScore = "Tận tâm · Chuyên nghiệp",
+                FeedbackNote = "Xưởng tiếp nhận nhanh, xe rửa sạch sẽ trước khi bàn giao.",
+                CreateDateTime = "2026-09-20 15:10:00", LogLUDateTime = "2026-09-20 15:10:00"
+            },
+            new()
+            {
+                ReviewNo = "CSAT-2026-0002", ROID = "1005", RONo = "RO-HN02-260927",
+                CustomerName = "Phạm Quang Minh", CustomerMobile = "0913456789", PlateNo = "30K-246.80",
+                ModelName = "Hyundai Accent 1.5 AT Đặc biệt", DealerCode = "HTC.HN02", AdvisorName = "Nguyễn Hoàng Nam",
+                Rating = 4.8, ServiceSpeed = "Nhanh chóng", AdvisorScore = "Tận tâm · Chuyên nghiệp",
+                FeedbackNote = "Tư vấn rõ ràng chi phí bảo dưỡng 20.000 km, phòng chờ tiện nghi.",
+                CreateDateTime = "2026-09-27 12:30:00", LogLUDateTime = "2026-09-27 12:30:00"
+            },
+            new()
+            {
+                ReviewNo = "CSAT-2026-0003", ROID = "1006", RONo = "RO-DN01-260928",
+                CustomerName = "Võ Thị Thanh Hà", CustomerMobile = "0905223344", PlateNo = "43A-789.12",
+                ModelName = "Hyundai Palisade Exclusive 7 chỗ", DealerCode = "HTC.DN01", AdvisorName = "Phạm Quốc Huy",
+                Rating = 5.0, ServiceSpeed = "Đúng hẹn", AdvisorScore = "Chu đáo · Nhiệt tình",
+                FeedbackNote = "Thay má phanh trước êm ái, cố vấn giải thích kỹ các hạng mục kiểm tra.",
+                CreateDateTime = "2026-09-28 16:00:00", LogLUDateTime = "2026-09-28 16:00:00"
+            },
+            new()
+            {
+                ReviewNo = "CSAT-2026-0004", ROID = "1008", RONo = "RO-HP01-260930",
+                CustomerName = "Bùi Đức Thắng", CustomerMobile = "0912889900", PlateNo = "15A-901.23",
+                ModelName = "Hyundai Custin 2.0T Cao cấp", DealerCode = "HTC.HP01", AdvisorName = "Trần Minh Tuấn",
+                Rating = 4.5, ServiceSpeed = "Đúng hẹn", AdvisorScore = "Chuyên nghiệp",
+                FeedbackNote = "Chất lượng kỹ thuật tốt, thời gian chờ thanh toán hơi lâu vào cuối buổi.",
+                CreateDateTime = "2026-09-30 14:45:00", LogLUDateTime = "2026-09-30 14:45:00"
+            },
+            new()
+            {
+                ReviewNo = "CSAT-2026-0005", ROID = "1010", RONo = "RO-HCM01-261002",
+                CustomerName = "Huỳnh Văn Kiên", CustomerMobile = "0909114477", PlateNo = "51H-808.09",
+                ModelName = "Hyundai Elantra N-Line", DealerCode = "HTC.HCM01", AdvisorName = "Phạm Quốc Huy",
+                Rating = 5.0, ServiceSpeed = "Nhanh chóng", AdvisorScore = "Tận tâm · Chuyên nghiệp",
+                FeedbackNote = "Cân chỉnh thước lái 3D chuẩn xác, xe chạy đầm chắc hơn hẳn.",
+                CreateDateTime = "2026-10-02 14:00:00", LogLUDateTime = "2026-10-02 14:00:00"
+            },
+            new()
+            {
+                ReviewNo = "CSAT-2026-0006", ROID = "1012", RONo = "RO-DN01-261004",
+                CustomerName = "Lương Thị Thu Thảo", CustomerMobile = "0914778899", PlateNo = "43A-567.89",
+                ModelName = "Hyundai Creta Đặc biệt", DealerCode = "HTC.DN01", AdvisorName = "Phạm Quốc Huy",
+                Rating = 4.9, ServiceSpeed = "Đúng hẹn", AdvisorScore = "Chu đáo · Thân thiện",
+                FeedbackNote = "Hài lòng với dịch vụ bảo dưỡng định kỳ và ưu đãi hội viên Hyundai Me.",
+                CreateDateTime = "2026-10-04 17:15:00", LogLUDateTime = "2026-10-04 17:15:00"
+            }
+        };
+        foreach (var r in reviews)
+        {
+            if (existingReviews.Add(r.ReviewNo)) db.SerCsatReviews.Add(r);
         }
     }
 }

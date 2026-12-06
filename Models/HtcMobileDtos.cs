@@ -221,6 +221,8 @@ public class Req_MemberRegister
     public string? Remark { get; set; }
     public string? LogLUDTimeUTC { get; set; }
     public string? LogLUBy { get; set; }
+    public string? MemberNo { get; set; }
+    public string? CardNo { get; set; }
 }
 
 public class Req_MemberRegisterAttachFile
@@ -234,6 +236,8 @@ public class Req_MemberRegisterAttachFile
     public string? FilePath { get; set; }
     public string? LogLUDTimeUTC { get; set; }
     public string? LogLUBy { get; set; }
+    public string? MemberNo { get; set; }
+    public string? CardNo { get; set; }
 }
 
 public class Req_MemberRegisterIDAttachFile : Req_MemberRegisterAttachFile { }

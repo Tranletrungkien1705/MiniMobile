@@ -44,7 +44,7 @@ public static class HtcMobileGuards
 
     public static readonly HashSet<string> AllowedSerRoStatuses = new(StringComparer.Ordinal)
     {
-        "CRE", "PRT", "HRO", "INGA", "RPRD", "CEND", "FNS"
+        "CRE", "PRT", "HRO", "INGA", "RPRD", "CEND", "FNS", "PAID"
     };
 
     public static readonly HashSet<string> AllowedUsedServiceRoTypes = new(StringComparer.Ordinal)
@@ -152,6 +152,7 @@ public static class HtcMobileGuards
         "RPRD" => "Sửa xong",
         "CEND" => "Kiểm tra cuối cùng",
         "FNS" => "Đã giao xe",
+        "PAID" => "Đã thanh toán",
         _ => "Không xác định"
     };
 

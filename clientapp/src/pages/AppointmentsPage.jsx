@@ -36,7 +36,7 @@ function getAppStepIdx(st) {
  * @param {string} props.globalSearch Từ khóa lọc nhanh từ thanh tìm kiếm chung
  * @returns {JSX.Element}
  */
-export default function AppointmentsPage({ pickers, globalSearch }) {
+export default function AppointmentsPage({ pickers, globalSearch, onNavigate }) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingAppNo, setEditingAppNo] = useState('');
   const [items, setItems] = useState([]);
@@ -161,6 +161,7 @@ export default function AppointmentsPage({ pickers, globalSearch }) {
       setFlash({ ok: true, msg: `Đã chuyển phiếu ${app.AppNo} sang Xưởng RO (${res.item?.RONo})` });
       setDetailRow(null);
       await loadList();
+      onNavigate?.('service-ops:ro-crud');
     } catch (e) {
       setFlash({ ok: false, msg: e.message });
     } finally {

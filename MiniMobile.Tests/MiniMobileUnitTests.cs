@@ -602,4 +602,159 @@ public class MiniMobileUnitTests
         Assert.Contains("Host=ep-demo.neon.tech", npgsql);
         Assert.Contains("Password=p@ss", npgsql);
     }
+
+    [Fact]
+    public async Task Membership_SyncRegisterToDms_CreatesRealCrdCardAndMemberNo_Idempotent()
+    {
+        using var scope = new TestDbScope();
+        var memCtrl = new MembershipController(scope.Db);
+        var repCtrl = new HTCReportController(scope.Db);
+
+        var saveRes = UnwrapOk(await memCtrl.ReqMemberRegisterSave(new RQ_Req_MemberRegister
+        {
+            GwUserCode = HtcMobileGuards.DefaultGwUserCode,
+            GwPassword = HtcMobileGuards.DefaultGwPassword,
+            Req_MemberRegister = new Req_MemberRegister
+            {
+                DLCodeRegis = "HTC.HN01",
+                CustomerName = "Phạm Tuấn Anh",
+                CustomerPhoneNo = "0981112233",
+                CarNo = "30K-777.99",
+                VIN = "RLUA241BBN9997799",
+                ModelName = "Hyundai Tucson 1.6 Turbo"
+            }
+        }));
+        var codeSys = saveRes.Req_MemberRegister!.ReqMemberRegisterCodeSys!;
+
+        var cardsBefore = await scope.Db.CrdCards.CountAsync();
+        var sync1 = Assert.IsType<OkObjectResult>(await memCtrl.SyncRegisterToDms(codeSys));
+        using var doc1 = JsonDocument.Parse(JsonSerializer.Serialize(sync1.Value));
+        var memberNo = doc1.RootElement.GetProperty("card").GetProperty("MemberNo").GetString();
+        var cardNo = doc1.RootElement.GetProperty("card").GetProperty("CardNo").GetString();
+
+        Assert.False(string.IsNullOrWhiteSpace(memberNo));
+        Assert.False(string.IsNullOrWhiteSpace(cardNo));
+        Assert.Equal(cardsBefore + 1, await scope.Db.CrdCards.CountAsync());
+        Assert.Equal(memberNo, doc1.RootElement.GetProperty("item").GetProperty("MemberNo").GetString());
+        Assert.Equal("FINISH", doc1.RootElement.GetProperty("item").GetProperty("ReqMemberRegisterStatus").GetString());
+        Assert.True(await scope.Db.CrdMembers.AnyAsync(x => x.MemberNo == memberNo));
+
+        var cardsReport = UnwrapOk(await repCtrl.GetMembershipCards(new MembershipCardsInput
+        {
+            GwUserCode = HtcMobileGuards.DefaultGwUserCode,
+            GwPassword = HtcMobileGuards.DefaultGwPassword,
+            FromDate = "2020-01-01 00:00:00",
+            ToDate = "2030-12-31 23:59:59"
+        }));
+        Assert.Contains(cardsReport.MembershipCards!.Items, x => x.CardNo == cardNo && x.MemberNo == memberNo);
+
+        // Idempotent: gọi lại sync-dms không tạo trùng thẻ
+        Assert.IsType<OkObjectResult>(await memCtrl.SyncRegisterToDms(codeSys));
+        Assert.Equal(cardsBefore + 1, await scope.Db.CrdCards.CountAsync());
+    }
+
+    [Fact]
+    public async Task ServiceOps_WarrantyAndCsatPersistence_And_RoPaidTransition()
+    {
+        using var scope = new TestDbScope();
+        var opsCtrl = new MobileOpsController(scope.Db);
+
+        Assert.True(await scope.Db.SerWarrantyClaims.CountAsync() >= 5);
+        Assert.True(await scope.Db.SerCsatReviews.CountAsync() >= 5);
+
+        var roRes = Assert.IsType<OkObjectResult>(await opsCtrl.CreateRepairOrder(new SerRoEntity
+        {
+            CustomerName = "Trần Thanh Tùng",
+            PlateNo = "30M-333.44",
+            DealerCode = "HTC.HN01",
+            ModelCode = "SANTAFE",
+            Price = 3500000
+        }));
+        using var rd = JsonDocument.Parse(JsonSerializer.Serialize(roRes.Value));
+        var roid = rd.RootElement.GetProperty("item").GetProperty("ROID").GetString()!;
+        var roNo = rd.RootElement.GetProperty("item").GetProperty("RONo").GetString()!;
+
+        foreach (var st in new[] { "INGA", "RPRD", "CEND", "FNS", "PAID" })
+        {
+            var upd = Assert.IsType<OkObjectResult>(await opsCtrl.UpdateRepairOrderStatus(roid, new StatusUpdateDto(st)));
+            using var ud = JsonDocument.Parse(JsonSerializer.Serialize(upd.Value));
+            Assert.Equal(st, ud.RootElement.GetProperty("StatusCode").GetString());
+            if (st == "PAID")
+            {
+                Assert.Equal("Đã thanh toán", ud.RootElement.GetProperty("StatusName").GetString());
+            }
+        }
+
+        // Tạo & quyết toán hồ sơ bảo hành thật
+        var claimRes = Assert.IsType<OkObjectResult>(await opsCtrl.CreateWarrantyClaim(new SerWarrantyClaimEntity
+        {
+            ROID = roid,
+            RONo = roNo,
+            ClaimType = "WARRANTY",
+            IssueDescription = "Bảo hành cụm bơm nhiên liệu",
+            ClaimAmount = 3500000
+        }));
+        using var cd = JsonDocument.Parse(JsonSerializer.Serialize(claimRes.Value));
+        var claimId = cd.RootElement.GetProperty("item").GetProperty("Id").GetInt32();
+
+        var settleRes = Assert.IsType<OkObjectResult>(await opsCtrl.UpdateWarrantyClaimStatus(claimId, new WarrantyStatusDto("SETTLED", 3500000)));
+        using var sd = JsonDocument.Parse(JsonSerializer.Serialize(settleRes.Value));
+        Assert.Equal("SETTLED", sd.RootElement.GetProperty("item").GetProperty("Status").GetString());
+
+        // Tạo & kiểm tra đánh giá CSAT thật
+        Assert.IsType<BadRequestObjectResult>(await opsCtrl.CreateCsatReview(new SerCsatReviewEntity { RONo = roNo, Rating = 6.0 }));
+        var csatRes = Assert.IsType<OkObjectResult>(await opsCtrl.CreateCsatReview(new SerCsatReviewEntity
+        {
+            ROID = roid,
+            RONo = roNo,
+            Rating = 4.7,
+            ServiceSpeed = "Nhanh chóng",
+            AdvisorScore = "Tận tâm · Chuyên nghiệp",
+            FeedbackNote = "Thanh toán nhanh gọn"
+        }));
+        using var csd = JsonDocument.Parse(JsonSerializer.Serialize(csatRes.Value));
+        Assert.Equal(4.7, csd.RootElement.GetProperty("item").GetProperty("Rating").GetDouble(), 1);
+    }
+
+    [Fact]
+    public async Task Loyalty_RedeemPoints_And_UseBenefit_PersistTransactionsAndUpdateBalances()
+    {
+        using var scope = new TestDbScope();
+        var opsCtrl = new MobileOpsController(scope.Db);
+        var repCtrl = new HTCReportController(scope.Db);
+
+        var card = await scope.Db.CrdCards.AsNoTracking().FirstAsync(x => x.PointAvail >= 300);
+        var beforeAvail = card.PointAvail;
+        var beforePeriod = card.PointsInThePeriod;
+
+        Assert.IsType<BadRequestObjectResult>(await opsCtrl.RedeemCardPoints(card.CardNo, new RedeemPointsDto(9999999, "OVER", null, 0)));
+
+        var redeemRes = Assert.IsType<OkObjectResult>(await opsCtrl.RedeemCardPoints(card.CardNo, new RedeemPointsDto(150, "VOUCHER-150", "HTC.HN01", 150000)));
+        using var rdoc = JsonDocument.Parse(JsonSerializer.Serialize(redeemRes.Value));
+        Assert.Equal(beforeAvail - 150, rdoc.RootElement.GetProperty("card").GetProperty("PointAvail").GetDouble());
+        Assert.Equal(beforePeriod - 150, rdoc.RootElement.GetProperty("card").GetProperty("PointsInThePeriod").GetDouble());
+
+        var ptsHist = UnwrapOk(await repCtrl.GetPointsHistory(new GetPointsHistoryInput
+        {
+            GwUserCode = HtcMobileGuards.DefaultGwUserCode,
+            GwPassword = HtcMobileGuards.DefaultGwPassword,
+            FromDate = "2020-01-01 00:00:00",
+            ToDate = "2030-12-31 23:59:59"
+        }));
+        Assert.Contains(ptsHist.PointsHistory!.Items, x => x.RefCode == "VOUCHER-150" && x.PointChTotal == -150);
+
+        var prog = await scope.Db.MstPrograms.AsNoTracking().FirstAsync();
+        var useRes = Assert.IsType<OkObjectResult>(await opsCtrl.UseBenefit(new UseBenefitDto(card.CardNo, prog.ProgramCode, 1, "RO-BEN-001", "HTC.HN01")));
+        using var udoc = JsonDocument.Parse(JsonSerializer.Serialize(useRes.Value));
+        Assert.Equal(1, udoc.RootElement.GetProperty("transaction").GetProperty("QtyPrUsed").GetInt64());
+
+        var usedHist = UnwrapOk(await repCtrl.GetUsedBenefitsHistory(new GetUsedBenefitsHistoryInput
+        {
+            GwUserCode = HtcMobileGuards.DefaultGwUserCode,
+            GwPassword = HtcMobileGuards.DefaultGwPassword,
+            FromDate = "2020-01-01 00:00:00",
+            ToDate = "2030-12-31 23:59:59"
+        }));
+        Assert.Contains(usedHist.UsedBenefitsHistory!.Items, x => x.RefNo == "RO-BEN-001" && x.PrProgramCode == prog.ProgramCode);
+    }
 }

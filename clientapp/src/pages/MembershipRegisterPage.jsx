@@ -8,13 +8,14 @@ import DetailDrawer from '../components/DetailDrawer';
 import { Icon } from '../components/EnterprisePrimitives';
 import PickerModal from '../components/PickerModal';
 
-const MEMBER_STEPS = ['Chờ duyệt', 'Đã duyệt', 'Đã đồng bộ DMS'];
+const MEMBER_STEPS = ['Chờ duyệt', 'Đã duyệt', 'Hoàn tất', 'Đã đồng bộ DMS'];
 
 function getMemberStepIdx(reg) {
   if (!reg) return 0;
   if (reg.FlagIsSyncDMS === '1') return 3;
-  if (reg.ReqMemberRegisterStatus === 'FINISH' || reg.ReqMemberRegisterStatus === 'APPROVE') return 1;
   if (reg.ReqMemberRegisterStatus === 'CANCEL' || reg.ReqMemberRegisterStatus === 'REJECT') return 2;
+  if (reg.ReqMemberRegisterStatus === 'FINISH') return 2;
+  if (reg.ReqMemberRegisterStatus === 'APPROVE') return 1;
   return 0;
 }
 
@@ -49,17 +50,11 @@ const INITIAL_REG = {
  * @param {string} props.globalSearch Từ khóa lọc nhanh từ thanh tìm kiếm chung
  * @returns {JSX.Element}
  */
-export default function MembershipRegisterPage({ pickers, globalSearch }) {
+export default function MembershipRegisterPage({ pickers, globalSearch, onNavigate }) {
   const [form, setForm] = useState(INITIAL_REG);
-  const [idFiles, setIdFiles] = useState([
-    { FileType: 'IMAGE', FileName: 'cccd_mat_truoc.jpg', FilePath: '/uploads/id/cccd_mat_truoc.jpg' }
-  ]);
-  const [vehFiles, setVehFiles] = useState([
-    { FileType: 'IMAGE', FileName: 'dang_ky_xe.jpg', FilePath: '/uploads/vehicle/dang_ky_xe.jpg' }
-  ]);
-  const [othFiles, setOthFiles] = useState([
-    { FileType: 'PDF', FileName: 'phieu_xac_nhan.pdf', FilePath: '/uploads/other/phieu_xac_nhan.pdf' }
-  ]);
+  const [idFiles, setIdFiles] = useState([]);
+  const [vehFiles, setVehFiles] = useState([]);
+  const [othFiles, setOthFiles] = useState([]);
 
   const [items, setItems] = useState([]);
   const [statusFilter, setStatusFilter] = useState('');
@@ -143,8 +138,9 @@ export default function MembershipRegisterPage({ pickers, globalSearch }) {
   const syncDms = async (codeSys) => {
     setActionBusy(true);
     try {
-      await apiPost(`/api/Membership/ReqMemberRegister/${encodeURIComponent(codeSys)}/sync-dms`, {});
-      setFlash({ ok: true, msg: `Đã đồng bộ DMS cho hồ sơ ${codeSys}` });
+      const res = await apiPost(`/api/Membership/ReqMemberRegister/${encodeURIComponent(codeSys)}/sync-dms`, {});
+      const cardInfo = res?.card?.CardNo ? ` · Thẻ ${res.card.CardNo} (${res.card.MemberNo})` : '';
+      setFlash({ ok: true, msg: `Đã đồng bộ DMS cho hồ sơ ${codeSys}${cardInfo}` });
       await loadList();
       if (detailData?.Req_MemberRegister?.ReqMemberRegisterCodeSys === codeSys) {
         await openDetail(codeSys);
@@ -467,7 +463,7 @@ export default function MembershipRegisterPage({ pickers, globalSearch }) {
           columns={[
             { key: 'ReqMemberRegisterCodeSys', label: 'Mã hồ sơ', render: r => <b className="mono">{r.ReqMemberRegisterCodeSys}</b> },
             { key: 'ReqMemberRegisterStatus', label: 'Trạng thái', render: r => statusBadge(r.ReqMemberRegisterStatus) },
-            { key: 'FlagIsSyncDMS', label: 'Đồng bộ DMS', render: r => <span className={`badge ${r.FlagIsSyncDMS === '1' ? 'ok' : 'neutral'}`}>{r.FlagIsSyncDMS === '1' ? 'Đã sync' : 'Chưa sync'}</span> },
+            { key: 'FlagIsSyncDMS', label: 'Đồng bộ DMS', render: r => <span className={`badge ${r.FlagIsSyncDMS === '1' ? 'ok' : 'neutral'}`}>{r.FlagIsSyncDMS === '1' ? `Đã sync${r.MemberNo ? ` (${r.MemberNo})` : ''}` : 'Chưa sync'}</span> },
             { key: 'CustomerName', label: 'Khách hàng' },
             { key: 'CustomerPhoneNo', label: 'SĐT', render: r => <span className="tnum">{r.CustomerPhoneNo || '—'}</span> },
             { key: 'CarNo', label: 'Biển số', render: r => <span className="pill">{r.CarNo || '—'}</span> },
@@ -548,6 +544,7 @@ export default function MembershipRegisterPage({ pickers, globalSearch }) {
               { label: 'Dòng xe', value: reg.ModelName },
               { label: 'Đại lý đăng ký', value: dealerInfo ? `${dealerInfo.DealerName} (${reg.DLCodeRegis})` : reg.DLCodeRegis },
               { label: 'Mã hội viên được cấp', value: reg.MemberNo, mono: true },
+              { label: 'Số thẻ hội viên', value: reg.CardNo, mono: true },
               { label: 'HV giới thiệu', value: reg.MemberNoIntro, mono: true },
               { label: 'Ngày gửi yêu cầu', value: reg.CreateDateTime, mono: true },
               { label: 'Ghi chú hồ sơ', value: reg.Remark, full: true }
@@ -606,7 +603,12 @@ export default function MembershipRegisterPage({ pickers, globalSearch }) {
             )}
             {!regSynced && (
               <button type="button" className="btn ok sm" disabled={actionBusy} onClick={() => syncDms(reg.ReqMemberRegisterCodeSys)}>
-                Đồng bộ DMS
+                Đồng bộ DMS &amp; Cấp thẻ
+              </button>
+            )}
+            {regSynced && onNavigate && (
+              <button type="button" className="btn secondary sm" onClick={() => onNavigate('loyalty:cards')}>
+                Xem Thẻ Loyalty
               </button>
             )}
             <button type="button" className="btn ghost sm" onClick={() => editFromRow(reg.ReqMemberRegisterCodeSys)}>

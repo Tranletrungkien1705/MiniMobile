@@ -322,7 +322,7 @@ public class MembershipController(AppDbContext db) : ControllerBase
         });
     }
 
-    /// <summary>POST /api/Membership/ReqMemberRegister/{codeSys}/sync-dms — đánh dấu đồng bộ DMS thành công.</summary>
+    /// <summary>POST /api/Membership/ReqMemberRegister/{codeSys}/sync-dms — đánh dấu đồng bộ DMS và phát hành thẻ hội viên Crd_Card nếu chưa có.</summary>
     [HttpPost("/api/Membership/ReqMemberRegister/{codeSys}/sync-dms")]
     public async Task<IActionResult> SyncRegisterToDms(string codeSys)
     {
@@ -332,13 +332,176 @@ public class MembershipController(AppDbContext db) : ControllerBase
         if (row == null) return NotFound(new { error = $"Không tìm thấy yêu cầu {codeSys}" });
 
         var nowUtc = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss");
+        var nowLocal = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        var card = await EnsureMemberCardForRegistrationAsync(row, nowLocal);
+
+        row.MemberNo = card.MemberNo;
+        row.CardNo = card.CardNo;
         row.FlagIsSyncDMS = "1";
         row.SyncDMSDTime = nowUtc;
         row.SyncDMSError = null;
+        if (row.ReqMemberRegisterStatus is "PENDING" or "APPROVE" or null or "")
+        {
+            if (string.IsNullOrWhiteSpace(row.ApproveDTimeUTC))
+            {
+                row.ApproveDTimeUTC = nowUtc;
+                row.ApproveBy = string.IsNullOrWhiteSpace(row.ApproveBy) ? "SA.OS.HM" : row.ApproveBy;
+            }
+            row.ReqMemberRegisterStatus = "FINISH";
+            row.Remark = $"Đã đồng bộ DMS & cấp thẻ {card.CardNo}";
+        }
         row.LUDTimeUTC = nowUtc;
         row.LogLUDTimeUTC = nowUtc;
         await db.SaveChangesAsync();
-        return Ok(new { message = "Đã đồng bộ DMS thành công", item = MapToDto(row) });
+        return Ok(new { message = $"Đã đồng bộ DMS và cấp thẻ {card.CardNo} ({card.MemberNo})", item = MapToDto(row), card });
+    }
+
+    private async Task<CrdCardEntity> EnsureMemberCardForRegistrationAsync(ReqMemberRegisterEntity row, string nowLocal)
+    {
+        CrdCardEntity? existing = null;
+        if (!string.IsNullOrWhiteSpace(row.MemberNo))
+        {
+            var memUpper = row.MemberNo.Trim().ToUpperInvariant();
+            existing = await db.CrdCards.FirstOrDefaultAsync(x => x.MemberNo.ToUpper() == memUpper);
+        }
+        if (existing == null && !string.IsNullOrWhiteSpace(row.VIN))
+        {
+            var vinUpper = row.VIN.Trim().ToUpperInvariant();
+            existing = await db.CrdCards.FirstOrDefaultAsync(x => x.VIN != null && x.VIN.ToUpper() == vinUpper);
+        }
+        if (existing == null && !string.IsNullOrWhiteSpace(row.CarNo) && !string.IsNullOrWhiteSpace(row.CustomerPhoneNo))
+        {
+            var plateUpper = row.CarNo.Trim().ToUpperInvariant();
+            var phone = row.CustomerPhoneNo.Trim();
+            existing = await db.CrdCards.FirstOrDefaultAsync(x =>
+                x.PlateNo != null && x.PlateNo.ToUpper() == plateUpper && x.CustomerMobile == phone);
+        }
+        if (existing != null) return existing;
+
+        var seq = await db.CrdCards.CountAsync() + 1;
+        var year = DateTime.Now.ToString("yyyy");
+        var memberNo = $"MEM{year}{seq:D4}";
+        while (await db.CrdCards.AnyAsync(x => x.MemberNo == memberNo))
+        {
+            seq++;
+            memberNo = $"MEM{year}{seq:D4}";
+        }
+        var cardNo = $"HTC-SILV-{seq:D4}";
+        while (await db.CrdCards.AnyAsync(x => x.CardNo == cardNo))
+        {
+            seq++;
+            cardNo = $"HTC-SILV-{seq:D4}";
+        }
+
+        var modelCode = InferModelCode(row.ModelName);
+        var dealerCode = string.IsNullOrWhiteSpace(row.DLCodeRegis) ? "HTC.HN01" : row.DLCodeRegis.Trim();
+        var regDate = string.IsNullOrWhiteSpace(row.RegisterDate) ? DateTime.Now.ToString("yyyy-MM-dd") : row.RegisterDate.Trim();
+
+        var card = new CrdCardEntity
+        {
+            MemberNo = memberNo,
+            CardNo = cardNo,
+            CardType = "SILVER",
+            CardTypeName = "Hạng Bạc",
+            CardSourceCode = "HYUNDAIME",
+            PointsInThePeriod = 100,
+            TotalAmountMember = 0,
+            TotalSpentAmountMember = 0,
+            Balance = 0,
+            PointAvail = 100,
+            PointTotal = 100,
+            AmountChTotal = 100000,
+            CustomerCode = $"CUS{1000 + seq}",
+            CustomerName = row.CustomerName,
+            CustomerIDCardNo = row.CustomerIDNo,
+            CustomerGender = string.IsNullOrWhiteSpace(row.GenderCode) ? "M" : row.GenderCode,
+            DateOfBirth = row.CustomerDateOfBirth,
+            CustomerMobile = row.CustomerPhoneNo,
+            CustomerAddress = row.CustomerAddress,
+            ProvinceCode = row.ProvinceCode,
+            ProvinceName = row.ProvinceName,
+            DistrictCode = row.DistrictCode,
+            DistrictName = row.DistrictName,
+            PlateNo = row.CarNo,
+            VIN = row.VIN,
+            TradeMarkCode = "HYUNDAI",
+            ModelCode = modelCode,
+            ModelName = string.IsNullOrWhiteSpace(row.ModelName) ? "Hyundai" : row.ModelName,
+            EffDateStart = DateTime.Now.ToString("yyyy-MM-dd"),
+            EffDateEnd = DateTime.Now.AddYears(1).ToString("yyyy-MM-dd"),
+            CardStatus = "ACTIVE",
+            MemberStatus = "ACTIVE",
+            DealerCode = dealerCode,
+            CreateDateTime = nowLocal,
+            LogLUDateTime = nowLocal,
+            Remark = $"Cấp thẻ từ hồ sơ ĐK {row.ReqMemberRegisterCodeSys}",
+            DeletionStatus = "0",
+            RegistrationDate = regDate,
+            PointPurchaseAddCar = 0,
+            PointBonus = 100,
+            QtyVisitAvail = 1
+        };
+        db.CrdCards.Add(card);
+
+        if (!await db.CrdMembers.AnyAsync(x => x.MemberNo == memberNo))
+        {
+            db.CrdMembers.Add(new CrdMemberEntity
+            {
+                MemberNo = memberNo,
+                DLCode = dealerCode,
+                CardNo = cardNo,
+                CardType = "SILVER",
+                QtyVisitAvail = 1,
+                PointAvail = 100,
+                MaxServicesInThePeriod = 2,
+                MaxPointsInThePeriod = 600,
+                LogLUDateTime = nowLocal
+            });
+        }
+
+        if (!await db.CrdCardCalcRanks.AnyAsync(x => x.MemberNo == memberNo))
+        {
+            db.CrdCardCalcRanks.Add(new CrdCardCalcRankEntity
+            {
+                MemberNo = memberNo,
+                CardNo = cardNo,
+                CardType = "SILVER",
+                CardTypeName = "Hạng Bạc",
+                CardSourceCode = "HYUNDAIME",
+                PointCardRank = 100,
+                QtyVisitAvail = 1,
+                EffDateStart = card.EffDateStart,
+                EffDateEnd = card.EffDateEnd,
+                CardStatus = "ACTIVE",
+                MemberStatus = "ACTIVE",
+                DLCodeRegis = dealerCode,
+                CardTypeUseExpect = "SILVER",
+                RankActionType = "KEEP",
+                QtyVisitUpBegin = 2,
+                PointUpBegin = 600,
+                QtyVisitKeepBegin = 1,
+                PointKeepBegin = 200,
+                LogLUDateTime = nowLocal
+            });
+        }
+
+        return card;
+    }
+
+    private static string InferModelCode(string? modelName)
+    {
+        if (string.IsNullOrWhiteSpace(modelName)) return "TUCSON";
+        var u = modelName.ToUpperInvariant();
+        if (u.Contains("SANTA")) return "SANTAFE";
+        if (u.Contains("TUCSON")) return "TUCSON";
+        if (u.Contains("CRETA")) return "CRETA";
+        if (u.Contains("ACCENT")) return "ACCENT";
+        if (u.Contains("PALISADE")) return "PALISADE";
+        if (u.Contains("IONIQ")) return "IONIQ5";
+        if (u.Contains("CUSTIN") || u.Contains("CUSTO")) return "CUSTO";
+        if (u.Contains("STARGAZER")) return "STARGAZER";
+        if (u.Contains("ELANTRA")) return "ELANTRA";
+        return "HYUNDAI";
     }
 
     /// <summary>DELETE /api/Membership/ReqMemberRegister/{codeSys} — xóa yêu cầu đăng ký hội viên và tệp đính kèm.</summary>
@@ -399,7 +562,9 @@ public class MembershipController(AppDbContext db) : ControllerBase
         ReqMemberRegisterStatus = e.ReqMemberRegisterStatus,
         Remark = e.Remark,
         LogLUDTimeUTC = e.LogLUDTimeUTC,
-        LogLUBy = e.LogLUBy
+        LogLUBy = e.LogLUBy,
+        MemberNo = e.MemberNo,
+        CardNo = e.CardNo
     };
 
     private static Req_MemberRegisterAttachFile MapFile(ReqMemberRegisterAttachFileEntity f) => new()

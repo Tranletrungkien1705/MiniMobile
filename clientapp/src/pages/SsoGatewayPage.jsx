@@ -12,8 +12,8 @@ import { Icon } from '../components/EnterprisePrimitives';
  */
 export default function SsoGatewayPage({ onSsoChange }) {
   const [gw, setGw] = useState(getGatewayCreds);
-  const [email, setEmail] = useState('admin@minisso.dev');
-  const [password, setPassword] = useState('Admin@123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [me, setMe] = useState(null);
   const [health, setHealth] = useState(null);
   const [logs, setLogs] = useState([]);
@@ -148,11 +148,11 @@ export default function SsoGatewayPage({ onSsoChange }) {
             <form onSubmit={doSsoLogin}>
               <div className="field" style={{ marginBottom: 10 }}>
                 <label>Email đăng nhập</label>
-                <input value={email} onChange={e => setEmail(e.target.value)} />
+                <input value={email} onChange={e => setEmail(e.target.value)} placeholder="ten.nhanvien@hyundai.vn" />
               </div>
               <div className="field" style={{ marginBottom: 12 }}>
                 <label>Mật khẩu</label>
-                <input type="password" value={password} onChange={e => setPassword(e.target.value)} />
+                <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Nhập mật khẩu SSO" />
               </div>
               <button type="submit">Đăng nhập SSO</button>
             </form>

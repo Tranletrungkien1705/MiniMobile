@@ -344,8 +344,8 @@ export default function App() {
 
           <main className="content-body">
             {page === 'dashboard' && <DashboardPage onNavigate={navigate} globalSearch={globalSearch} />}
-            {page === 'appointments' && <AppointmentsPage pickers={pickers} globalSearch={globalSearch} />}
-            {page === 'memberships' && <MembershipRegisterPage pickers={pickers} globalSearch={globalSearch} />}
+            {page === 'appointments' && <AppointmentsPage pickers={pickers} globalSearch={globalSearch} onNavigate={navigate} />}
+            {page === 'memberships' && <MembershipRegisterPage pickers={pickers} globalSearch={globalSearch} onNavigate={navigate} />}
             {page === 'service-ops' && (
               <ServiceOpsPage
                 pickers={pickers}

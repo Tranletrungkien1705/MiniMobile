@@ -69,6 +69,10 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
   const [pickerType, setPickerType] = useState('');
   const [pointModalCard, setPointModalCard] = useState(null);
   const [addPts, setAddPts] = useState(200);
+  const [redeemModalCard, setRedeemModalCard] = useState(null);
+  const [redeemPts, setRedeemPts] = useState(100);
+  const [redeemRef, setRedeemRef] = useState('');
+  const [useBenefitForm, setUseBenefitForm] = useState({ CardNo: '', ProgramCode: '', QtyUsed: 1, RefNo: '', DealerCode: 'HTC.HN01' });
   const [drawerItem, setDrawerItem] = useState(null); // { kind, data }
   const [flash, setFlash] = useState(null);
 
@@ -88,12 +92,16 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
         setPoints(p1.PointsHistory?.Items || []);
         setExpPoints(p2.ExpirationPoints?.Items || []);
       } else if (currentTab === 'benefits-used') {
-        const [u1, u2] = await Promise.all([
+        const [u1, u2, cRes, bRes] = await Promise.all([
           callGateway('/api/HTCReport/GetUsedBenefitsHistory', range),
-          callGateway('/api/HTCReport/GetMemberDiscountTransactions', { ...range, MemberNo: memberFilter })
+          callGateway('/api/HTCReport/GetMemberDiscountTransactions', { ...range, MemberNo: memberFilter }),
+          callGateway('/api/HTCReport/GetMembershipCards', range),
+          callGateway('/api/HTCReport/GetBenefits', range)
         ]);
         setUsedBenefits(u1.UsedBenefitsHistory?.Items || []);
         setDiscounts(u2.MemberDiscountTransactions?.Items || []);
+        setCards(cRes.MembershipCards?.Items || []);
+        setBenefits(bRes.Benefits?.Items || []);
       } else if (currentTab === 'programs') {
         const r = await callGateway('/api/HTCReport/GetBenefits', range);
         setBenefits(r.Benefits?.Items || []);
@@ -147,6 +155,44 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
       }
       setPointModalCard(null);
       await loadAllForTab('cards');
+    } catch (err) {
+      setFlash({ ok: false, msg: err.message });
+    }
+  };
+
+  const submitRedeemPoints = async (e) => {
+    e.preventDefault();
+    if (!redeemModalCard) return;
+    try {
+      const pts = Number(redeemPts || 0);
+      const res = await apiPut(`/api/ops/cards/${encodeURIComponent(redeemModalCard.CardNo)}/redeem-points`, {
+        Points: pts,
+        RefCode: redeemRef.trim() || undefined,
+        DealerCode: redeemModalCard.DealerCode,
+        AmountValue: pts * 1000
+      });
+      setFlash({ ok: true, msg: res.message || `Đã tiêu ${pts} điểm từ thẻ ${redeemModalCard.CardNo}` });
+      if (drawerItem?.kind === 'card' && drawerItem.data?.CardNo === redeemModalCard.CardNo && res?.card) {
+        setDrawerItem({ kind: 'card', data: { ...drawerItem.data, ...res.card } });
+      }
+      setRedeemModalCard(null);
+      setRedeemRef('');
+      await loadAllForTab(tab === 'points' ? 'points' : 'cards');
+    } catch (err) {
+      setFlash({ ok: false, msg: err.message });
+    }
+  };
+
+  const submitUseBenefit = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await apiPost('/api/ops/benefits/use', {
+        ...useBenefitForm,
+        QtyUsed: Number(useBenefitForm.QtyUsed || 1)
+      });
+      setFlash({ ok: true, msg: res.message || 'Đã ghi nhận sử dụng ưu đãi' });
+      setUseBenefitForm({ CardNo: '', ProgramCode: '', QtyUsed: 1, RefNo: '', DealerCode: 'HTC.HN01' });
+      await loadAllForTab('benefits-used');
     } catch (err) {
       setFlash({ ok: false, msg: err.message });
     }
@@ -301,6 +347,9 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
             <>
               <button type="button" className="btn secondary sm" onClick={() => setPointModalCard(data)}>
                 + Cộng điểm thẻ
+              </button>
+              <button type="button" className="btn ghost sm" onClick={() => { setRedeemPts(100); setRedeemModalCard(data); }}>
+                Tiêu điểm (Redeem)
               </button>
               <button type="button" className="btn danger sm" onClick={() => deleteCard(data.CardNo)}>
                 Xóa thẻ
@@ -472,6 +521,37 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
       );
     }
 
+    const RANK_LABELS = {
+      MemberNo: 'Mã hội viên',
+      DLCode: 'Mã đại lý',
+      DLCodeRegis: 'Đại lý đăng ký',
+      CardNo: 'Số thẻ',
+      CardType: 'Mã hạng thẻ',
+      CardTypeName: 'Tên hạng thẻ',
+      CardSourceCode: 'Nguồn thẻ',
+      CardStatus: 'Trạng thái thẻ',
+      MemberStatus: 'Trạng thái hội viên',
+      RankPolicyCode: 'Mã chính sách hạng',
+      Value: 'Giá trị định mức',
+      PointAvail: 'Điểm khả dụng',
+      PointCardRank: 'Điểm xét hạng',
+      QtyVisitAvail: 'Lượt dịch vụ hiện có',
+      MaxServicesInThePeriod: 'Mục tiêu lượt dịch vụ',
+      MaxPointsInThePeriod: 'Mục tiêu điểm trong kỳ',
+      PointUpBegin: 'Ngưỡng điểm lên hạng',
+      QtyVisitUpBegin: 'Ngưỡng lượt lên hạng',
+      PointKeepBegin: 'Ngưỡng điểm giữ hạng',
+      QtyVisitKeepBegin: 'Ngưỡng lượt giữ hạng',
+      QtyMonth: 'Chu kỳ xét hạng (tháng)',
+      CardTypeUseExpect: 'Hạng dự kiến kỳ tới',
+      RankActionType: 'Biến động hạng',
+      EffDateStart: 'Hiệu lực từ',
+      EffDateEnd: 'Hiệu lực đến',
+      FlagActive: 'Hiệu lực',
+      CreateDateTime: 'Ngày tạo',
+      LogLUDateTime: 'Cập nhật cuối'
+    };
+
     return (
       <DetailDrawer
         open
@@ -483,7 +563,7 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
           {
             title: 'Thông tin chi tiết',
             items: Object.entries(data).map(([k, v]) => ({
-              label: k,
+              label: RANK_LABELS[k] || k,
               value: v !== null && v !== undefined && v !== '' ? String(v) : '—',
               mono: typeof v === 'number' || k.toLowerCase().includes('code') || k.toLowerCase().includes('no')
             }))
@@ -581,6 +661,7 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
               renderActions={r => (
                 <div className="toolbar-group">
                   <button type="button" className="secondary sm" onClick={() => setPointModalCard(r)}>+ Cộng điểm</button>
+                  <button type="button" className="ghost sm" onClick={() => { setRedeemPts(100); setRedeemModalCard(r); }}>Tiêu điểm</button>
                   <button type="button" className="danger sm" onClick={() => deleteCard(r.CardNo)}>Xóa</button>
                 </div>
               )}
@@ -628,7 +709,51 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
       )}
 
       {tab === 'benefits-used' && (
-        <div className="grid-2">
+        <>
+          <form className="card" id="use-benefit-form" onSubmit={submitUseBenefit}>
+            <h2>+ Ghi nhận sử dụng ưu đãi hội viên</h2>
+            <div className="form-grid">
+              <div className="field">
+                <label>Thẻ hội viên *</label>
+                <select required value={useBenefitForm.CardNo} onChange={e => setUseBenefitForm({ ...useBenefitForm, CardNo: e.target.value })}>
+                  <option value="">-- Chọn thẻ hội viên --</option>
+                  {cards.map(c => (
+                    <option key={c.CardNo} value={c.CardNo}>{c.CardNo} — {c.CustomerName} ({c.CardType})</option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label>Chương trình ưu đãi *</label>
+                <select required value={useBenefitForm.ProgramCode} onChange={e => setUseBenefitForm({ ...useBenefitForm, ProgramCode: e.target.value })}>
+                  <option value="">-- Chọn chương trình ưu đãi --</option>
+                  {benefits.map(b => (
+                    <option key={b.ProgramCode} value={b.ProgramCode}>{b.ProgramCode} — {b.ProgramName}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label>Số lượng sử dụng *</label>
+                <input type="number" min="1" required value={useBenefitForm.QtyUsed} onChange={e => setUseBenefitForm({ ...useBenefitForm, QtyUsed: e.target.value })} />
+              </div>
+              <div className="field">
+                <label>Mã tham chiếu / Số RO</label>
+                <input value={useBenefitForm.RefNo} onChange={e => setUseBenefitForm({ ...useBenefitForm, RefNo: e.target.value })} placeholder="VD: RO-HN01-261201" />
+              </div>
+              <div className="field">
+                <label>Đại lý áp dụng</label>
+                <select value={useBenefitForm.DealerCode} onChange={e => setUseBenefitForm({ ...useBenefitForm, DealerCode: e.target.value })}>
+                  {(pickers?.dealers || []).map(d => (
+                    <option key={d.DealerCode} value={d.DealerCode}>{d.DealerCode} — {d.DealerName}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div style={{ marginTop: 12 }}>
+              <button type="submit">+ Ghi nhận sử dụng ưu đãi</button>
+            </div>
+          </form>
+
+          <div className="grid-2">
           <div className="card">
             <h2>Lịch sử sử dụng ưu đãi ({usedBenefits.length})</h2>
             <DataTable
@@ -669,6 +794,7 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
             />
           </div>
         </div>
+        </>
       )}
 
       {tab === 'programs' && (
@@ -812,6 +938,32 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
                 <input type="number" required value={addPts} onChange={e => setAddPts(e.target.value)} />
               </div>
               <button type="submit">Xác nhận cộng điểm</button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {redeemModalCard && (
+        <div className="modal-bg" role="dialog" aria-modal="true" onClick={e => e.target === e.currentTarget && setRedeemModalCard(null)}>
+          <div className="modal" style={{ maxWidth: 460 }}>
+            <div className="modal-head">
+              <h3>Tiêu điểm thẻ {redeemModalCard.CardNo}</h3>
+              <button type="button" className="ghost sm" onClick={() => setRedeemModalCard(null)}>Đóng</button>
+            </div>
+            <form className="modal-body" onSubmit={submitRedeemPoints}>
+              <div className="field" style={{ marginBottom: 12 }}>
+                <label>Hội viên: {redeemModalCard.CustomerName} ({redeemModalCard.MemberNo})</label>
+                <div className="provenance">Điểm khả dụng hiện tại: <b>{fmtNum(redeemModalCard.PointsInThePeriod)}</b> điểm</div>
+              </div>
+              <div className="field" style={{ marginBottom: 10 }}>
+                <label>Số điểm muốn tiêu *</label>
+                <input type="number" min="1" required value={redeemPts} onChange={e => setRedeemPts(e.target.value)} />
+              </div>
+              <div className="field" style={{ marginBottom: 12 }}>
+                <label>Mã chứng từ / Lý do quy đổi</label>
+                <input value={redeemRef} onChange={e => setRedeemRef(e.target.value)} placeholder="VD: Đổi voucher bảo dưỡng / RO-..." />
+              </div>
+              <button type="submit">Xác nhận tiêu điểm</button>
             </form>
           </div>
         </div>

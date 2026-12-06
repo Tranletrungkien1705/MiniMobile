@@ -80,7 +80,7 @@ public class HTCReportController(AppDbContext db) : ControllerBase
             var matched = all
                 .Where(ro => ro.IsReRepair == "0"
                     && HtcMobileGuards.AllowedUsedServiceRoTypes.Contains(ro.ROType ?? "")
-                    && ro.StatusCode == "FNS"
+                    && (ro.StatusCode == "FNS" || ro.StatusCode == "PAID")
                     && HtcMobileGuards.AllowedUsedServiceExpenseTypes.Contains(ro.ExpenseType ?? "")
                     && HtcMobileGuards.CalcCustomerServiceFee(ro) > 0.0
                     && HtcMobileGuards.InDateRange(ro.LogLUDateTime, fromDate, toDate))

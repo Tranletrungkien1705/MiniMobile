@@ -37,6 +37,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<HtcWebSpecDetailEntity> HtcWebSpecDetails => Set<HtcWebSpecDetailEntity>();
     public DbSet<HtcWebColorEntity> HtcWebColors => Set<HtcWebColorEntity>();
 
+    // 5. Bảo hành/Bảo hiểm & Đánh giá CSAT Xưởng dịch vụ
+    public DbSet<SerWarrantyClaimEntity> SerWarrantyClaims => Set<SerWarrantyClaimEntity>();
+    public DbSet<SerCsatReviewEntity> SerCsatReviews => Set<SerCsatReviewEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -45,5 +49,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<CrdCardEntity>().HasIndex(x => x.CardNo);
         modelBuilder.Entity<ReqMemberRegisterEntity>().HasIndex(x => x.ReqMemberRegisterCodeSys);
         modelBuilder.Entity<ReqMemberRegisterAttachFileEntity>().HasIndex(x => x.ReqMemberRegisterCodeSys);
+        modelBuilder.Entity<SerWarrantyClaimEntity>().HasIndex(x => x.ClaimNo);
+        modelBuilder.Entity<SerCsatReviewEntity>().HasIndex(x => x.ReviewNo);
     }
 }

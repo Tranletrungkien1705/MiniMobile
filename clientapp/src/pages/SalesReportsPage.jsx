@@ -2,10 +2,163 @@
  * @fileoverview Màn hình Quản lý Hợp đồng Bán xe & Báo cáo Vận hành DMS/Loyalty.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { apiDelete, apiGet, apiPost, apiPut, callGateway, stripHtmlErr } from '../api';
+import { apiDelete, apiGet, apiPost, apiPut, callGateway, fmtNum, fmtVnd, stripHtmlErr } from '../api';
 import DataTable from '../components/DataTable';
 import DetailDrawer from '../components/DetailDrawer';
 import PickerModal from '../components/PickerModal';
+
+function fmtDateVi(val) {
+  if (!val) return '—';
+  const s = String(val).trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}:\d{2})(?::\d{2})?)?/);
+  if (!m) return s;
+  return m[4] ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}` : `${m[3]}/${m[2]}/${m[1]}`;
+}
+
+const FIELD_META = {
+  DealNo: { label: 'Số hợp đồng', type: 'code' },
+  ROID: { label: 'Mã ROID', type: 'code' },
+  RONo: { label: 'Số lệnh RO / Báo giá', type: 'code' },
+  CarID: { label: 'Mã xe', type: 'code' },
+  AutoId: { label: 'Mã giao dịch', type: 'code' },
+  RefCode: { label: 'Chứng từ tham chiếu', type: 'code' },
+  RefNo: { label: 'Số tham chiếu', type: 'code' },
+  MemberNo: { label: 'Mã hội viên', type: 'code' },
+  CardNo: { label: 'Số thẻ hội viên', type: 'code' },
+  CardType: { label: 'Mã hạng thẻ', type: 'code' },
+  CardTypeUse: { label: 'Hạng thẻ sử dụng', type: 'code' },
+  CardTypeUseExpect: { label: 'Hạng dự kiến kỳ tới', type: 'code' },
+  CardTypeName: { label: 'Tên hạng thẻ', type: 'text' },
+  CardSourceCode: { label: 'Nguồn phát hành thẻ', type: 'code' },
+  CardStatus: { label: 'Trạng thái thẻ', type: 'status' },
+  MemberStatus: { label: 'Trạng thái hội viên', type: 'status' },
+  CustomerCode: { label: 'Mã khách hàng', type: 'code' },
+  CustomerName: { label: 'Tên khách hàng', type: 'text' },
+  MemberName: { label: 'Tên hội viên', type: 'text' },
+  CustomerMobile: { label: 'Số điện thoại', type: 'code' },
+  CustomerIDCardNo: { label: 'CMND / CCCD', type: 'code' },
+  CustomerGender: { label: 'Giới tính', type: 'text' },
+  CustomerAddress: { label: 'Địa chỉ', type: 'text' },
+  DateOfBirth: { label: 'Ngày sinh', type: 'date' },
+  ProvinceCode: { label: 'Mã tỉnh/TP', type: 'code' },
+  ProvinceName: { label: 'Tỉnh / Thành phố', type: 'text' },
+  DistrictCode: { label: 'Mã quận/huyện', type: 'code' },
+  DistrictName: { label: 'Quận / Huyện', type: 'text' },
+  Email: { label: 'Email', type: 'text' },
+  PlateNo: { label: 'Biển số xe', type: 'code' },
+  VIN: { label: 'Số khung (VIN)', type: 'code' },
+  TradeMarkCode: { label: 'Thương hiệu', type: 'code' },
+  ModelCode: { label: 'Mã dòng xe', type: 'code' },
+  ModelName: { label: 'Tên dòng xe', type: 'text' },
+  DealerCode: { label: 'Mã đại lý', type: 'code' },
+  DLCode: { label: 'Mã đại lý', type: 'code' },
+  DLCodeRegis: { label: 'Đại lý đăng ký', type: 'code' },
+  DealDate: { label: 'Ngày bán xe', type: 'date' },
+  ReminderMaintanceDate: { label: 'Ngày nhắc bảo dưỡng', type: 'date' },
+  CheckInDateTime: { label: 'Giờ tiếp nhận xe', type: 'date' },
+  ActualDeliveryDate: { label: 'Ngày giao xe thực tế', type: 'date' },
+  ActualDeliveryDateTime: { label: 'Ngày giao xe thực tế', type: 'date' },
+  PlanedDeliveryDateTime: { label: 'Dự kiến giao xe', type: 'date' },
+  RegistrationDate: { label: 'Ngày đăng ký thẻ', type: 'date' },
+  EffDateStart: { label: 'Hiệu lực từ ngày', type: 'date' },
+  EffDateEnd: { label: 'Hiệu lực đến ngày', type: 'date' },
+  UsePrmDTime: { label: 'Thời điểm dùng ưu đãi', type: 'date' },
+  PointExpiryDTime: { label: 'Hạn sử dụng điểm', type: 'date' },
+  CreateDate: { label: 'Ngày giao dịch', type: 'date' },
+  CreateDateTime: { label: 'Thời điểm tạo', type: 'date' },
+  LogLUDateTime: { label: 'Cập nhật lần cuối', type: 'date' },
+  DeletionDateTime: { label: 'Thời điểm xóa', type: 'date' },
+  DeletionTime: { label: 'Thời điểm xóa', type: 'date' },
+  DeletionStatus: { label: 'Trạng thái xóa', type: 'text' },
+  FlagActive: { label: 'Cờ hiệu lực', type: 'flag' },
+  FlagPause: { label: 'Tạm dừng', type: 'text' },
+  StatusCode: { label: 'Mã trạng thái', type: 'code' },
+  StatusName: { label: 'Trạng thái xử lý', type: 'text' },
+  CusRequest: { label: 'Yêu cầu dịch vụ', type: 'text' },
+  KM: { label: 'Số KM đồng hồ', type: 'number' },
+  CreatorCode: { label: 'Mã CVDV', type: 'code' },
+  Creator: { label: 'Cố vấn dịch vụ', type: 'text' },
+  DealPointType: { label: 'Loại giao dịch', type: 'code' },
+  PointChTotal: { label: 'Điểm / Giá trị (+/-)', type: 'number' },
+  PointChRankTotal: { label: 'Điểm xét hạng (+/-)', type: 'number' },
+  PointsInThePeriod: { label: 'Điểm trong kỳ', type: 'number' },
+  PointCardRank: { label: 'Điểm xét hạng', type: 'number' },
+  PointAvail: { label: 'Điểm khả dụng', type: 'number' },
+  PointTotal: { label: 'Tổng điểm tích lũy', type: 'number' },
+  PointPurchaseAddCar: { label: 'Điểm mua thêm xe', type: 'number' },
+  PointBonus: { label: 'Điểm thưởng', type: 'number' },
+  Point: { label: 'Điểm tặng', type: 'number' },
+  PointRatio: { label: 'Tỷ lệ quy đổi điểm', type: 'number' },
+  AmountChTotal: { label: 'Giá trị biến động', type: 'currency' },
+  AmountChAfter: { label: 'Số dư sau giao dịch', type: 'currency' },
+  AmountRef: { label: 'Doanh thu tham chiếu', type: 'currency' },
+  AmountForDC: { label: 'Doanh thu tính chiết khấu', type: 'currency' },
+  AmountUnit: { label: 'Đơn vị quy đổi (VNĐ)', type: 'currency' },
+  DiscountAmount: { label: 'Tiền chiết khấu', type: 'currency' },
+  DiscountRate: { label: 'Tỷ lệ chiết khấu', type: 'percent' },
+  PolicyDiscountRate: { label: 'Tỷ lệ chiết khấu', type: 'percent' },
+  TotalAmountMember: { label: 'Tổng tích lũy hội viên', type: 'currency' },
+  TotalSpentAmountMember: { label: 'Tổng chi tiêu hội viên', type: 'currency' },
+  Balance: { label: 'Số dư tài khoản', type: 'currency' },
+  Value: { label: 'Định mức doanh thu', type: 'currency' },
+  QtyVisitAvail: { label: 'Lượt dịch vụ còn lại', type: 'number' },
+  MaxServicesInThePeriod: { label: 'Mục tiêu lượt DV', type: 'number' },
+  MaxPointsInThePeriod: { label: 'Mục tiêu điểm kỳ', type: 'number' },
+  PointUpBegin: { label: 'Ngưỡng điểm lên hạng', type: 'number' },
+  QtyVisitUpBegin: { label: 'Ngưỡng lượt lên hạng', type: 'number' },
+  PointKeepBegin: { label: 'Ngưỡng điểm giữ hạng', type: 'number' },
+  QtyVisitKeepBegin: { label: 'Ngưỡng lượt giữ hạng', type: 'number' },
+  QtyMonth: { label: 'Chu kỳ xét hạng (tháng)', type: 'number' },
+  RankPolicyCode: { label: 'Mã chính sách hạng', type: 'code' },
+  RankActionType: { label: 'Biến động hạng', type: 'code' },
+  PolicyCode: { label: 'Mã chính sách CK', type: 'code' },
+  ProgramCode: { label: 'Mã chương trình', type: 'code' },
+  ProgramName: { label: 'Tên chương trình ưu đãi', type: 'text' },
+  ProgramDesc: { label: 'Mô tả chương trình', type: 'text' },
+  ProgramType: { label: 'Nhóm chương trình', type: 'code' },
+  PrProgramCode: { label: 'Mã CT ưu đãi', type: 'code' },
+  PrProgramName: { label: 'Tên CT ưu đãi', type: 'text' },
+  Qty: { label: 'Tổng suất ưu đãi', type: 'number' },
+  QtyPrUsed: { label: 'Số lượng đã dùng', type: 'number' },
+  QtyBenefitUsed: { label: 'Lượt quyền lợi đã dùng', type: 'number' },
+  Unit: { label: 'Đơn vị tính', type: 'text' },
+  VoucherExpireDays: { label: 'Hạn voucher (ngày)', type: 'number' },
+  Remark: { label: 'Ghi chú', type: 'text' }
+};
+
+const REPORT_COLUMN_KEYS = {
+  GetCustomersBoughtCar: ['DealNo', 'CustomerName', 'CustomerMobile', 'PlateNo', 'VIN', 'ModelName', 'DealDate', 'DealerCode'],
+  GetCustomersUsedService: ['RONo', 'CustomerName', 'CustomerMobile', 'PlateNo', 'ModelName', 'ActualDeliveryDate', 'DealerCode'],
+  GetServiceReminders: ['RONo', 'CustomerName', 'CustomerMobile', 'PlateNo', 'ModelName', 'ReminderMaintanceDate', 'DealerCode'],
+  GetMembershipCards: ['MemberNo', 'CardNo', 'CardTypeName', 'CustomerName', 'PlateNo', 'PointsInThePeriod', 'TotalAmountMember', 'Balance'],
+  GetMembershipRanks: ['CardType', 'CardTypeName', 'FlagActive', 'CreateDateTime', 'LogLUDateTime'],
+  GetPointsHistory: ['AutoId', 'RefCode', 'DealPointType', 'CardNo', 'CustomerName', 'PointChTotal', 'AmountChTotal', 'CreateDateTime'],
+  GetUsedBenefitsHistory: ['AutoId', 'PrProgramCode', 'PrProgramName', 'CardNo', 'CustomerName', 'QtyPrUsed', 'UsePrmDTime', 'DealerCode'],
+  GetBenefits: ['ProgramCode', 'ProgramName', 'CardType', 'ProgramType', 'Point', 'DiscountRate', 'EffDateStart', 'EffDateEnd'],
+  GetSerRoService: ['RONo', 'StatusName', 'CustomerName', 'PlateNo', 'ModelName', 'KM', 'Creator', 'CheckInDateTime'],
+  GetUpgradeCardConditions: ['MemberNo', 'CardNo', 'CardType', 'PointAvail', 'MaxPointsInThePeriod', 'QtyVisitAvail', 'MaxServicesInThePeriod', 'DLCode'],
+  GetMemberDiscountTransactions: ['AutoId', 'RefNo', 'MemberNo', 'MemberName', 'PolicyCode', 'PolicyDiscountRate', 'AmountForDC', 'PointChTotal'],
+  GetMstRankPolicy: ['RankPolicyCode', 'CardType', 'Value', 'PointUpBegin', 'QtyVisitUpBegin', 'PointKeepBegin', 'QtyMonth', 'DLCode'],
+  GetExpirationPoints: ['MemberNo', 'CardNo', 'CardTypeName', 'PointCardRank', 'PointAvail', 'PointTotal', 'AmountChTotal'],
+  GetCardRankExpect: ['MemberNo', 'CardNo', 'CardType', 'CardTypeUseExpect', 'RankActionType', 'PointCardRank', 'PointUpBegin', 'EffDateEnd']
+};
+
+function formatReportValue(key, val, reportKey) {
+  if (val === null || val === undefined || val === '') return '—';
+  if (Array.isArray(val)) return `${val.length} mục`;
+  // Trong GetMemberDiscountTransactions, PointChTotal biểu diễn số tiền chiết khấu (VNĐ)
+  if (reportKey === 'GetMemberDiscountTransactions' && key === 'PointChTotal') {
+    return fmtVnd(val);
+  }
+  const meta = FIELD_META[key];
+  if (!meta) return String(val);
+  if (meta.type === 'currency') return fmtVnd(val);
+  if (meta.type === 'number') return fmtNum(val);
+  if (meta.type === 'percent') return `${val}%`;
+  if (meta.type === 'date') return fmtDateVi(val);
+  if (meta.type === 'flag') return String(val) === '1' ? 'Đang bật' : 'Tạm ngưng';
+  return String(val);
+}
 
 const REPORT_ENDPOINTS = [
   { key: 'GetCustomersBoughtCar', label: '1. KH mua xe', wrap: 'Customers', mode: 'range' },
@@ -58,8 +211,8 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
   const [flash, setFlash] = useState(null);
 
   const [selectedEp, setSelectedEp] = useState(REPORT_ENDPOINTS[0]);
-  const [fromDate, setFromDate] = useState('2026-01-01 00:00:00');
-  const [toDate, setToDate] = useState('2026-12-31 23:59:59');
+  const [fromDate, setFromDate] = useState('2020-01-01 00:00:00');
+  const [toDate, setToDate] = useState('2030-12-31 23:59:59');
   const [count, setCount] = useState(0);
   const [memberNo, setMemberNo] = useState('');
   const [repRows, setRepRows] = useState([]);
@@ -163,8 +316,26 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
 
   const dynamicCols = useMemo(() => {
     if (!repRows.length) return [];
-    return Object.keys(repRows[0]).slice(0, 8).map(k => ({ key: k, label: k }));
-  }, [repRows]);
+    const available = Object.keys(repRows[0]);
+    const preferred = (REPORT_COLUMN_KEYS[selectedEp.key] || []).filter(k => available.includes(k));
+    const keys = preferred.length ? preferred : available.slice(0, 8);
+    return keys.map(k => {
+      const meta = FIELD_META[k] || { label: k, type: 'text' };
+      const isRight = meta.type === 'currency' || meta.type === 'number' || meta.type === 'percent';
+      return {
+        key: k,
+        label: meta.label,
+        align: isRight ? 'right' : undefined,
+        render: row => {
+          const text = formatReportValue(k, row[k], selectedEp.key);
+          if (meta.type === 'currency') return <b>{text}</b>;
+          if (meta.type === 'code') return <span className="mono">{text}</span>;
+          if (meta.type === 'date' || meta.type === 'number') return <span className="tnum">{text}</span>;
+          return text;
+        }
+      };
+    });
+  }, [repRows, selectedEp.key]);
 
   const renderDrawer = () => {
     if (!drawerItem) return null;
@@ -240,11 +411,14 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
         sections={[
           {
             title: 'Thông tin bản ghi báo cáo',
-            items: entries.map(([k, v]) => ({
-              label: k,
-              value: v !== null && v !== undefined && v !== '' ? (Array.isArray(v) ? `${v.length} mục` : String(v)) : '—',
-              mono: typeof v === 'number' || /Code|No|ID|VIN|Date|Time|Amount|Price|Point/i.test(k)
-            }))
+            items: entries.map(([k, v]) => {
+              const meta = FIELD_META[k];
+              return {
+                label: meta?.label || k,
+                value: formatReportValue(k, v, selectedEp.key),
+                mono: typeof v === 'number' || meta?.type === 'code' || meta?.type === 'date' || meta?.type === 'currency'
+              };
+            })
           }
         ]}
       />
@@ -350,7 +524,7 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
                 className={`tab ${selectedEp.key === ep.key ? 'active' : ''}`}
                 onClick={() => {
                   if (ep.mode === 'singleDate') setFromDate('2026-09-29 23:59:59');
-                  else if (fromDate === '2026-09-29 23:59:59') setFromDate('2026-01-01 00:00:00');
+                  else if (fromDate === '2026-09-29 23:59:59') setFromDate('2020-01-01 00:00:00');
                   setSelectedEp(ep);
                 }}
               >

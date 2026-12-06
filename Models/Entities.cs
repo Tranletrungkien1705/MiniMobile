@@ -651,6 +651,10 @@ public class ReqMemberRegisterEntity
     public string? LogLUDTimeUTC { get; set; }
     /// <summary>Người log cập nhật cuối.</summary>
     public string? LogLUBy { get; set; }
+    /// <summary>Mã hội viên được cấp sau khi đồng bộ DMS.</summary>
+    public string? MemberNo { get; set; }
+    /// <summary>Số thẻ hội viên được phát hành sau khi đồng bộ DMS.</summary>
+    public string? CardNo { get; set; }
 }
 
 /// <summary>Tệp đính kèm yêu cầu đăng ký hội viên (MembershipController — ID / VEHICLE / OTHER).</summary>
@@ -962,4 +966,80 @@ public class HtcWebColorEntity
     public string? DeletionDateTime { get; set; }
     /// <summary>Trạng thái xóa.</summary>
     public int DeletionStatus { get; set; }
+}
+
+/// <summary>Hồ sơ yêu cầu Bảo hành &amp; Bảo hiểm dịch vụ xưởng (Ser_WarrantyClaim).</summary>
+[Table("Ser_WarrantyClaim")]
+public class SerWarrantyClaimEntity
+{
+    [Key] public int Id { get; set; }
+    /// <summary>Số hồ sơ bảo hành / bảo hiểm.</summary>
+    public string ClaimNo { get; set; } = "";
+    /// <summary>ID lệnh sửa chữa liên kết.</summary>
+    public string ROID { get; set; } = "";
+    /// <summary>Số lệnh sửa chữa hiển thị.</summary>
+    public string RONo { get; set; } = "";
+    /// <summary>Phân loại hồ sơ: WARRANTY (Bảo hành) hoặc INSURANCE (Bảo hiểm).</summary>
+    public string ClaimType { get; set; } = "WARRANTY";
+    /// <summary>Tên khách hàng.</summary>
+    public string? CustomerName { get; set; }
+    /// <summary>Số điện thoại khách hàng.</summary>
+    public string? CustomerMobile { get; set; }
+    /// <summary>Biển số xe.</summary>
+    public string? PlateNo { get; set; }
+    /// <summary>Số khung VIN.</summary>
+    public string? VIN { get; set; }
+    /// <summary>Mã dòng xe.</summary>
+    public string? ModelCode { get; set; }
+    /// <summary>Mã đại lý thực hiện.</summary>
+    public string? DealerCode { get; set; }
+    /// <summary>Mô tả hạng mục yêu cầu bảo hành/bảo hiểm.</summary>
+    public string? IssueDescription { get; set; }
+    /// <summary>Giá trị đề nghị bồi thường/bảo hành (VNĐ).</summary>
+    public double ClaimAmount { get; set; }
+    /// <summary>Giá trị đã duyệt quyết toán (VNĐ).</summary>
+    public double ApprovedAmount { get; set; }
+    /// <summary>Trạng thái hồ sơ: PENDING, APPROVED, SETTLED, REJECTED.</summary>
+    public string Status { get; set; } = "PENDING";
+    /// <summary>Thời điểm tạo hồ sơ.</summary>
+    public string? CreateDateTime { get; set; }
+    /// <summary>Thời điểm cập nhật cuối.</summary>
+    public string? LogLUDateTime { get; set; }
+}
+
+/// <summary>Đánh giá chất lượng dịch vụ sau sửa chữa CSAT (Ser_CsatReview).</summary>
+[Table("Ser_CsatReview")]
+public class SerCsatReviewEntity
+{
+    [Key] public int Id { get; set; }
+    /// <summary>Mã phiếu đánh giá CSAT.</summary>
+    public string ReviewNo { get; set; } = "";
+    /// <summary>ID lệnh sửa chữa liên kết.</summary>
+    public string ROID { get; set; } = "";
+    /// <summary>Số lệnh sửa chữa.</summary>
+    public string RONo { get; set; } = "";
+    /// <summary>Tên khách hàng đánh giá.</summary>
+    public string? CustomerName { get; set; }
+    /// <summary>Số điện thoại khách hàng.</summary>
+    public string? CustomerMobile { get; set; }
+    /// <summary>Biển số xe.</summary>
+    public string? PlateNo { get; set; }
+    /// <summary>Tên dòng xe.</summary>
+    public string? ModelName { get; set; }
+    /// <summary>Mã đại lý thực hiện.</summary>
+    public string? DealerCode { get; set; }
+    /// <summary>Tên cố vấn dịch vụ phụ trách.</summary>
+    public string? AdvisorName { get; set; }
+    /// <summary>Điểm hài lòng (1.0 - 5.0).</summary>
+    public double Rating { get; set; } = 5.0;
+    /// <summary>Đánh giá tiến độ giao xe.</summary>
+    public string? ServiceSpeed { get; set; }
+    /// <summary>Đánh giá thái độ cố vấn.</summary>
+    public string? AdvisorScore { get; set; }
+    /// <summary>Nhận xét chi tiết của khách hàng.</summary>
+    public string? FeedbackNote { get; set; }
+    /// <summary>Thời điểm gửi đánh giá.</summary>
+    public string? CreateDateTime { get; set; }
+    /// <summary>Thời điểm cập nhật cuối.</summary>
+    public string? LogLUDateTime { get; set; }
 }
