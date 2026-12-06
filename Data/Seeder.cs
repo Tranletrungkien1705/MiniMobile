@@ -18,7 +18,111 @@ public static class Seeder
     {
         db.Database.EnsureCreated();
         if (db.Database.IsSqlite()) MigrateSqliteAuto(db);
+        else if (db.Database.IsNpgsql()) MigratePostgresAuto(db);
         SeedIdempotent(db);
+    }
+
+    /// <summary>
+    /// Bổ sung bảng và cột mới cho PostgreSQL (Neon/Render) một cách idempotent khi <c>EnsureCreated()</c> bỏ qua DB đã tồn tại.
+    /// </summary>
+    public static void MigratePostgresAuto(AppDbContext db)
+    {
+        var conn = db.Database.GetDbConnection();
+        var wasOpen = conn.State == System.Data.ConnectionState.Open;
+        if (!wasOpen) conn.Open();
+        try
+        {
+            var existingTables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'";
+                using var r = cmd.ExecuteReader();
+                while (r.Read()) existingTables.Add(r.GetString(0));
+            }
+
+            foreach (var et in db.Model.GetEntityTypes())
+            {
+                var tableName = et.GetTableName();
+                if (string.IsNullOrWhiteSpace(tableName)) continue;
+
+                var props = et.GetProperties().ToList();
+                var pkCols = et.FindPrimaryKey()?.Properties
+                    .Select(p => p.GetColumnName())
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase)
+                    ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                if (!existingTables.Contains(tableName))
+                {
+                    var colDefs = props.Select(p =>
+                    {
+                        var colName = p.GetColumnName();
+                        var isSingleIntPk = pkCols.Count == 1 && pkCols.Contains(colName)
+                            && (p.ClrType == typeof(int) || p.ClrType == typeof(long));
+                        if (isSingleIntPk)
+                            return p.ClrType == typeof(long)
+                                ? $"\"{colName}\" BIGSERIAL PRIMARY KEY"
+                                : $"\"{colName}\" SERIAL PRIMARY KEY";
+                        var sqlType = MapPostgresType(p.ClrType);
+                        var pkClause = pkCols.Count == 1 && pkCols.Contains(colName) ? " PRIMARY KEY" : "";
+                        var nullClause = p.IsNullable ? "" : $" NOT NULL DEFAULT {DefaultPostgresValue(p.ClrType)}";
+                        return $"\"{colName}\" {sqlType}{pkClause}{nullClause}";
+                    });
+                    using var createCmd = conn.CreateCommand();
+                    createCmd.CommandText = $"CREATE TABLE IF NOT EXISTS \"{tableName}\" ({string.Join(", ", colDefs)})";
+                    createCmd.ExecuteNonQuery();
+                    existingTables.Add(tableName);
+                    continue;
+                }
+
+                var existingCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                using (var colCmd = conn.CreateCommand())
+                {
+                    colCmd.CommandText = "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = @t";
+                    var tp = colCmd.CreateParameter();
+                    tp.ParameterName = "@t";
+                    tp.Value = tableName;
+                    colCmd.Parameters.Add(tp);
+                    using var cr = colCmd.ExecuteReader();
+                    while (cr.Read()) existingCols.Add(cr.GetString(0));
+                }
+
+                foreach (var p in props)
+                {
+                    var colName = p.GetColumnName();
+                    if (existingCols.Contains(colName)) continue;
+                    var sqlType = MapPostgresType(p.ClrType);
+                    var nullPart = p.IsNullable ? "" : $" NOT NULL DEFAULT {DefaultPostgresValue(p.ClrType)}";
+                    using var alterCmd = conn.CreateCommand();
+                    alterCmd.CommandText = $"ALTER TABLE \"{tableName}\" ADD COLUMN IF NOT EXISTS \"{colName}\" {sqlType}{nullPart}";
+                    alterCmd.ExecuteNonQuery();
+                }
+            }
+        }
+        finally
+        {
+            if (!wasOpen) conn.Close();
+        }
+    }
+
+    private static string MapPostgresType(Type clrType)
+    {
+        var t = Nullable.GetUnderlyingType(clrType) ?? clrType;
+        if (t == typeof(int) || t == typeof(short)) return "INTEGER";
+        if (t == typeof(long)) return "BIGINT";
+        if (t == typeof(bool)) return "BOOLEAN";
+        if (t == typeof(decimal)) return "NUMERIC";
+        if (t == typeof(double) || t == typeof(float)) return "DOUBLE PRECISION";
+        if (t == typeof(DateTime)) return "TIMESTAMP WITHOUT TIME ZONE";
+        return "TEXT";
+    }
+
+    private static string DefaultPostgresValue(Type clrType)
+    {
+        var t = Nullable.GetUnderlyingType(clrType) ?? clrType;
+        if (t == typeof(bool)) return "FALSE";
+        if (t == typeof(int) || t == typeof(long) || t == typeof(short) || t == typeof(double) || t == typeof(float) || t == typeof(decimal)) return "0";
+        if (t == typeof(DateTime)) return "CURRENT_TIMESTAMP";
+        return "''";
     }
 
     /// <summary>
