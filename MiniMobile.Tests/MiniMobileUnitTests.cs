@@ -520,4 +520,58 @@ public class MiniMobileUnitTests
         Assert.True(await scope.Db.SerApps.CountAsync() >= 1);
         Assert.True(await scope.Db.ReqMemberRegisters.CountAsync() >= 1);
     }
+
+    [Fact]
+    public async Task Appointment_And_Membership_And_MobileOps_Workflow_RoundTrips()
+    {
+        using var scope = new TestDbScope();
+        var appCtrl = new AppointmentServiceController(scope.Db);
+        var memCtrl = new MembershipController(scope.Db);
+        var opsCtrl = new MobileOpsController(scope.Db);
+
+        var created = UnwrapOk(await appCtrl.CreateServiceApp(ValidServiceAppInput()));
+        var appNo = created.CreateServiceApp!.AppNo!;
+        var listAll = Assert.IsType<OkObjectResult>(await appCtrl.ListAllServiceApps(q: "Nguyễn Văn Kiểm", status: "1"));
+        using (var d = JsonDocument.Parse(JsonSerializer.Serialize(listAll.Value)))
+        {
+            Assert.True(d.RootElement.GetProperty("itemCount").GetInt32() >= 1);
+        }
+
+        Assert.IsType<OkObjectResult>(await appCtrl.UpdateServiceApp(appNo, new CreateServiceAppInput { strCusRequest = "Cập nhật yêu cầu" }));
+        Assert.IsType<OkObjectResult>(await appCtrl.CancelServiceApp(appNo));
+        Assert.IsType<OkObjectResult>(await appCtrl.DeleteServiceApp(appNo));
+
+        var firstReg = await scope.Db.ReqMemberRegisters.AsNoTracking().FirstAsync();
+        var syncRes = Assert.IsType<OkObjectResult>(await memCtrl.SyncRegisterToDms(firstReg.ReqMemberRegisterCodeSys));
+        using (var sd = JsonDocument.Parse(JsonSerializer.Serialize(syncRes.Value)))
+        {
+            Assert.Equal("1", sd.RootElement.GetProperty("item").GetProperty("FlagIsSyncDMS").GetString());
+        }
+
+        var dash = Assert.IsType<OkObjectResult>(await opsCtrl.GetDashboard());
+        using (var dd = JsonDocument.Parse(JsonSerializer.Serialize(dash.Value)))
+        {
+            Assert.True(dd.RootElement.GetProperty("kpis").GetProperty("cardCount").GetInt32() >= 1);
+        }
+
+        var pickers = Assert.IsType<OkObjectResult>(await opsCtrl.GetPickers());
+        using (var pd = JsonDocument.Parse(JsonSerializer.Serialize(pickers.Value)))
+        {
+            Assert.True(pd.RootElement.GetProperty("dealers").GetArrayLength() >= 3);
+            Assert.True(pd.RootElement.GetProperty("models").GetArrayLength() >= 2);
+        }
+
+        var roRes = Assert.IsType<OkObjectResult>(await opsCtrl.CreateRepairOrder(new SerRoEntity
+        {
+            CustomerName = "Khách Test RO",
+            PlateNo = "30A-777.88",
+            DealerCode = "HTC.HN01",
+            ModelCode = "TUCSON",
+            Price = 2000000
+        }));
+        using var rd = JsonDocument.Parse(JsonSerializer.Serialize(roRes.Value));
+        var roid = rd.RootElement.GetProperty("item").GetProperty("ROID").GetString()!;
+        Assert.IsType<OkObjectResult>(await opsCtrl.UpdateRepairOrderStatus(roid, new StatusUpdateDto("FNS")));
+        Assert.IsType<OkObjectResult>(await opsCtrl.DeleteRepairOrder(roid));
+    }
 }

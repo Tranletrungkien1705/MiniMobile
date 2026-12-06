@@ -171,6 +171,34 @@ public class AppointmentServiceController(AppDbContext db) : ControllerBase
         }
     }
 
+    /// <summary>GET /api/AppointmentService/ServiceApps — liệt kê toàn bộ lịch hẹn (cả '1' chờ xác nhận, '2' đã xác nhận, '0' đã hủy).</summary>
+    [HttpGet("/api/AppointmentService/ServiceApps")]
+    public async Task<IActionResult> ListAllServiceApps([FromQuery] string? q = null, [FromQuery] string? status = null)
+    {
+        var query = db.SerApps.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            var st = status.Trim();
+            query = query.Where(x => x.AppStatus == st);
+        }
+
+        var rows = await query.OrderByDescending(x => x.Id).ToListAsync();
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var term = q.Trim();
+            rows = rows.Where(x =>
+                x.AppNo.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || x.AppCode.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || (x.CustomerName != null && x.CustomerName.Contains(term, StringComparison.OrdinalIgnoreCase))
+                || (x.CustomerMobile != null && x.CustomerMobile.Contains(term, StringComparison.OrdinalIgnoreCase))
+                || (x.PlateNo != null && x.PlateNo.Contains(term, StringComparison.OrdinalIgnoreCase))
+                || (x.DealerCode != null && x.DealerCode.Contains(term, StringComparison.OrdinalIgnoreCase))
+                || (x.ModelCode != null && x.ModelCode.Contains(term, StringComparison.OrdinalIgnoreCase))).ToList();
+        }
+
+        return Ok(new { itemCount = rows.Count, items = rows });
+    }
+
     /// <summary>GET /api/AppointmentService/ServiceApp/{appNo} — tra cứu chi tiết phiếu hẹn theo AppNo (hỗ trợ round-trip &amp; 404).</summary>
     [HttpGet("/api/AppointmentService/ServiceApp/{appNo}")]
     public async Task<IActionResult> GetByAppNo(string appNo)
@@ -207,6 +235,37 @@ public class AppointmentServiceController(AppDbContext db) : ControllerBase
         });
     }
 
+    /// <summary>PUT /api/AppointmentService/ServiceApp/{appNo} — cập nhật thông tin lịch hẹn.</summary>
+    [HttpPut("/api/AppointmentService/ServiceApp/{appNo}")]
+    public async Task<IActionResult> UpdateServiceApp(string appNo, [FromBody] CreateServiceAppInput? input)
+    {
+        if (string.IsNullOrWhiteSpace(appNo) || input == null)
+            return BadRequest(new { error = "AppNo và dữ liệu cập nhật không hợp lệ." });
+        var appNoUpper = appNo.Trim().ToUpperInvariant();
+        var row = await db.SerApps.FirstOrDefaultAsync(x => x.AppNo.ToUpper() == appNoUpper);
+        if (row == null) return NotFound(new { error = $"Không tìm thấy lịch hẹn AppNo={appNo}" });
+
+        if (!string.IsNullOrWhiteSpace(input.strCustomerName)) row.CustomerName = input.strCustomerName.Trim();
+        if (!string.IsNullOrWhiteSpace(input.strCustomerMobile)) row.CustomerMobile = input.strCustomerMobile.Trim();
+        if (input.strCustomerIDCardNo != null) row.CustomerIDCardNo = input.strCustomerIDCardNo.Trim();
+        if (!string.IsNullOrWhiteSpace(input.strCustomerAddress)) row.CustomerAddress = input.strCustomerAddress.Trim();
+        if (!string.IsNullOrWhiteSpace(input.strPlateNo)) row.PlateNo = input.strPlateNo.Trim();
+        if (!string.IsNullOrWhiteSpace(input.strTradeMarkCode)) row.TradeMarkCode = input.strTradeMarkCode.Trim();
+        if (input.strModelCode != null) row.ModelCode = input.strModelCode.Trim();
+        if (!string.IsNullOrWhiteSpace(input.strAppDateTime)) row.AppDateTime = HtcMobileGuards.StdDTime(input.strAppDateTime);
+        if (!string.IsNullOrWhiteSpace(input.strAppTime)) row.AppTime = input.strAppTime.Trim();
+        if (!string.IsNullOrWhiteSpace(input.strCusRequest)) row.CusRequest = input.strCusRequest.Trim();
+        if (input.strCVDVCode != null)
+        {
+            row.CVDVCode = input.strCVDVCode.Trim();
+            row.CVDVName = input.strCVDVCode.Trim();
+        }
+        if (!string.IsNullOrWhiteSpace(input.strDealerCode)) row.DealerCode = input.strDealerCode.Trim();
+        row.LogLUDTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        await db.SaveChangesAsync();
+        return Ok(new { message = "Đã cập nhật lịch hẹn", item = row });
+    }
+
     /// <summary>PUT /api/AppointmentService/ServiceApp/{appNo}/confirm — chuyển AppStatus từ '1' sang '2' (đại lý xác nhận).</summary>
     [HttpPut("/api/AppointmentService/ServiceApp/{appNo}/confirm")]
     public async Task<IActionResult> ConfirmServiceApp(string appNo)
@@ -219,6 +278,33 @@ public class AppointmentServiceController(AppDbContext db) : ControllerBase
         row.LogLUDTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
         await db.SaveChangesAsync();
         return Ok(new { message = "Đã xác nhận lịch hẹn", row.AppNo, row.AppStatus, row.LogLUDTime });
+    }
+
+    /// <summary>PUT /api/AppointmentService/ServiceApp/{appNo}/cancel — hủy lịch hẹn (AppStatus='0').</summary>
+    [HttpPut("/api/AppointmentService/ServiceApp/{appNo}/cancel")]
+    public async Task<IActionResult> CancelServiceApp(string appNo)
+    {
+        if (string.IsNullOrWhiteSpace(appNo)) return BadRequest(new { error = "AppNo không hợp lệ." });
+        var appNoUpper = appNo.Trim().ToUpperInvariant();
+        var row = await db.SerApps.FirstOrDefaultAsync(x => x.AppNo.ToUpper() == appNoUpper);
+        if (row == null) return NotFound(new { error = $"Không tìm thấy lịch hẹn AppNo={appNo}" });
+        row.AppStatus = "0";
+        row.LogLUDTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        await db.SaveChangesAsync();
+        return Ok(new { message = "Đã hủy lịch hẹn", row.AppNo, row.AppStatus, row.LogLUDTime });
+    }
+
+    /// <summary>DELETE /api/AppointmentService/ServiceApp/{appNo} — xóa phiếu lịch hẹn.</summary>
+    [HttpDelete("/api/AppointmentService/ServiceApp/{appNo}")]
+    public async Task<IActionResult> DeleteServiceApp(string appNo)
+    {
+        if (string.IsNullOrWhiteSpace(appNo)) return BadRequest(new { error = "AppNo không hợp lệ." });
+        var appNoUpper = appNo.Trim().ToUpperInvariant();
+        var row = await db.SerApps.FirstOrDefaultAsync(x => x.AppNo.ToUpper() == appNoUpper);
+        if (row == null) return NotFound(new { error = $"Không tìm thấy lịch hẹn AppNo={appNo}" });
+        db.SerApps.Remove(row);
+        await db.SaveChangesAsync();
+        return Ok(new { message = "Đã xóa lịch hẹn", appNo = row.AppNo });
     }
 
     private static DMSSV_GetServiceApp MapToDto(SerAppEntity x) => new()

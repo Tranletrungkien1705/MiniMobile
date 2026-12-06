@@ -322,6 +322,43 @@ public class MembershipController(AppDbContext db) : ControllerBase
         });
     }
 
+    /// <summary>POST /api/Membership/ReqMemberRegister/{codeSys}/sync-dms — đánh dấu đồng bộ DMS thành công.</summary>
+    [HttpPost("/api/Membership/ReqMemberRegister/{codeSys}/sync-dms")]
+    public async Task<IActionResult> SyncRegisterToDms(string codeSys)
+    {
+        if (string.IsNullOrWhiteSpace(codeSys)) return BadRequest(new { error = "codeSys không hợp lệ." });
+        var codeSysUpper = codeSys.Trim().ToUpperInvariant();
+        var row = await db.ReqMemberRegisters.FirstOrDefaultAsync(x => x.ReqMemberRegisterCodeSys.ToUpper() == codeSysUpper);
+        if (row == null) return NotFound(new { error = $"Không tìm thấy yêu cầu {codeSys}" });
+
+        var nowUtc = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss");
+        row.FlagIsSyncDMS = "1";
+        row.SyncDMSDTime = nowUtc;
+        row.SyncDMSError = null;
+        row.LUDTimeUTC = nowUtc;
+        row.LogLUDTimeUTC = nowUtc;
+        await db.SaveChangesAsync();
+        return Ok(new { message = "Đã đồng bộ DMS thành công", item = MapToDto(row) });
+    }
+
+    /// <summary>DELETE /api/Membership/ReqMemberRegister/{codeSys} — xóa yêu cầu đăng ký hội viên và tệp đính kèm.</summary>
+    [HttpDelete("/api/Membership/ReqMemberRegister/{codeSys}")]
+    public async Task<IActionResult> DeleteRegister(string codeSys)
+    {
+        if (string.IsNullOrWhiteSpace(codeSys)) return BadRequest(new { error = "codeSys không hợp lệ." });
+        var codeSysUpper = codeSys.Trim().ToUpperInvariant();
+        var row = await db.ReqMemberRegisters.FirstOrDefaultAsync(x => x.ReqMemberRegisterCodeSys.ToUpper() == codeSysUpper);
+        if (row == null) return NotFound(new { error = $"Không tìm thấy yêu cầu {codeSys}" });
+
+        var files = await db.ReqMemberRegisterAttachFiles
+            .Where(f => f.ReqMemberRegisterCodeSys.ToUpper() == codeSysUpper)
+            .ToListAsync();
+        if (files.Count > 0) db.ReqMemberRegisterAttachFiles.RemoveRange(files);
+        db.ReqMemberRegisters.Remove(row);
+        await db.SaveChangesAsync();
+        return Ok(new { message = "Đã xóa yêu cầu đăng ký hội viên", codeSys = row.ReqMemberRegisterCodeSys });
+    }
+
     private static Req_MemberRegister MapToDto(ReqMemberRegisterEntity e) => new()
     {
         ReqMemberRegisterCodeSys = e.ReqMemberRegisterCodeSys,

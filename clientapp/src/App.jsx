@@ -1,89 +1,127 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useState } from 'react';
+import { apiGet, getSsoToken } from './api';
+import DashboardPage from './pages/DashboardPage';
+import AppointmentsPage from './pages/AppointmentsPage';
+import MembershipRegisterPage from './pages/MembershipRegisterPage';
+import ServiceOpsPage from './pages/ServiceOpsPage';
+import LoyaltyPage from './pages/LoyaltyPage';
+import SalesReportsPage from './pages/SalesReportsPage';
+import ShowroomWebPage from './pages/ShowroomWebPage';
+import SsoGatewayPage from './pages/SsoGatewayPage';
 
-// BFF endpoints (cùng origin). Token JWT do MiniSSO cấp, lưu localStorage, gửi Bearer.
-const TOKEN_KEY = 'mm_token'
-
-async function login(email, password) {
-  const res = await fetch('/api/auth/login', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password })
-  })
-  const data = await res.json()
-  if (!res.ok || !data.access_token) throw new Error(data.error_description || data.error || 'Đăng nhập thất bại')
-  return data.access_token
-}
-async function authGet(path, token) {
-  const res = await fetch(path, { headers: { Authorization: `Bearer ${token}` } })
-  if (res.status === 401) throw new Error('unauthorized')
-  return res.json()
-}
-
-function Login({ onLogin }) {
-  const [email, setEmail] = useState('admin@minisso.dev'); const [password, setPassword] = useState('Admin@123'); const [err, setErr] = useState(null); const [busy, setBusy] = useState(false)
-  const submit = async () => {
-    setBusy(true); setErr(null)
-    try { const t = await login(email.trim(), password); onLogin(t) } catch (e) { setErr(e.message) } finally { setBusy(false) }
-  }
-  return (
-    <div className="phone">
-      <div className="login">
-        <h1>📱 MiniMobile</h1>
-        <p style={{ textAlign: 'center', color: 'var(--muted)', marginBottom: 24 }}>Đăng nhập bằng tài khoản SSO</p>
-        {err && <div className="err">{err}</div>}
-        <input placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} />
-        <input placeholder="Mật khẩu" type="password" value={password} onChange={e => setPassword(e.target.value)} onKeyDown={e => e.key === 'Enter' && submit()} />
-        <button onClick={submit} disabled={busy}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
-        <p style={{ textAlign: 'center', color: 'var(--muted)', fontSize: 12, marginTop: 16 }}>Xác thực JWT RS256 qua MiniSSO (SSO chéo-app)</p>
-      </div>
-    </div>
-  )
-}
-
-function Home({ token, onLogout }) {
-  const [me, setMe] = useState(null); const [home, setHome] = useState(null); const [err, setErr] = useState(null)
-  useEffect(() => {
-    Promise.all([authGet('/api/me', token), authGet('/api/home', token)])
-      .then(([m, h]) => { setMe(m); setHome(h) })
-      .catch(e => { if (e.message === 'unauthorized') onLogout(); else setErr(e.message) })
-  }, [token])
-  if (err) return <div className="phone"><div className="body"><div className="err">{err}</div></div></div>
-  if (!home) return <div className="phone"><div className="body"><p style={{ color: 'var(--muted)', padding: 40, textAlign: 'center' }}>Đang tải…</p></div></div>
-  return (
-    <div className="phone">
-      <div className="topbar">
-        <button className="logout" onClick={onLogout}>Đăng xuất</button>
-        <div className="greet">{home.greeting}</div>
-        <div className="sub">Tổ chức: {home.tenant || me?.tenant || '—'}</div>
-        {me?.roles?.length > 0 && <div className="roles">{me.roles.map((r, i) => <span key={i} className="pill">{r}</span>)}</div>}
-      </div>
-      <div className="body">
-        <div className="widgets">
-          {home.widgets.map((w, i) => (
-            <div className="widget" key={i}>
-              <div className="v">{w.value}{w.live && <span className="live" title="dữ liệu trực tiếp" />}</div>
-              <div className="t">{w.title}{w.unit ? ` (${w.unit})` : ''}</div>
-            </div>))}
-        </div>
-        <div className="h">Ứng dụng</div>
-        <div className="modules">
-          {home.modules.map((m, i) => (
-            <a className="mod" key={i} href={m.url} target="_blank" rel="noreferrer">
-              <div className="ic">{iconFor(m.icon)}</div><div className="nm">{m.name}</div>
-            </a>))}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function iconFor(bi) {
-  const map = { cart: '🛒', 'hdd-stack': '🗄️', 'car-front': '🚗', tools: '🔧', 'shield-shaded': '🛡️', 'diagram-3': '🔗', 'box-seam': '📦', bell: '🔔' }
-  return map[bi] || '📱'
-}
+const NAV_ITEMS = [
+  { id: 'dashboard', section: 'Vận hành', icon: '📊', label: 'Tổng quan KPI' },
+  { id: 'appointments', section: 'Vận hành', icon: '📅', label: 'Đặt hẹn dịch vụ (Ser_App)' },
+  { id: 'memberships', section: 'Vận hành', icon: '🪪', label: 'Đăng ký HV (HyundaiMe)' },
+  { id: 'service-ops', section: 'Dịch vụ & Xưởng', icon: '🔧', label: 'Lệnh sửa chữa & Nhắc BD' },
+  { id: 'loyalty', section: 'Loyalty & Thẻ', icon: '💳', label: 'Thẻ, Điểm & Ưu đãi' },
+  { id: 'sales-reports', section: 'DMS & Báo cáo', icon: '📈', label: 'Bán xe & 14 Báo cáo' },
+  { id: 'showroom', section: 'HTC Web/Tablet', icon: '🚘', label: 'Xe, Biểu phí, Tin tức & 360°' },
+  { id: 'sso-gateway', section: 'Hệ thống', icon: '⚙️', label: 'Gateway & MiniSSO' }
+];
 
 export default function App() {
-  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY))
-  const onLogin = (t) => { localStorage.setItem(TOKEN_KEY, t); setToken(t) }
-  const onLogout = () => { localStorage.removeItem(TOKEN_KEY); setToken(null) }
-  return token ? <Home token={token} onLogout={onLogout} /> : <Login onLogin={onLogin} />
+  const [page, setPage] = useState('dashboard');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [globalSearch, setGlobalSearch] = useState('');
+  const [pickers, setPickers] = useState({
+    dealers: [], models: [], customers: [], cardTypes: [], programs: [], cvdvs: []
+  });
+  const [ssoUser, setSsoUser] = useState(null);
+
+  const loadPickers = async () => {
+    try {
+      const p = await apiGet('/api/ops/pickers');
+      setPickers(p);
+    } catch {}
+  };
+
+  useEffect(() => {
+    loadPickers();
+    if (getSsoToken()) {
+      apiGet('/api/me', true).then(setSsoUser).catch(() => setSsoUser(null));
+    }
+  }, []);
+
+  const navigate = (nextPage) => {
+    setPage(nextPage);
+    setSidebarOpen(false);
+    loadPickers();
+  };
+
+  const sections = ['Vận hành', 'Dịch vụ & Xưởng', 'Loyalty & Thẻ', 'DMS & Báo cáo', 'HTC Web/Tablet', 'Hệ thống'];
+
+  return (
+    <div className="app-shell">
+      <div className={`sidebar-backdrop ${sidebarOpen ? 'open' : ''}`} onClick={() => setSidebarOpen(false)} />
+
+      <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
+        <div className="sidebar-brand">
+          <div>
+            <div className="brand-title">📱 MiniMobile</div>
+            <div className="brand-sub">HyundaiMe &amp; DMS Portal (23 Actions)</div>
+          </div>
+        </div>
+
+        <nav className="sidebar-nav" aria-label="Điều hướng chính">
+          {sections.map(sec => (
+            <React.Fragment key={sec}>
+              <div className="nav-section">{sec}</div>
+              {NAV_ITEMS.filter(n => n.section === sec).map(item => (
+                <a
+                  key={item.id}
+                  href={`#${item.id}`}
+                  className={page === item.id ? 'active' : ''}
+                  onClick={e => { e.preventDefault(); navigate(item.id); }}
+                >
+                  <span>{item.icon}</span>
+                  <span>{item.label}</span>
+                </a>
+              ))}
+            </React.Fragment>
+          ))}
+        </nav>
+
+        <div className="sidebar-footer">
+          <div>Gateway: <b>HTC.TV.MobileApp.API</b></div>
+          <div style={{ opacity: 0.85, marginTop: 2 }}>
+            {ssoUser ? `SSO: ${ssoUser.name}` : 'Chế độ Gateway trực tiếp'}
+          </div>
+        </div>
+      </aside>
+
+      <div className="main-wrap">
+        <header className="topbar">
+          <div className="topbar-left">
+            <button type="button" className="menu-btn" onClick={() => setSidebarOpen(o => !o)} aria-label="Mở menu">☰</button>
+            <div className="global-search">
+              <span className="search-ic">🔍</span>
+              <input
+                placeholder="Tìm nhanh tên KH, biển số, mã phiếu, VIN..."
+                value={globalSearch}
+                onChange={e => setGlobalSearch(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="topbar-right">
+            <span className="badge ok">Gateway API Ready</span>
+            <button type="button" className="ghost sm" onClick={() => navigate('sso-gateway')}>
+              {ssoUser ? `👤 ${ssoUser.name}` : '🔑 Cấu hình / SSO'}
+            </button>
+          </div>
+        </header>
+
+        <main className="page-content">
+          {page === 'dashboard' && <DashboardPage onNavigate={navigate} globalSearch={globalSearch} />}
+          {page === 'appointments' && <AppointmentsPage pickers={pickers} globalSearch={globalSearch} />}
+          {page === 'memberships' && <MembershipRegisterPage pickers={pickers} globalSearch={globalSearch} />}
+          {page === 'service-ops' && <ServiceOpsPage pickers={pickers} globalSearch={globalSearch} />}
+          {page === 'loyalty' && <LoyaltyPage pickers={pickers} globalSearch={globalSearch} />}
+          {page === 'sales-reports' && <SalesReportsPage pickers={pickers} globalSearch={globalSearch} />}
+          {page === 'showroom' && <ShowroomWebPage globalSearch={globalSearch} />}
+          {page === 'sso-gateway' && <SsoGatewayPage onSsoChange={setSsoUser} />}
+        </main>
+      </div>
+    </div>
+  );
 }
