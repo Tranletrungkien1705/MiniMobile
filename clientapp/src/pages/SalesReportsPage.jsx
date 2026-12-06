@@ -43,8 +43,15 @@ const EMPTY_DEAL = {
  * @param {string} props.globalSearch Từ khóa lọc nhanh từ Topbar
  * @returns {JSX.Element}
  */
-export default function SalesReportsPage({ pickers, globalSearch }) {
-  const [tab, setTab] = useState('deals');
+export default function SalesReportsPage({ pickers, globalSearch, activeTab, onTabChange }) {
+  const [tab, setLocalTab] = useState(activeTab || 'deals');
+  useEffect(() => {
+    if (activeTab && activeTab !== tab) setLocalTab(activeTab);
+  }, [activeTab]);
+  const setTab = (next) => {
+    setLocalTab(next);
+    onTabChange?.(next);
+  };
   const [deals, setDeals] = useState([]);
   const [dealForm, setDealForm] = useState(EMPTY_DEAL);
   const [editingId, setEditingId] = useState(null);

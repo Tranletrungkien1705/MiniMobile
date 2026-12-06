@@ -44,8 +44,15 @@ const EMPTY_PROG = {
  * @param {string} props.globalSearch Từ khóa lọc nhanh từ Topbar
  * @returns {JSX.Element}
  */
-export default function LoyaltyPage({ pickers, globalSearch }) {
-  const [tab, setTab] = useState('cards');
+export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabChange }) {
+  const [tab, setLocalTab] = useState(activeTab || 'cards');
+  useEffect(() => {
+    if (activeTab && activeTab !== tab) setLocalTab(activeTab);
+  }, [activeTab]);
+  const setTab = (next) => {
+    setLocalTab(next);
+    onTabChange?.(next);
+  };
   const [cards, setCards] = useState([]);
   const [points, setPoints] = useState([]);
   const [expPoints, setExpPoints] = useState([]);

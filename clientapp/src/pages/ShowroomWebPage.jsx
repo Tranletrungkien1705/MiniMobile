@@ -11,8 +11,15 @@ import DataTable from '../components/DataTable';
  * @param {string} props.globalSearch Từ khóa lọc nhanh từ Topbar
  * @returns {JSX.Element}
  */
-export default function ShowroomWebPage({ globalSearch }) {
-  const [tab, setTab] = useState('cars');
+export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }) {
+  const [tab, setLocalTab] = useState(activeTab || 'cars');
+  useEffect(() => {
+    if (activeTab && activeTab !== tab) setLocalTab(activeTab);
+  }, [activeTab]);
+  const setTab = (next) => {
+    setLocalTab(next);
+    onTabChange?.(next);
+  };
   const [webNews, setWebNews] = useState([]);
   const [tabletNews, setTabletNews] = useState([]);
   const [areaFees, setAreaFees] = useState([]);

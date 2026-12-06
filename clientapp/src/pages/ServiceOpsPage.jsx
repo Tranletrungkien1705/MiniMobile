@@ -51,8 +51,15 @@ const EMPTY_RO = {
  * @param {string} props.globalSearch Từ khóa lọc nhanh từ Topbar
  * @returns {JSX.Element}
  */
-export default function ServiceOpsPage({ pickers, globalSearch }) {
-  const [tab, setTab] = useState('ro-crud');
+export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTabChange }) {
+  const [tab, setLocalTab] = useState(activeTab || 'ro-crud');
+  useEffect(() => {
+    if (activeTab && activeTab !== tab) setLocalTab(activeTab);
+  }, [activeTab]);
+  const setTab = (next) => {
+    setLocalTab(next);
+    onTabChange?.(next);
+  };
   const [ros, setRos] = useState([]);
   const [roForm, setRoForm] = useState(EMPTY_RO);
   const [q, setQ] = useState('');
