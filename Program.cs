@@ -67,6 +67,15 @@ using (var scope = app.Services.CreateScope())
 
 app.UseFleetObs();
 FleetObs.ReportLicense(ssoAuthority, "minimobile");
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Path.Equals("/index.html", StringComparison.OrdinalIgnoreCase))
+    {
+        ctx.Response.Redirect("/" + ctx.Request.QueryString.Value, permanent: true);
+        return;
+    }
+    await next();
+});
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseAuthentication();
@@ -144,6 +153,7 @@ app.MapGet("/api/home", async (ClaimsPrincipal u, IHttpClientFactory hf) =>
 }).RequireAuthorization();
 
 app.MapControllers();
+app.MapFallbackToFile("index.html");
 
 app.Run();
 
