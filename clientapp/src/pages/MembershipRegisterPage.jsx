@@ -323,6 +323,10 @@ export default function MembershipRegisterPage({ pickers, globalSearch, onNaviga
           <h1>Quản lý &amp; Phê duyệt Đăng ký Hội viên</h1>
           <div className="provenance">Tiếp nhận hồ sơ đăng ký Hyundai Me · Thẩm định giấy tờ · Phê duyệt &amp; Đồng bộ sang hệ thống DMS</div>
         </div>
+        <div className="toolbar-group">
+          <a className="btn ghost sm" href="/api/v1/export/mobile.xlsx">Xuất Excel (.xlsx)</a>
+          <a className="btn ghost sm" href="/api/v1/export/mobile.pdf" target="_blank" rel="noreferrer">In / Tải PDF</a>
+        </div>
       </div>
 
       {flash && (

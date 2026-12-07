@@ -338,6 +338,8 @@ export default function App() {
                   aria-label="Tìm kiếm toàn cục"
                 />
               </div>
+              <a className="btn ghost xs" href="/api/v1/export/mobile.xlsx">Xuất Excel (.xlsx)</a>
+              <a className="btn ghost xs" href="/api/v1/export/mobile.pdf" target="_blank" rel="noreferrer">In / Tải PDF</a>
               <span className="badge success hm-gw-badge">Hệ thống sẵn sàng</span>
             </div>
           </div>

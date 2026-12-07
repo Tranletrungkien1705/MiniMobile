@@ -36,6 +36,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 builder.Services.AddAuthorization();
 builder.Services.AddHttpClient();
 builder.Services.AddFleetObs();
+builder.Services.AddScoped<IMobileExportService, MobileExportService>();
 
 // Hỗ trợ cả PostgreSQL (Neon/Render qua CONNECTION_STRING) và SQLite fallback
 var connStr = Environment.GetEnvironmentVariable("CONNECTION_STRING")

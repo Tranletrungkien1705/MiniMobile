@@ -103,3 +103,36 @@ export function stripHtmlErr(msg) {
   if (!msg) return '';
   return String(msg).replace(/<br\s*\/?>/gi, ' | ').replace(/<[^>]+>/g, '');
 }
+
+export const exportMobileExcelUrl = () => '/api/v1/export/mobile.xlsx';
+export const exportMobilePdfUrl = () => '/api/v1/export/mobile.pdf';
+
+export async function exportTable(format, { title, subtitle, fileName, columns, rows }) {
+  const ext = format === 'pdf' ? 'pdf' : 'xlsx';
+  const res = await fetch(`/api/v1/export/table.${ext}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title,
+      subtitle,
+      fileName,
+      columns: (columns || []).map(c => ({ key: c.key, label: c.label, align: c.align || '' })),
+      rows: rows || []
+    })
+  });
+  if (!res.ok) throw new Error(`Xuất ${ext.toUpperCase()} thất bại (${res.status})`);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  if (ext === 'pdf') {
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } else {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${fileName || 'MiniMobile-Bang'}.${ext}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+}

@@ -554,6 +554,10 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
           <h1>Quản lý Xưởng Dịch vụ &amp; Bảo dưỡng</h1>
           <div className="provenance">Điều phối lệnh sửa chữa (RO) · Nhắc bảo dưỡng định kỳ · Bảo hành bảo hiểm · Đánh giá chất lượng dịch vụ</div>
         </div>
+        <div className="toolbar-group">
+          <a className="btn ghost sm" href="/api/v1/export/mobile.xlsx">Xuất Excel (.xlsx)</a>
+          <a className="btn ghost sm" href="/api/v1/export/mobile.pdf" target="_blank" rel="noreferrer">In / Tải PDF</a>
+        </div>
       </div>
 
       {flash && (

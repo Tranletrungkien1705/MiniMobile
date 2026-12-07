@@ -432,6 +432,10 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
           <h1>Hợp đồng Bán xe &amp; Báo cáo Điều hành</h1>
           <div className="provenance">Quản lý hợp đồng giao xe khách hàng và bộ 14 báo cáo điều hành DMS &amp; Loyalty</div>
         </div>
+        <div className="toolbar-group">
+          <a className="btn ghost sm" href="/api/v1/export/mobile.xlsx">Xuất Excel (.xlsx)</a>
+          <a className="btn ghost sm" href="/api/v1/export/mobile.pdf" target="_blank" rel="noreferrer">In / Tải PDF</a>
+        </div>
       </div>
 
       {flash && (

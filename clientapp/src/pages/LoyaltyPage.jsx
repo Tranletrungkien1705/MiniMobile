@@ -580,6 +580,10 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
           <h1>Quản lý Thẻ hội viên, Điểm thưởng &amp; Ưu đãi</h1>
           <div className="provenance">Phát hành thẻ · Tích/đổi điểm · Theo dõi điểm sắp hết hạn · Chính sách ưu đãi &amp; Xét hạng tự động</div>
         </div>
+        <div className="toolbar-group">
+          <a className="btn ghost sm" href="/api/v1/export/mobile.xlsx">Xuất Excel (.xlsx)</a>
+          <a className="btn ghost sm" href="/api/v1/export/mobile.pdf" target="_blank" rel="noreferrer">In / Tải PDF</a>
+        </div>
       </div>
 
       {flash && (

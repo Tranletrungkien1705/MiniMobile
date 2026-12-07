@@ -444,10 +444,14 @@ export default function DashboardPage({ onNavigate, globalSearch }) {
             Theo dõi trực tiếp lịch hẹn dịch vụ, phê duyệt hội viên, lệnh sửa chữa xưởng và hệ sinh thái đại lý Hyundai
           </div>
         </div>
-        <button type="button" className="btn ghost" onClick={load} disabled={busy}>
-          <Icon name="chart" size={15} />
-          <span>{busy ? 'Đang làm mới...' : 'Làm mới KPI'}</span>
-        </button>
+        <div className="toolbar-group">
+          <a className="btn ghost sm" href="/api/v1/export/mobile.xlsx">Xuất Excel (.xlsx)</a>
+          <a className="btn ghost sm" href="/api/v1/export/mobile.pdf" target="_blank" rel="noreferrer">In / Tải PDF</a>
+          <button type="button" className="btn ghost sm" onClick={load} disabled={busy}>
+            <Icon name="chart" size={15} />
+            <span>{busy ? 'Đang làm mới...' : 'Làm mới KPI'}</span>
+          </button>
+        </div>
       </div>
 
       {flash && (

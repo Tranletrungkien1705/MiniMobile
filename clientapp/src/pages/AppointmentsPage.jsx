@@ -297,9 +297,13 @@ export default function AppointmentsPage({ pickers, globalSearch, onNavigate }) 
           <h1>Quản lý Đặt hẹn Dịch vụ</h1>
           <div className="provenance">Tiếp nhận lịch hẹn khách hàng · Xác nhận lịch hẹn · Phân công cố vấn dịch vụ &amp; Chuyển sang xưởng RO</div>
         </div>
-        <button type="button" className="ghost" onClick={() => setShowConfirmedPanel(v => !v)}>
-          {showConfirmedPanel ? 'Ẩn tra cứu lịch đã xác nhận' : 'Tra cứu lịch hẹn đã xác nhận'}
-        </button>
+        <div className="toolbar-group">
+          <a className="btn ghost sm" href="/api/v1/export/mobile.xlsx">Xuất Excel (.xlsx)</a>
+          <a className="btn ghost sm" href="/api/v1/export/mobile.pdf" target="_blank" rel="noreferrer">In / Tải PDF</a>
+          <button type="button" className="ghost sm" onClick={() => setShowConfirmedPanel(v => !v)}>
+            {showConfirmedPanel ? 'Ẩn tra cứu lịch đã xác nhận' : 'Tra cứu lịch hẹn đã xác nhận'}
+          </button>
+        </div>
       </div>
 
       {flash && (
