@@ -23,6 +23,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
     /// </summary>
     /// <returns>Đối tượng JSON chứa <c>kpis</c>, <c>opsVolumeSeries</c>, <c>cardRankBreakdown</c>, <c>pendingApps</c>, <c>pendingRegs</c> và <c>recentRos</c>.</returns>
     [HttpGet("dashboard")]
+    [HttpGet("/api/v1/dashboard")]
     public async Task<IActionResult> GetDashboard()
     {
         var apps = await db.SerApps.AsNoTracking().ToListAsync();

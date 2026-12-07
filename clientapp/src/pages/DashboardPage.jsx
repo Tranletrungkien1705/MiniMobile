@@ -437,14 +437,16 @@ export default function DashboardPage({ onNavigate, globalSearch }) {
 
   return (
     <div>
+      {/* port 1:1 Index.cshtml — 2019.3.HTC.TV.MobileApp/Dev/ERP.HTCMobile.Web/Views/Home/Index.cshtml */}
       <div className="page-header">
         <div>
-          <h1>Tổng quan Điều hành Dịch vụ &amp; Hội viên</h1>
+          <h1>Tổng quan Điều hành Dịch vụ &amp; Hội viên <span className="pill" style={{ fontSize: 11, marginLeft: 8 }}>port 1:1 Index.cshtml</span></h1>
           <div className="provenance">
             Theo dõi trực tiếp lịch hẹn dịch vụ, phê duyệt hội viên, lệnh sửa chữa xưởng và hệ sinh thái đại lý Hyundai
           </div>
         </div>
         <div className="toolbar-group">
+          <a className="btn ghost sm" href="/screens/index.html">Cổng WebAPI (Index 1:1)</a>
           <a className="btn ghost sm" href="/api/v1/export/mobile.xlsx">Xuất Excel (.xlsx)</a>
           <a className="btn ghost sm" href="/api/v1/export/mobile.pdf" target="_blank" rel="noreferrer">In / Tải PDF</a>
           <button type="button" className="btn ghost sm" onClick={load} disabled={busy}>
