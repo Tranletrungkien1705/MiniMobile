@@ -108,6 +108,10 @@ export default function SsoGatewayPage({ onSsoChange }) {
           <h1>Cấu hình Kết nối &amp; Đăng nhập SSO</h1>
           <div className="provenance">Quản lý thông tin xác thực đồng bộ DMS, phiên đăng nhập tập trung SSO và nhật ký kết nối dịch vụ</div>
         </div>
+        <div className="toolbar-group">
+          <a className="btn ghost sm" href="/api/v1/export/mobile.xlsx">Xuất Excel (.xlsx)</a>
+          <a className="btn ghost sm" href="/api/v1/export/mobile.pdf" target="_blank" rel="noreferrer">In / Tải PDF</a>
+        </div>
       </div>
 
       {flash && (
@@ -170,7 +174,6 @@ export default function SsoGatewayPage({ onSsoChange }) {
         </div>
         <DataTable
           rows={logs}
-          pageSize={8}
           onRowClick={setDrawerLog}
           columns={[
             { key: 'Id', label: 'Mã log', render: r => <b className="mono">{r.Id}</b> },

@@ -233,6 +233,7 @@ public static class Seeder
         SeedShowroomAndNews(db);
         SeedWarrantyAndCsat(db);
         SeedEnterpriseMastersAndGarage(db);
+        SeedWave23AndMobilePlatform(db);
         db.SaveChanges();
     }
 
@@ -942,11 +943,11 @@ public static class Seeder
         var modelSeeds = new HtcWebProductEntity[]
         {
             new() { CategoryId = 1, CategoryName = "SUV", Name = "Hyundai Tucson", ModelCode = "TUCSON", Slogan = "Khai mở giới hạn", ShortDescription = "SUV hạng C với công nghệ Hyundai SmartSense", Image = "/images/cars/tucson.png", Thumbnail = "/images/cars/tucson-thumb.png", Catalog = "/catalogs/tucson.pdf", CreateDateTime = "2026-01-01 00:00:00", LogLUDateTime = "2026-09-15 08:00:00", FlagActive = 1, HasTestDrive = 1 },
-            new() { CategoryId = 1, CategoryName = "SUV", Name = "Hyundai Santa Fe", ModelCode = "SANTAFE", Slogan = "Sống trọn đam mê", ShortDescription = "SUV 7 chỗ cao cấp thế hệ mới", Image = "/images/cars/santafe.png", Thumbnail = "/images/cars/santafe-thumb.png", Catalog = "/catalogs/santafe.pdf", CreateDateTime = "2026-01-01 00:00:00", LogLUDateTime = "2026-09-15 08:00:00", FlagActive = 1, HasTestDrive = 1 },
-            new() { CategoryId = 1, CategoryName = "SUV", Name = "Hyundai Creta", ModelCode = "CRETA", Slogan = "Tâm điểm mọi ánh nhìn", ShortDescription = "B-SUV đô thị trẻ trung trang bị an toàn toàn diện", Image = "/images/cars/creta.png", Thumbnail = "/images/cars/creta-thumb.png", Catalog = "/catalogs/creta.pdf", CreateDateTime = "2026-01-01 00:00:00", LogLUDateTime = "2026-09-15 08:00:00", FlagActive = 1, HasTestDrive = 1 },
-            new() { CategoryId = 2, CategoryName = "Sedan", Name = "Hyundai Accent", ModelCode = "ACCENT", Slogan = "Khởi đầu chuẩn mực mới", ShortDescription = "Sedan hạng B bán chạy hàng đầu phân khúc", Image = "/images/cars/accent.png", Thumbnail = "/images/cars/accent-thumb.png", Catalog = "/catalogs/accent.pdf", CreateDateTime = "2026-01-01 00:00:00", LogLUDateTime = "2026-09-15 08:00:00", FlagActive = 1, HasTestDrive = 1 },
-            new() { CategoryId = 1, CategoryName = "SUV", Name = "Hyundai Palisade", ModelCode = "PALISADE", Slogan = "Định chuẩn thượng lưu", ShortDescription = "SUV cỡ lớn đầu bảng 6/7 chỗ ngồi đẳng cấp", Image = "/images/cars/palisade.png", Thumbnail = "/images/cars/palisade-thumb.png", Catalog = "/catalogs/palisade.pdf", CreateDateTime = "2026-01-01 00:00:00", LogLUDateTime = "2026-09-15 08:00:00", FlagActive = 1, HasTestDrive = 1 },
-            new() { CategoryId = 4, CategoryName = "Xe điện (EV)", Name = "Hyundai IONIQ 5", ModelCode = "IONIQ5", Slogan = "Tương lai chuyển động", ShortDescription = "Xe thuần điện nền tảng E-GMP sạc siêu nhanh 800V", Image = "/images/cars/ioniq5.png", Thumbnail = "/images/cars/ioniq5-thumb.png", Catalog = "/catalogs/ioniq5.pdf", CreateDateTime = "2026-01-01 00:00:00", LogLUDateTime = "2026-09-15 08:00:00", FlagActive = 1, HasTestDrive = 1 },
+            new() { CategoryId = 1, CategoryName = "SUV", Name = "Hyundai Santa Fe", ModelCode = "SANTAFE", FuelType = "HEV", BaseWarrantyYears = 5, BaseWarrantyKm = 100000, Slogan = "Sống trọn đam mê", ShortDescription = "SUV 7 chỗ cao cấp thế hệ mới", Image = "/images/cars/santafe.png", Thumbnail = "/images/cars/santafe-thumb.png", Catalog = "/catalogs/santafe.pdf", CreateDateTime = "2026-01-01 00:00:00", LogLUDateTime = "2026-09-15 08:00:00", FlagActive = 1, HasTestDrive = 1 },
+            new() { CategoryId = 1, CategoryName = "SUV", Name = "Hyundai Creta", ModelCode = "CRETA", FuelType = "ICE", Slogan = "Tâm điểm mọi ánh nhìn", ShortDescription = "B-SUV đô thị trẻ trung trang bị an toàn toàn diện", Image = "/images/cars/creta.png", Thumbnail = "/images/cars/creta-thumb.png", Catalog = "/catalogs/creta.pdf", CreateDateTime = "2026-01-01 00:00:00", LogLUDateTime = "2026-09-15 08:00:00", FlagActive = 1, HasTestDrive = 1 },
+            new() { CategoryId = 2, CategoryName = "Sedan", Name = "Hyundai Accent", ModelCode = "ACCENT", FuelType = "ICE", Slogan = "Khởi đầu chuẩn mực mới", ShortDescription = "Sedan hạng B bán chạy hàng đầu phân khúc", Image = "/images/cars/accent.png", Thumbnail = "/images/cars/accent-thumb.png", Catalog = "/catalogs/accent.pdf", CreateDateTime = "2026-01-01 00:00:00", LogLUDateTime = "2026-09-15 08:00:00", FlagActive = 1, HasTestDrive = 1 },
+            new() { CategoryId = 1, CategoryName = "SUV", Name = "Hyundai Palisade", ModelCode = "PALISADE", FuelType = "ICE", Slogan = "Định chuẩn thượng lưu", ShortDescription = "SUV cỡ lớn đầu bảng 6/7 chỗ ngồi đẳng cấp", Image = "/images/cars/palisade.png", Thumbnail = "/images/cars/palisade-thumb.png", Catalog = "/catalogs/palisade.pdf", CreateDateTime = "2026-01-01 00:00:00", LogLUDateTime = "2026-09-15 08:00:00", FlagActive = 1, HasTestDrive = 1 },
+            new() { CategoryId = 4, CategoryName = "Xe điện (EV)", Name = "Hyundai IONIQ 5", ModelCode = "IONIQ5", FuelType = "BEV", BaseWarrantyYears = 8, BaseWarrantyKm = 160000, Slogan = "Tương lai chuyển động", ShortDescription = "Xe thuần điện nền tảng E-GMP sạc siêu nhanh 800V", Image = "/images/cars/ioniq5.png", Thumbnail = "/images/cars/ioniq5-thumb.png", Catalog = "/catalogs/ioniq5.pdf", CreateDateTime = "2026-01-01 00:00:00", LogLUDateTime = "2026-09-15 08:00:00", FlagActive = 1, HasTestDrive = 1 },
             new() { CategoryId = 3, CategoryName = "MPV", Name = "Hyundai Custin", ModelCode = "CUSTO", Slogan = "Tiện nghi xứng tầm doanh nhân", ShortDescription = "MPV cỡ trung cửa trượt điện, ghế thương gia hàng 2", Image = "/images/cars/custin.png", Thumbnail = "/images/cars/custin-thumb.png", Catalog = "/catalogs/custin.pdf", CreateDateTime = "2026-01-01 00:00:00", LogLUDateTime = "2026-09-15 08:00:00", FlagActive = 1, HasTestDrive = 1 },
             new() { CategoryId = 3, CategoryName = "MPV", Name = "Hyundai Stargazer X", ModelCode = "STARGAZER", Slogan = "Bùng nổ chất riêng", ShortDescription = "MPV lai SUV 7 chỗ thực dụng cho gia đình Việt", Image = "/images/cars/stargazer.png", Thumbnail = "/images/cars/stargazer-thumb.png", Catalog = "/catalogs/stargazer.pdf", CreateDateTime = "2026-01-01 00:00:00", LogLUDateTime = "2026-09-15 08:00:00", FlagActive = 1, HasTestDrive = 1 },
             new() { CategoryId = 2, CategoryName = "Sedan", Name = "Hyundai Elantra", ModelCode = "ELANTRA", Slogan = "Bản lĩnh tiên phong", ShortDescription = "Sedan hạng C thiết kế thể thao Sensuous Sportiness", Image = "/images/cars/elantra.png", Thumbnail = "/images/cars/elantra-thumb.png", Catalog = "/catalogs/elantra.pdf", CreateDateTime = "2026-01-01 00:00:00", LogLUDateTime = "2026-09-15 08:00:00", FlagActive = 1, HasTestDrive = 1 }
@@ -963,7 +964,7 @@ public static class Seeder
         if (addedProducts) db.SaveChanges();
 
         var carByCode = db.HtcWebProducts.AsNoTracking()
-            .GroupBy(x => x.ModelCode)
+            .GroupBy(x => x.ModelCode ?? "")
             .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
 
         // Versions
@@ -996,7 +997,7 @@ public static class Seeder
         if (addedVers) db.SaveChanges();
 
         var verByName = db.HtcWebVersions.AsNoTracking()
-            .GroupBy(x => x.VersionName)
+            .GroupBy(x => x.VersionName ?? "")
             .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
 
         // Properties
@@ -1281,5 +1282,236 @@ public static class Seeder
         };
         foreach (var cmp in campaigns)
             if (existingPush.Add(cmp.CampaignCode)) db.PushCampaigns.Add(cmp);
+    }
+
+    private static void SeedWave23AndMobilePlatform(AppDbContext db)
+    {
+        var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        var ioniq = db.HtcWebProducts.FirstOrDefault(p => p.ModelCode == "IONIQ5");
+        if (ioniq != null && string.IsNullOrWhiteSpace(ioniq.FuelType) || (ioniq != null && ioniq.FuelType != "BEV"))
+        {
+            ioniq.FuelType = "BEV";
+            ioniq.BaseWarrantyYears = 8;
+            ioniq.BaseWarrantyKm = 160000;
+        }
+        var sf = db.HtcWebProducts.FirstOrDefault(p => p.ModelCode == "SANTAFE");
+        if (sf != null && sf.FuelType != "HEV") sf.FuelType = "HEV";
+
+        var existingParams = db.MstParams.Select(x => x.ParamCode).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var pr in new MstParamEntity[]
+        {
+            new() { ParamCode = "UNITPOINTTOMONEY", ParamGroup = "LOYALTY", ParamValue = "1000", DataType = "NUMBER", Description = "Số tiền quy đổi cho 1 điểm thưởng (VNĐ/điểm)", FlagActive = "1" },
+            new() { ParamCode = "MIN_REDEEM_POINTS", ParamGroup = "LOYALTY", ParamValue = "50", DataType = "NUMBER", Description = "Số điểm tối thiểu mỗi lần tiêu điểm", FlagActive = "1" },
+            new() { ParamCode = "BOOKING_SLA_MINUTES", ParamGroup = "WORKSHOP", ParamValue = "30", DataType = "NUMBER", Description = "Thời hạn SLA xác nhận lịch hẹn (phút)", FlagActive = "1" },
+            new() { ParamCode = "CSAT_VOC_THRESHOLD", ParamGroup = "CSKH", ParamValue = "3.0", DataType = "NUMBER", Description = "Ngưỡng sao tự động sinh Ticket VOC khiếu nại", FlagActive = "1" },
+            new() { ParamCode = "EV_STAMP_EXEMPT_UNTIL", ParamGroup = "TAX_2026", ParamValue = "2027-02-28", DataType = "DATE", Description = "Hạn miễn 100% LPTB xe điện BEV theo NĐ 51/2025/NĐ-CP", FlagActive = "1" }
+        })
+        {
+            if (existingParams.Add(pr.ParamCode)) db.MstParams.Add(pr);
+        }
+
+        var existingProv = db.MstProvinces.Select(x => x.ProvinceCode).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var pv in new MstProvinceEntity[]
+        {
+            new() { ProvinceCode = "01", ProvinceName = "Hà Nội", RegionCode = "NORTH", StampDutyRate = 12, RegistrationFee = 20000000m, LegacyProvinceCode = "HN-01", FlagActive = "1" },
+            new() { ProvinceCode = "79", ProvinceName = "TP. Hồ Chí Minh", RegionCode = "SOUTH", StampDutyRate = 10, RegistrationFee = 20000000m, LegacyProvinceCode = "HCM-79", FlagActive = "1" },
+            new() { ProvinceCode = "31", ProvinceName = "Hải Phòng", RegionCode = "NORTH", StampDutyRate = 12, RegistrationFee = 1000000m, LegacyProvinceCode = "HP-31", FlagActive = "1" },
+            new() { ProvinceCode = "48", ProvinceName = "Đà Nẵng", RegionCode = "CENTRAL", StampDutyRate = 10, RegistrationFee = 1000000m, LegacyProvinceCode = "DN-48", FlagActive = "1" },
+            new() { ProvinceCode = "92", ProvinceName = "Cần Thơ", RegionCode = "SOUTH", StampDutyRate = 10, RegistrationFee = 1000000m, LegacyProvinceCode = "CT-92", FlagActive = "1" },
+            new() { ProvinceCode = "75", ProvinceName = "Đồng Nai", RegionCode = "SOUTH", StampDutyRate = 10, RegistrationFee = 1000000m, LegacyProvinceCode = "DNa-75", FlagActive = "1" }
+        })
+        {
+            if (existingProv.Add(pv.ProvinceCode)) db.MstProvinces.Add(pv);
+        }
+
+        var existingSv = db.MstServiceCatalogs.Select(x => x.SerID).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var sv in new MstServiceCatalogEntity[]
+        {
+            new() { SerID = "SV-PM10K", ServiceName = "Bảo dưỡng định kỳ cấp 10.000 km", ROType = "BDD", ModelCode = "ALL", StandardHours = 1.5, LaborUnitPrice = 420000m, VatRate = 10, MaintenanceKmMilestone = 10000, FlagActive = "1" },
+            new() { SerID = "SV-PM20K", ServiceName = "Bảo dưỡng định kỳ cấp 20.000 km", ROType = "BDD", ModelCode = "ALL", StandardHours = 2.5, LaborUnitPrice = 480000m, VatRate = 10, MaintenanceKmMilestone = 20000, FlagActive = "1" },
+            new() { SerID = "SV-BRAKE", ServiceName = "Bảo dưỡng & thay má phanh 4 bánh", ROType = "SCC", ModelCode = "ALL", StandardHours = 1.8, LaborUnitPrice = 550000m, VatRate = 10, MaintenanceKmMilestone = 30000, FlagActive = "1" },
+            new() { SerID = "SV-ALIGN", ServiceName = "Cân chỉnh góc đặt bánh xe 3D", ROType = "SCC", ModelCode = "TUCSON", StandardHours = 1.0, LaborUnitPrice = 650000m, VatRate = 10, MaintenanceKmMilestone = 20000, FlagActive = "1" },
+            new() { SerID = "SV-EVCHK", ServiceName = "Kiểm tra hệ thống pin cao áp & ICCU", ROType = "BDD", ModelCode = "IONIQ5", StandardHours = 1.5, LaborUnitPrice = 750000m, VatRate = 10, MaintenanceKmMilestone = 15000, FlagActive = "1" },
+            new() { SerID = "SV-PAINT", ServiceName = "Sơn dặm cản trước chuẩn gốc nước", ROType = "SCD", ModelCode = "ALL", StandardHours = 4.0, LaborUnitPrice = 450000m, VatRate = 10, MaintenanceKmMilestone = 0, FlagActive = "1" }
+        })
+        {
+            if (existingSv.Add(sv.SerID)) db.MstServiceCatalogs.Add(sv);
+        }
+
+        var existingParts = db.MstPartCatalogs.Select(x => x.PartID).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var pt in new MstPartCatalogEntity[]
+        {
+            new() { PartID = "PT-OIL-5W30", PartName = "Dầu động cơ tổng hợp Hyundai 5W30 (4L)", PartGroup = "Dầu nhớt", Unit = "Can", UnitPrice = 920000m, VatRate = 10, MinStockThreshold = 20, WarrantyMonths = 6, FlagActive = "1" },
+            new() { PartID = "PT-FILT-OIL", PartName = "Lọc dầu động cơ chính hãng", PartGroup = "Lọc định kỳ", Unit = "Cái", UnitPrice = 240000m, VatRate = 10, MinStockThreshold = 30, WarrantyMonths = 6, FlagActive = "1" },
+            new() { PartID = "PT-FILT-AC", PartName = "Lọc gió điều hòa than hoạt tính", PartGroup = "Lọc định kỳ", Unit = "Cái", UnitPrice = 410000m, VatRate = 10, MinStockThreshold = 15, WarrantyMonths = 6, FlagActive = "1" },
+            new() { PartID = "PT-PAD-FR", PartName = "Bộ má phanh trước Smartstream", PartGroup = "Hệ thống phanh", Unit = "Bộ", UnitPrice = 1850000m, VatRate = 10, MinStockThreshold = 10, WarrantyMonths = 12, FlagActive = "1" },
+            new() { PartID = "PT-TPMS-01", PartName = "Cảm biến áp suất lốp TPMS chính hãng", PartGroup = "Điện - Cảm biến", Unit = "Cái", UnitPrice = 1320000m, VatRate = 10, MinStockThreshold = 8, WarrantyMonths = 24, FlagActive = "1" },
+            new() { PartID = "PT-WIPER", PartName = "Cặp gạt mưa trước AeroBlade", PartGroup = "Phụ tùng nhanh", Unit = "Bộ", UnitPrice = 690000m, VatRate = 10, MinStockThreshold = 25, WarrantyMonths = 6, FlagActive = "1" }
+        })
+        {
+            if (existingParts.Add(pt.PartID)) db.MstPartCatalogs.Add(pt);
+        }
+
+        var existingDev = db.MobDevices.Select(x => x.DeviceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var dv in new MobDeviceRegistryEntity[]
+        {
+            new() { DeviceId = "DEV-HN01-IP15-01", UserCode = "CVDV01", DealerCode = "HTC.HN01", CustomerMobile = "0981112201", Platform = "IOS", OsVersion = "iOS 18.2", AppVersion = "4.8.2", DeviceModel = "iPhone 15 Pro", PushToken = "apns_tk_hn01_001", MdmStatus = "ACTIVE", LastSeenAt = now, RegisteredAt = "2026-09-01 08:00:00" },
+            new() { DeviceId = "DEV-HN01-IPAD-02", UserCode = "SHOWROOM.HN01", DealerCode = "HTC.HN01", Platform = "IPADOS", OsVersion = "iPadOS 18.1", AppVersion = "4.8.2", DeviceModel = "iPad Pro M4 11\"", PushToken = "apns_tk_ipad_002", MdmStatus = "ACTIVE", LastSeenAt = now, RegisteredAt = "2026-09-03 09:00:00" },
+            new() { DeviceId = "DEV-HCM01-S24U-03", UserCode = "CVDV02", DealerCode = "HTC.HCM01", CustomerMobile = "0981112202", Platform = "ANDROID", OsVersion = "Android 15", AppVersion = "4.8.2", DeviceModel = "Galaxy S24 Ultra", PushToken = "fcm_tk_hcm01_003", MdmStatus = "ACTIVE", LastSeenAt = now, RegisteredAt = "2026-09-05 10:00:00" },
+            new() { DeviceId = "DEV-HN02-A55-04", UserCode = "CVDV03", DealerCode = "HTC.HN02", CustomerMobile = "0981112203", Platform = "ANDROID", OsVersion = "Android 14", AppVersion = "4.8.1", DeviceModel = "Galaxy Tab S9 FE", PushToken = "fcm_tk_hn02_004", MdmStatus = "ACTIVE", LastSeenAt = now, RegisteredAt = "2026-09-10 08:30:00" },
+            new() { DeviceId = "DEV-DN01-IP14-05", UserCode = "CVDV04", DealerCode = "HTC.DN01", CustomerMobile = "0981112204", Platform = "IOS", OsVersion = "iOS 17.6", AppVersion = "4.7.9", DeviceModel = "iPhone 14 Plus", PushToken = "apns_tk_dn01_005", MdmStatus = "LOCKED", LastSeenAt = DateTime.Now.AddDays(-2).ToString("yyyy-MM-dd HH:mm:ss"), RegisteredAt = "2026-08-20 11:00:00" },
+            new() { DeviceId = "DEV-HP01-CUS-06", UserCode = "CUS1008", DealerCode = "HTC.HP01", CustomerMobile = "0912889900", Platform = "IOS", OsVersion = "iOS 18.2", AppVersion = "4.8.2", DeviceModel = "iPhone 16 Pro Max", PushToken = "apns_tk_hp01_006", MdmStatus = "ACTIVE", LastSeenAt = now, RegisteredAt = "2026-09-18 14:00:00" }
+        })
+        {
+            if (existingDev.Add(dv.DeviceId)) db.MobDevices.Add(dv);
+        }
+
+        var existingSync = db.MobSyncConflicts.Select(x => x.ConflictCode).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var sc in new MobSyncConflictEntity[]
+        {
+            new() { ConflictCode = "SYNC-CF-001", DeviceId = "DEV-HN01-IP15-01", UserCode = "CVDV01", DealerCode = "HTC.HN01", EntityName = "Ser_RO", RecordKey = "RO-HN01-260919", ClientVersion = 3, ServerVersion = 4, ClientPayloadJson = "{\"StatusCode\":\"INGA\",\"KM\":\"25100\",\"Note\":\"KTV thay lọc gió\"}", ServerPayloadJson = "{\"StatusCode\":\"CEND\",\"KM\":\"25120\",\"Note\":\"Đã nghiệm thu QC\"}", ConflictStatus = "OPEN", CreatedAt = now },
+            new() { ConflictCode = "SYNC-CF-002", DeviceId = "DEV-HCM01-S24U-03", UserCode = "CVDV02", DealerCode = "HTC.HCM01", EntityName = "Ser_App", RecordKey = "HTC.HCM01-260929002", ClientVersion = 1, ServerVersion = 2, ClientPayloadJson = "{\"AppTime\":\"10:30\",\"Status\":\"2\"}", ServerPayloadJson = "{\"AppTime\":\"11:00\",\"Status\":\"3\",\"ConvertedRONo\":\"RO-HCM01-260929\"}", ConflictStatus = "OPEN", CreatedAt = now },
+            new() { ConflictCode = "SYNC-CF-003", DeviceId = "DEV-HN02-A55-04", UserCode = "CVDV03", DealerCode = "HTC.HN02", EntityName = "Cust_VehicleGarage", RecordKey = "RLUA241BBN0001004", ClientVersion = 2, ServerVersion = 3, ClientPayloadJson = "{\"OdometerKm\":19500}", ServerPayloadJson = "{\"OdometerKm\":19800}", ConflictStatus = "RESOLVED_SERVER", ResolvedBy = "Admin HQ", ResolvedAt = now, CreatedAt = DateTime.Now.AddHours(-5).ToString("yyyy-MM-dd HH:mm:ss") },
+            new() { ConflictCode = "SYNC-CF-004", DeviceId = "DEV-HN01-IPAD-02", UserCode = "SHOWROOM.HN01", DealerCode = "HTC.HN01", EntityName = "Crm_Quotation", RecordKey = "QT-2026-0001", ClientVersion = 1, ServerVersion = 2, ClientPayloadJson = "{\"StampDutyRate\":12}", ServerPayloadJson = "{\"StampDutyRate\":0,\"FuelType\":\"BEV\"}", ConflictStatus = "MERGED", ResolvedBy = "CVDV01", ResolvedAt = now, CreatedAt = DateTime.Now.AddDays(-1).ToString("yyyy-MM-dd HH:mm:ss") }
+        })
+        {
+            if (existingSync.Add(sc.ConflictCode)) db.MobSyncConflicts.Add(sc);
+        }
+
+        var existingRel = db.MobAppReleases.Select(x => $"{x.Platform}:{x.VersionName}").ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var rl in new MobAppReleaseEntity[]
+        {
+            new() { Platform = "IOS", VersionName = "4.8.2", BuildNumber = 4820, RolloutPercent = 100, ReleaseStage = "PROD_100", ForceUpdateFlag = false, ReleaseNotes = "Tối ưu đặt hẹn khoang nhanh EM & tích hợp ví điểm QR Loyalty", CrashFreeTargetPct = 99.8, PublishedAt = "2026-09-25 08:00:00" },
+            new() { Platform = "ANDROID", VersionName = "4.8.2", BuildNumber = 4821, RolloutPercent = 75, ReleaseStage = "STAGED_25", ForceUpdateFlag = false, ReleaseNotes = "Nâng cấp cảnh báo triệu hồi VIN tự động & đồng bộ ngoại tuyến", CrashFreeTargetPct = 99.4, PublishedAt = "2026-09-28 10:00:00" },
+            new() { Platform = "IPADOS", VersionName = "4.9.0-rc1", BuildNumber = 4901, RolloutPercent = 25, ReleaseStage = "BETA", ForceUpdateFlag = false, ReleaseNotes = "Showroom Tablet 360° HD + Tính giá lăn bánh 0% LPTB IONIQ 5", CrashFreeTargetPct = 99.5, PublishedAt = "2026-10-02 09:00:00" },
+            new() { Platform = "ANDROID", VersionName = "4.7.9", BuildNumber = 4790, RolloutPercent = 100, ReleaseStage = "PAUSED", ForceUpdateFlag = true, ReleaseNotes = "Bắt buộc nâng cấp lên 4.8.2 để vá lỗi mất kết nối thanh toán", CrashFreeTargetPct = 98.9, PublishedAt = "2026-08-15 08:00:00" }
+        })
+        {
+            if (existingRel.Add($"{rl.Platform}:{rl.VersionName}")) db.MobAppReleases.Add(rl);
+        }
+
+        var existingTel = db.MobCrashTelemetries.Select(x => x.EventCode).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var tl in new MobCrashTelemetryEntity[]
+        {
+            new() { EventCode = "CR-2026-001", Platform = "ANDROID", AppVersion = "4.8.1", DeviceModel = "Galaxy Tab S9 FE", OsVersion = "Android 14", ScreenName = "OfflineRoSyncWorker", ErrorSummary = "TimeoutException khi đồng bộ ảnh hiện trường > 4MB qua 4G yếu", StackTraceShort = "at MiniMobile.Sync.ImageUploader.UploadAsync(line:142)", Severity = "ERROR", Occurrences = 18, AffectedUsers = 7, LatencyMs = 3420, Status = "OPEN", ReportedAt = now },
+            new() { EventCode = "CR-2026-002", Platform = "IOS", AppVersion = "4.7.9", DeviceModel = "iPhone 14 Plus", OsVersion = "iOS 17.6", ScreenName = "LoyaltyQrScanner", ErrorSummary = "AVCaptureSession quyền camera chưa cấp trên iOS 17.6", StackTraceShort = "at LoyaltyQrScanner.startCapture(line:88)", Severity = "WARN", Occurrences = 9, AffectedUsers = 4, LatencyMs = 210, Status = "OPEN", ReportedAt = now },
+            new() { EventCode = "CR-2026-003", Platform = "IPADOS", AppVersion = "4.8.2", DeviceModel = "iPad Pro M4 11\"", OsVersion = "iPadOS 18.1", ScreenName = "Showroom360Viewer", ErrorSummary = "Chuyển góc xoay 360 độ mượt < 40ms/frame", StackTraceShort = "telemetry.fps=60", Severity = "WARN", Occurrences = 2, AffectedUsers = 1, LatencyMs = 38, Status = "RESOLVED", ReportedAt = DateTime.Now.AddDays(-1).ToString("yyyy-MM-dd HH:mm:ss") },
+            new() { EventCode = "CR-2026-004", Platform = "ANDROID", AppVersion = "4.8.2", DeviceModel = "Galaxy S24 Ultra", OsVersion = "Android 15", ScreenName = "BookingSlotPicker", ErrorSummary = "Nạp lịch khoang xưởng P95 < 160ms", StackTraceShort = "telemetry.ok=true", Severity = "WARN", Occurrences = 1, AffectedUsers = 1, LatencyMs = 152, Status = "RESOLVED", ReportedAt = now },
+            new() { EventCode = "CR-2026-005", Platform = "IOS", AppVersion = "4.8.2", DeviceModel = "iPhone 15 Pro", OsVersion = "iOS 18.2", ScreenName = "SupplementOtpModal", ErrorSummary = "HTTP 408 khi gửi OTP duyệt báo giá phát sinh (đã retry OK)", StackTraceShort = "at SupplementApi.verifyOtp(line:54)", Severity = "ERROR", Occurrences = 4, AffectedUsers = 3, LatencyMs = 1850, Status = "OPEN", ReportedAt = now }
+        })
+        {
+            if (existingTel.Add(tl.EventCode)) db.MobCrashTelemetries.Add(tl);
+        }
+
+        var existingGw = db.SysGatewayCallLogs.Select(x => x.TraceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var g in new SysGatewayCallLogEntity[]
+        {
+            new() { TraceId = "GW-TR-9001", Endpoint = "/api/v1/mobile-gateway/field-checkin", Method = "POST", DealerCode = "HTC.HN01", DeviceId = "DEV-HN01-IP15-01", HttpStatus = 200, LatencyMs = 42, PayloadSummary = "Check-in lịch hẹn xe 30G-123.45 tại khoang EM-02", CalledAt = now },
+            new() { TraceId = "GW-TR-9002", Endpoint = "/api/v1/mobile-gateway/field-capture", Method = "POST", DealerCode = "HTC.HCM01", DeviceId = "DEV-HCM01-S24U-03", IdempotencyKey = "IDEM-HCM-001", HttpStatus = 200, LatencyMs = 68, PayloadSummary = "Ghi nhận lái thử IONIQ 5 tại Đông Sài Gòn", CalledAt = now },
+            new() { TraceId = "GW-TR-9003", Endpoint = "/api/AppointmentService/ServiceApp_Get", Method = "POST", DealerCode = "HTC.HN02", DeviceId = "DEV-HN02-A55-04", HttpStatus = 200, LatencyMs = 31, PayloadSummary = "Đồng bộ 14 lịch hẹn dịch vụ xuống máy CVDV", CalledAt = now },
+            new() { TraceId = "GW-TR-9004", Endpoint = "/api/Membership/ReqMemberRegisterSave", Method = "POST", DealerCode = "HTC.HP01", DeviceId = "DEV-HP01-CUS-06", HttpStatus = 200, LatencyMs = 89, PayloadSummary = "Nhận hồ sơ eKYC CCCD từ app Hyundai Me", CalledAt = now },
+            new() { TraceId = "GW-TR-9005", Endpoint = "/api/HtcHmobile/GetCars", Method = "POST", DealerCode = "HTC.HN01", DeviceId = "DEV-HN01-IPAD-02", HttpStatus = 200, LatencyMs = 27, PayloadSummary = "Tải catalog 9 dòng xe & khung hình 360° Showroom Tablet", CalledAt = now }
+        })
+        {
+            if (existingGw.Add(g.TraceId)) db.SysGatewayCallLogs.Add(g);
+        }
+
+        var existingOut = db.SysWebhookOutboxes.Select(x => x.EventCode).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var ob in new SysWebhookOutboxEntity[]
+        {
+            new() { EventCode = "OUT-2026-001", EventType = "RO_PAID_LOYALTY_EARN", TargetChannel = "HYUNDAIME_PUSH", TargetKey = "MEM20260001", PayloadJson = "{\"roNo\":\"RO-HN01-260920\",\"points\":240}", Status = "SENT", RetryCount = 0, CreatedAt = now, SentAt = now },
+            new() { EventCode = "OUT-2026-002", EventType = "MEMBERSHIP_FINISH", TargetChannel = "ZALO_ZNS", TargetKey = "RQMEMRGCS.HCM01.00002", PayloadJson = "{\"cardNo\":\"HTC-SILV-0002\"}", Status = "SENT", RetryCount = 0, CreatedAt = now, SentAt = now },
+            new() { EventCode = "OUT-2026-003", EventType = "SUPPLEMENT_APPROVAL_REQ", TargetChannel = "HYUNDAIME_PUSH", TargetKey = "RO-HN01-261001", PayloadJson = "{\"supplementNo\":\"SUP-2026-001\",\"amount\":1650000}", Status = "PENDING", RetryCount = 0, CreatedAt = now },
+            new() { EventCode = "OUT-2026-004", EventType = "RECALL_VIN_ALERT", TargetChannel = "ZALO_ZNS", TargetKey = "KMHKR81AFNU008866", PayloadJson = "{\"campaign\":\"RC-2026-EV01\"}", Status = "SENT", RetryCount = 1, CreatedAt = now, SentAt = now },
+            new() { EventCode = "OUT-2026-005", EventType = "VOC_SLA_4H_ALERT", TargetChannel = "EMAIL_MANAGER", TargetKey = "VOC-2026-001", PayloadJson = "{\"dealer\":\"HTC.HP01\",\"slaHours\":4}", Status = "PENDING", RetryCount = 0, CreatedAt = now }
+        })
+        {
+            if (existingOut.Add(ob.EventCode)) db.SysWebhookOutboxes.Add(ob);
+        }
+
+        if (!db.SerRoDetails.Any())
+        {
+            db.SerRoDetails.AddRange(
+                new SerRoDetailEntity { ROID = "1001", RONo = "RO-HN01-260919", LineType = "LABOR", ItemCode = "SV-PM10K", ItemName = "Nhân công bảo dưỡng 10.000 km", Qty = 1.5, UnitPrice = 420000m, DiscountPct = 0, VatRate = 10, LineTotal = 693000m, FlagActive = "1" },
+                new SerRoDetailEntity { ROID = "1001", RONo = "RO-HN01-260919", LineType = "PART", ItemCode = "PT-OIL-5W30", ItemName = "Dầu động cơ tổng hợp 5W30 (4L)", Qty = 1, UnitPrice = 920000m, DiscountPct = 5, VatRate = 10, LineTotal = 961400m, FlagActive = "1" },
+                new SerRoDetailEntity { ROID = "1001", RONo = "RO-HN01-260919", LineType = "PART", ItemCode = "PT-FILT-OIL", ItemName = "Lọc dầu động cơ chính hãng", Qty = 1, UnitPrice = 240000m, DiscountPct = 0, VatRate = 10, LineTotal = 264000m, FlagActive = "1" },
+                new SerRoDetailEntity { ROID = "1003", RONo = "RO-HCM01-260925", LineType = "SUBLET", ItemCode = "SV-PAINT", ItemName = "Sơn gò cản trước & thay đèn pha", Qty = 1, UnitPrice = 4500000m, DiscountPct = 0, VatRate = 10, LineTotal = 4950000m, FlagActive = "1" }
+            );
+        }
+
+        var existingSup = db.SerRoSupplements.Select(x => x.SupplementNo).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var sp in new SerRoSupplementEntity[]
+        {
+            new() { SupplementNo = "SUP-2026-001", ROID = "1009", RONo = "RO-HN01-261001", Description = "Phát sinh thay lọc gió điều hòa than hoạt tính & cân bằng động", Amount = 1650000m, ApprovalStatus = "PENDING", CreatedBy = "CVDV01", CreatedAt = now },
+            new() { SupplementNo = "SUP-2026-002", ROID = "1004", RONo = "RO-DN01-260926", Description = "Thay cặp gạt mưa trước AeroBlade bị chai cao su", Amount = 690000m, ApprovalStatus = "APPROVED", ApprovedByCustomerAt = now, CreatedBy = "CVDV04", CreatedAt = now }
+        })
+        {
+            if (existingSup.Add(sp.SupplementNo)) db.SerRoSupplements.Add(sp);
+        }
+
+        if (!db.SerRoQcChecklists.Any())
+        {
+            db.SerRoQcChecklists.AddRange(
+                new SerRoQcChecklistEntity { ROID = "1002", RONo = "RO-HN01-260920", TorqueCheckOk = true, TirePressureOk = true, EngineBayCleanOk = true, NoDtcFaultOk = true, InspectorName = "Vũ Đình Khang", QcResult = "PASS", Note = "Đạt 100% 4 tiêu chí nghiệm thu xuất xưởng", InspectedAt = "2026-09-20 14:40:00" },
+                new SerRoQcChecklistEntity { ROID = "1005", RONo = "RO-HN02-260927", TorqueCheckOk = true, TirePressureOk = true, EngineBayCleanOk = true, NoDtcFaultOk = true, InspectorName = "Nguyễn Hoàng Nam", QcResult = "PASS", Note = "Kiểm tra G-Scan 0 lỗi DTC", InspectedAt = "2026-09-27 11:45:00" }
+            );
+        }
+
+        var existingVoc = db.SerVocTickets.Select(x => x.TicketNo).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var vc in new SerVocTicketEntity[]
+        {
+            new() { TicketNo = "VOC-2026-001", ReviewNo = "CSAT-2026-0004", ROID = "1008", RONo = "RO-HP01-260930", DealerCode = "HTC.HP01", CustomerName = "Bùi Đức Thắng", CustomerMobile = "0912889900", Rating = 3.0, Priority = "HIGH", SlaDueAt = DateTime.Now.AddHours(4).ToString("yyyy-MM-dd HH:mm:ss"), RootCause = "Khách chờ thanh toán cuối giờ lâu hơn dự kiến", Status = "IN_PROGRESS", AssignedTo = "Trưởng CSKH HP01", CreatedAt = now }
+        })
+        {
+            if (existingVoc.Add(vc.TicketNo)) db.SerVocTickets.Add(vc);
+        }
+
+        var existingLots = db.CrdPointLots.Select(x => x.LotCode).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var lt in new CrdPointLotEntity[]
+        {
+            new() { LotCode = "LOT-2026-001", CardNo = "HTC-PLAT-0001", MemberNo = "MEM20260001", EarnedPoints = 650, RemainingPoints = 650, SourceRef = "RO-HN01-260920", ExpiresAt = "2027-06-30", Status = "ACTIVE", CreatedAt = now },
+            new() { LotCode = "LOT-2026-002", CardNo = "HTC-GOLD-0002", MemberNo = "MEM20260002", EarnedPoints = 420, RemainingPoints = 270, SourceRef = "RO-HCM01-260925", ExpiresAt = "2027-03-31", Status = "ACTIVE", CreatedAt = now }
+        })
+        {
+            if (existingLots.Add(lt.LotCode)) db.CrdPointLots.Add(lt);
+        }
+
+        var existingAdj = db.CrdPointAdjustRequests.Select(x => x.RequestCode).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var aj in new CrdPointAdjustReqEntity[]
+        {
+            new() { RequestCode = "ADJ-2026-001", CardNo = "HTC-PLAT-0001", CustomerName = "Nguyễn Văn An", PointsDelta = 250, Reason = "Bù điểm sự kiện lái thử cuối tuần tại Giải Phóng", MakerName = "CVDV01", Status = "PENDING_APPROVAL", CreatedAt = now },
+            new() { RequestCode = "ADJ-2026-002", CardNo = "HTC-GOLD-0002", CustomerName = "Lê Thị Bích Ngọc", PointsDelta = 150, Reason = "Tặng điểm tri ân khách hàng phản hồi CSAT", MakerName = "CVDV02", CheckerName = "Kế toán trưởng", Status = "APPROVED", CreatedAt = now, DecidedAt = now }
+        })
+        {
+            if (existingAdj.Add(aj.RequestCode)) db.CrdPointAdjustRequests.Add(aj);
+        }
+
+        var existingTd = db.CrmTestDrives.Select(x => x.BookingNo).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var td in new CrmTestDriveEntity[]
+        {
+            new() { BookingNo = "TD-2026-001", CustomerName = "Lê Quang Khải", CustomerMobile = "0904556677", DriverLicenseNo = "010203004455", ModelCode = "IONIQ5", ModelName = "Hyundai IONIQ 5", DealerCode = "HTC.HCM01", PreferredDate = DateTime.Today.AddDays(1).ToString("yyyy-MM-dd"), PreferredTime = "09:30", Status = "CONFIRMED", Note = "Trải nghiệm sạc nhanh & V2L", CreatedAt = now },
+            new() { BookingNo = "TD-2026-002", CustomerName = "Nguyễn Thị Mai Anh", CustomerMobile = "0915228899", DriverLicenseNo = "010198007711", ModelCode = "SANTAFE", ModelName = "Hyundai Santa Fe Hybrid", DealerCode = "HTC.HN01", PreferredDate = DateTime.Today.AddDays(2).ToString("yyyy-MM-dd"), PreferredTime = "14:00", Status = "NEW", Note = "Lái thử bản Hybrid 7 chỗ cùng gia đình", CreatedAt = now }
+        })
+        {
+            if (existingTd.Add(td.BookingNo)) db.CrmTestDrives.Add(td);
+        }
+
+        var existingQt = db.CrmQuotations.Select(x => x.QuoteNo).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var qt in new CrmQuotationEntity[]
+        {
+            new() { QuoteNo = "QT-2026-001", CustomerName = "Lê Quang Khải", CustomerMobile = "0904556677", ModelCode = "IONIQ5", VersionName = "IONIQ 5 Prestige 72.6 kWh", FuelType = "BEV", ProvinceName = "TP. Hồ Chí Minh", ListPrice = 1450000000m, StampDutyRate = 0, StampDutyAmount = 0m, RegistrationFee = 20000000m, OtherFeesTotal = 15380700m, OnRoadTotal = 1485380700m, PromoNote = "Miễn 100% LPTB xe điện BEV theo NĐ 51/2025/NĐ-CP", Status = "SENT", DealerCode = "HTC.HCM01", CreatedAt = now },
+            new() { QuoteNo = "QT-2026-002", CustomerName = "Nguyễn Thị Mai Anh", CustomerMobile = "0915228899", ModelCode = "TUCSON", VersionName = "Tucson 1.6 Turbo HTRAC", FuelType = "ICE", ProvinceName = "Hà Nội", ListPrice = 979000000m, StampDutyRate = 12, StampDutyAmount = 117480000m, RegistrationFee = 20000000m, OtherFeesTotal = 15380700m, OnRoadTotal = 1131860700m, PromoNote = "Tặng gói bảo dưỡng 20.000 km", Status = "DRAFT", DealerCode = "HTC.HN01", CreatedAt = now }
+        })
+        {
+            if (existingQt.Add(qt.QuoteNo)) db.CrmQuotations.Add(qt);
+        }
+
+        if (!db.SysAuditLogs.Any())
+        {
+            db.SysAuditLogs.AddRange(
+                new SysAuditLogEntity { Actor = "admin@minimobile.vn", Action = "SEED_WAVE23", EntityType = "System", EntityKey = "MINI-MOBILE", Summary = "Khởi tạo hạ tầng Mobile Platform, MDM, Sync Queue & 10 BI Engine", CreatedAt = now },
+                new SysAuditLogEntity { Actor = "CVDV02", Action = "APPROVE_LOYALTY_ADJ", EntityType = "Crd_Card", EntityKey = "HTC-GOLD-0002", Summary = "Duyệt bù +150 điểm tri ân phản hồi CSAT", CreatedAt = now }
+            );
+        }
     }
 }

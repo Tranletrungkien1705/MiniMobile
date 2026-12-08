@@ -162,7 +162,10 @@ public class HtcHmobileController(AppDbContext db) : ControllerBase
                 ModelCode = c.ModelCode, Slogan = c.Slogan, ShortDescription = c.ShortDescription,
                 Image = c.Image, Thumbnail = c.Thumbnail, Catalog = c.Catalog, CreateDateTime = c.CreateDateTime,
                 LogLUDateTime = c.LogLUDateTime, DeletionDateTime = c.DeletionDateTime,
-                DeletionStatus = c.DeletionStatus, FlagActive = c.FlagActive, HasTestDrive = c.HasTestDrive
+                DeletionStatus = c.DeletionStatus, FlagActive = c.FlagActive, HasTestDrive = c.HasTestDrive,
+                FuelType = string.IsNullOrWhiteSpace(c.FuelType) ? "ICE" : c.FuelType,
+                BaseWarrantyYears = c.BaseWarrantyYears > 0 ? c.BaseWarrantyYears : 5,
+                BaseWarrantyKm = c.BaseWarrantyKm > 0 ? c.BaseWarrantyKm : 100000
             }).ToList();
 
             var allProps = (await db.HtcWebProperties.AsNoTracking().OrderBy(x => x.Order).ToListAsync())

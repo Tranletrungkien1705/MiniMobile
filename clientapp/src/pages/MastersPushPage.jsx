@@ -2,7 +2,7 @@
  * @fileoverview Màn hình Phân tích Chiến dịch Push/Zalo ZNS & Danh mục Master Data (Đại lý 3S, CVDV, Hạng thẻ).
  */
 import React, { useEffect, useState } from 'react';
-import { apiDelete, apiGet, apiPost, fmtNum } from '../api';
+import { apiDelete, apiGet, apiPost, fmtNum, fmtVnd } from '../api';
 import DataTable from '../components/DataTable';
 import { EnterpriseBarChart } from '../components/EnterprisePrimitives';
 
@@ -20,6 +20,12 @@ export default function MastersPushPage({ activeTab, onTabChange }) {
   const [dealers, setDealers] = useState([]);
   const [advisors, setAdvisors] = useState([]);
   const [cardTypes, setCardTypes] = useState([]);
+  const [provinces, setProvinces] = useState([]);
+  const [services, setServices] = useState([]);
+  const [parts, setParts] = useState([]);
+  const [paramsList, setParamsList] = useState([]);
+  const [recalls, setRecalls] = useState([]);
+  const [auditLogs, setAuditLogs] = useState([]);
   const [flash, setFlash] = useState(null);
   const [q, setQ] = useState('');
 
@@ -27,19 +33,36 @@ export default function MastersPushPage({ activeTab, onTabChange }) {
   const [dealerForm, setDealerForm] = useState({ Id: 0, DealerCode: '', DealerName: '', DealerType: '3S', ProvinceName: 'Hà Nội', Phone: '', ServiceBaysCount: 12, SlotsPerHour: 4, FlagActive: '1' });
   const [advForm, setAdvForm] = useState({ Id: 0, AdvisorCode: '', FullName: '', DealerCode: 'HTC.HN01', RoleType: 'CVDV', Specialty: '', Phone: '', CertificationLevel: 'Hyundai Expert', MaxDailyAppointments: 12, FlagActive: '1' });
   const [ctForm, setCtForm] = useState({ Id: 0, CardType: '', CardTypeName: '' });
+  const [provForm, setProvForm] = useState({ Id: 0, ProvinceCode: '', ProvinceName: '', RegionCode: 'NORTH', StampDutyRate: 10, RegistrationFee: 1000000, FlagActive: '1' });
+  const [svForm, setSvForm] = useState({ Id: 0, SerID: '', ServiceName: '', ROType: 'BDD', ModelCode: 'ALL', StandardHours: 1.5, LaborUnitPrice: 450000, VatRate: 10, FlagActive: '1' });
+  const [partForm, setPartForm] = useState({ Id: 0, PartID: '', PartName: '', PartGroup: 'Dầu nhớt', Unit: 'Cái', UnitPrice: 350000, MinStockThreshold: 10, FlagActive: '1' });
+  const [paramForm, setParamForm] = useState({ ParamCode: '', ParamGroup: 'LOYALTY', ParamValue: '', Description: '', FlagActive: '1' });
+  const [recallForm, setRecallForm] = useState({ Id: 0, CampaignCode: '', Title: '', ModelCode: 'SANTAFE', FixDescription: '', StartDate: '2026-10-01', FlagActive: '1' });
 
   const load = async () => {
     try {
-      const [c, d, a, ct] = await Promise.all([
+      const [c, d, a, ct, pv, sv, pt, prm, rc, aud] = await Promise.all([
         apiGet('/api/ops/campaigns'),
         apiGet('/api/ops/masters/dealers'),
         apiGet('/api/ops/masters/advisors'),
-        apiGet('/api/ops/masters/card-types')
+        apiGet('/api/ops/masters/card-types'),
+        apiGet('/api/v1/masters/provinces'),
+        apiGet('/api/v1/masters/services'),
+        apiGet('/api/v1/masters/parts'),
+        apiGet('/api/v1/masters/params'),
+        apiGet('/api/v1/masters/recalls'),
+        apiGet('/api/v1/masters/audit-logs')
       ]);
       setCampData(c);
       setDealers(d.items || []);
       setAdvisors(a.items || []);
       setCardTypes(ct.items || []);
+      setProvinces(pv.items || []);
+      setServices(sv.items || []);
+      setParts(pt.items || []);
+      setParamsList(prm.items || []);
+      setRecalls(rc.items || []);
+      setAuditLogs(aud.items || []);
     } catch (e) {
       setFlash({ ok: false, msg: e.message });
     }
@@ -116,10 +139,16 @@ export default function MastersPushPage({ activeTab, onTabChange }) {
       </div>
 
       <div className="tabs">
-        <button type="button" className={`tab ${tab === 'campaigns' ? 'active' : ''}`} onClick={() => setTab('campaigns')}>Chiến dịch Push &amp; Analytics ({campData.items.length})</button>
-        <button type="button" className={`tab ${tab === 'dealers' ? 'active' : ''}`} onClick={() => setTab('dealers')}>Master Đại lý 3S ({dealers.length})</button>
-        <button type="button" className={`tab ${tab === 'advisors' ? 'active' : ''}`} onClick={() => setTab('advisors')}>Master Cố vấn DV ({advisors.length})</button>
-        <button type="button" className={`tab ${tab === 'card-types' ? 'active' : ''}`} onClick={() => setTab('card-types')}>Master Hạng thẻ ({cardTypes.length})</button>
+        <button type="button" className={`tab ${tab === 'campaigns' ? 'active' : ''}`} onClick={() => setTab('campaigns')}>Chiến dịch Push ({campData.items.length})</button>
+        <button type="button" className={`tab ${tab === 'dealers' ? 'active' : ''}`} onClick={() => setTab('dealers')}>Đại lý 3S ({dealers.length})</button>
+        <button type="button" className={`tab ${tab === 'advisors' ? 'active' : ''}`} onClick={() => setTab('advisors')}>CVDV &amp; KTV ({advisors.length})</button>
+        <button type="button" className={`tab ${tab === 'card-types' ? 'active' : ''}`} onClick={() => setTab('card-types')}>Hạng thẻ ({cardTypes.length})</button>
+        <button type="button" className={`tab ${tab === 'provinces' ? 'active' : ''}`} onClick={() => setTab('provinces')}>Tỉnh/TP ({provinces.length})</button>
+        <button type="button" className={`tab ${tab === 'services' ? 'active' : ''}`} onClick={() => setTab('services')}>Dịch vụ ({services.length})</button>
+        <button type="button" className={`tab ${tab === 'parts' ? 'active' : ''}`} onClick={() => setTab('parts')}>Phụ tùng ({parts.length})</button>
+        <button type="button" className={`tab ${tab === 'params' ? 'active' : ''}`} onClick={() => setTab('params')}>Tham số ({paramsList.length})</button>
+        <button type="button" className={`tab ${tab === 'recalls' ? 'active' : ''}`} onClick={() => setTab('recalls')}>Triệu hồi ({recalls.length})</button>
+        <button type="button" className={`tab ${tab === 'audit' ? 'active' : ''}`} onClick={() => setTab('audit')}>Audit Log ({auditLogs.length})</button>
       </div>
 
       {flash && (
@@ -285,6 +314,164 @@ export default function MastersPushPage({ activeTab, onTabChange }) {
             renderActions={x => (
               <button type="button" className="ghost sm" onClick={() => setCtForm({ ...x })}>Sửa</button>
             )}
+          />
+        </div>
+      )}
+
+      {tab === 'provinces' && (
+        <div className="card">
+          <form onSubmit={async (e) => { e.preventDefault(); try { const r = await apiPost('/api/v1/masters/provinces', { ...provForm, StampDutyRate: Number(provForm.StampDutyRate), RegistrationFee: Number(provForm.RegistrationFee) }); setFlash({ ok: true, msg: r.message }); setProvForm({ Id: 0, ProvinceCode: '', ProvinceName: '', RegionCode: 'NORTH', StampDutyRate: 10, RegistrationFee: 1000000, FlagActive: '1' }); await load(); } catch (err) { setFlash({ ok: false, msg: err.message }); } }} style={{ marginBottom: 16 }}>
+            <h2>Master Địa giới Hành chính &amp; Lệ phí trước bạ (Mst_Province)</h2>
+            <div className="grid">
+              <div className="field"><label>Mã tỉnh *</label><input required disabled={Boolean(provForm.Id)} value={provForm.ProvinceCode} onChange={e => setProvForm({ ...provForm, ProvinceCode: e.target.value })} /></div>
+              <div className="field"><label>Tên tỉnh/TP *</label><input required value={provForm.ProvinceName} onChange={e => setProvForm({ ...provForm, ProvinceName: e.target.value })} /></div>
+              <div className="field"><label>Vùng</label><select value={provForm.RegionCode} onChange={e => setProvForm({ ...provForm, RegionCode: e.target.value })}><option value="NORTH">NORTH</option><option value="CENTRAL">CENTRAL</option><option value="SOUTH">SOUTH</option></select></div>
+              <div className="field"><label>LPTB (%)</label><input type="number" value={provForm.StampDutyRate} onChange={e => setProvForm({ ...provForm, StampDutyRate: e.target.value })} /></div>
+              <div className="field"><label>Phí biển số (VNĐ)</label><input type="number" value={provForm.RegistrationFee} onChange={e => setProvForm({ ...provForm, RegistrationFee: e.target.value })} /></div>
+            </div>
+            <div className="toolbar" style={{ marginTop: 10 }}><button type="submit">{provForm.Id ? 'Cập nhật Tỉnh' : '+ Thêm Tỉnh/TP'}</button></div>
+          </form>
+          <DataTable
+            rows={filterFn(provinces, ['ProvinceCode', 'ProvinceName'])}
+            exportTitle="Master Tinh Thanh LPTB"
+            columns={[
+              { key: 'ProvinceCode', label: 'Mã', render: x => <b className="mono">{x.ProvinceCode}</b> },
+              { key: 'ProvinceName', label: 'Tên Tỉnh / Thành phố' },
+              { key: 'RegionCode', label: 'Miền' },
+              { key: 'StampDutyRate', label: 'Trước bạ (%)', align: 'right', render: x => `${x.StampDutyRate}%` },
+              { key: 'RegistrationFee', label: 'Phí biển số', align: 'right', render: x => fmtVnd(x.RegistrationFee) },
+              { key: 'LegacyProvinceCode', label: 'Mã cũ' }
+            ]}
+            renderActions={x => <button type="button" className="ghost sm" onClick={() => setProvForm({ ...x })}>Sửa</button>}
+          />
+        </div>
+      )}
+
+      {tab === 'services' && (
+        <div className="card">
+          <form onSubmit={async (e) => { e.preventDefault(); try { const r = await apiPost('/api/v1/masters/services', { ...svForm, StandardHours: Number(svForm.StandardHours), LaborUnitPrice: Number(svForm.LaborUnitPrice) }); setFlash({ ok: true, msg: r.message }); setSvForm({ Id: 0, SerID: '', ServiceName: '', ROType: 'BDD', ModelCode: 'ALL', StandardHours: 1.5, LaborUnitPrice: 450000, VatRate: 10, FlagActive: '1' }); await load(); } catch (err) { setFlash({ ok: false, msg: err.message }); } }} style={{ marginBottom: 16 }}>
+            <h2>Master Danh mục Công việc Dịch vụ Chuẩn (Mst_ServiceCatalog)</h2>
+            <div className="grid">
+              <div className="field"><label>Mã DV *</label><input required disabled={Boolean(svForm.Id)} value={svForm.SerID} onChange={e => setSvForm({ ...svForm, SerID: e.target.value })} /></div>
+              <div className="field"><label>Tên dịch vụ *</label><input required value={svForm.ServiceName} onChange={e => setSvForm({ ...svForm, ServiceName: e.target.value })} /></div>
+              <div className="field"><label>Loại RO</label><select value={svForm.ROType} onChange={e => setSvForm({ ...svForm, ROType: e.target.value })}><option value="BDD">BDD</option><option value="SCC">SCC</option><option value="SCD">SCD</option></select></div>
+              <div className="field"><label>Giờ công chuẩn</label><input type="number" step="0.1" value={svForm.StandardHours} onChange={e => setSvForm({ ...svForm, StandardHours: e.target.value })} /></div>
+              <div className="field"><label>Đơn giá công</label><input type="number" value={svForm.LaborUnitPrice} onChange={e => setSvForm({ ...svForm, LaborUnitPrice: e.target.value })} /></div>
+            </div>
+            <div className="toolbar" style={{ marginTop: 10 }}><button type="submit">{svForm.Id ? 'Cập nhật Dịch vụ' : '+ Thêm Dịch vụ'}</button></div>
+          </form>
+          <DataTable
+            rows={filterFn(services, ['SerID', 'ServiceName', 'ROType'])}
+            exportTitle="Master Danh muc Dich vu"
+            columns={[
+              { key: 'SerID', label: 'Mã DV', render: x => <b className="mono">{x.SerID}</b> },
+              { key: 'ServiceName', label: 'Tên công việc dịch vụ' },
+              { key: 'ROType', label: 'Loại RO' },
+              { key: 'ModelCode', label: 'Dòng xe' },
+              { key: 'StandardHours', label: 'Giờ chuẩn', align: 'right' },
+              { key: 'LaborUnitPrice', label: 'Đơn giá', align: 'right', render: x => fmtVnd(x.LaborUnitPrice) }
+            ]}
+            renderActions={x => <button type="button" className="ghost sm" onClick={() => setSvForm({ ...x })}>Sửa</button>}
+          />
+        </div>
+      )}
+
+      {tab === 'parts' && (
+        <div className="card">
+          <form onSubmit={async (e) => { e.preventDefault(); try { const r = await apiPost('/api/v1/masters/parts', { ...partForm, UnitPrice: Number(partForm.UnitPrice), MinStockThreshold: Number(partForm.MinStockThreshold) }); setFlash({ ok: true, msg: r.message }); setPartForm({ Id: 0, PartID: '', PartName: '', PartGroup: 'Dầu nhớt', Unit: 'Cái', UnitPrice: 350000, MinStockThreshold: 10, FlagActive: '1' }); await load(); } catch (err) { setFlash({ ok: false, msg: err.message }); } }} style={{ marginBottom: 16 }}>
+            <h2>Master Danh mục Phụ tùng Chuẩn (Mst_PartCatalog)</h2>
+            <div className="grid">
+              <div className="field"><label>Mã PT *</label><input required disabled={Boolean(partForm.Id)} value={partForm.PartID} onChange={e => setPartForm({ ...partForm, PartID: e.target.value })} /></div>
+              <div className="field"><label>Tên phụ tùng *</label><input required value={partForm.PartName} onChange={e => setPartForm({ ...partForm, PartName: e.target.value })} /></div>
+              <div className="field"><label>Nhóm hàng</label><input value={partForm.PartGroup} onChange={e => setPartForm({ ...partForm, PartGroup: e.target.value })} /></div>
+              <div className="field"><label>Đơn giá</label><input type="number" value={partForm.UnitPrice} onChange={e => setPartForm({ ...partForm, UnitPrice: e.target.value })} /></div>
+              <div className="field"><label>Tồn tối thiểu</label><input type="number" value={partForm.MinStockThreshold} onChange={e => setPartForm({ ...partForm, MinStockThreshold: e.target.value })} /></div>
+            </div>
+            <div className="toolbar" style={{ marginTop: 10 }}><button type="submit">{partForm.Id ? 'Cập nhật Phụ tùng' : '+ Thêm Phụ tùng'}</button></div>
+          </form>
+          <DataTable
+            rows={filterFn(parts, ['PartID', 'PartName', 'PartGroup'])}
+            exportTitle="Master Danh muc Phu tung"
+            columns={[
+              { key: 'PartID', label: 'Mã PT', render: x => <b className="mono">{x.PartID}</b> },
+              { key: 'PartName', label: 'Tên phụ tùng' },
+              { key: 'PartGroup', label: 'Nhóm' },
+              { key: 'Unit', label: 'ĐVT' },
+              { key: 'UnitPrice', label: 'Đơn giá', align: 'right', render: x => fmtVnd(x.UnitPrice) },
+              { key: 'MinStockThreshold', label: 'Min Stock', align: 'right' }
+            ]}
+            renderActions={x => <button type="button" className="ghost sm" onClick={() => setPartForm({ ...x })}>Sửa</button>}
+          />
+        </div>
+      )}
+
+      {tab === 'params' && (
+        <div className="card">
+          <form onSubmit={async (e) => { e.preventDefault(); try { const r = await apiPost('/api/v1/masters/params', paramForm); setFlash({ ok: true, msg: r.message }); setParamForm({ ParamCode: '', ParamGroup: 'LOYALTY', ParamValue: '', Description: '', FlagActive: '1' }); await load(); } catch (err) { setFlash({ ok: false, msg: err.message }); } }} style={{ marginBottom: 16 }}>
+            <h2>Master Tham số Hệ thống (Mst_Param · UNITPOINTTOMONEY)</h2>
+            <div className="grid">
+              <div className="field"><label>ParamCode *</label><input required value={paramForm.ParamCode} onChange={e => setParamForm({ ...paramForm, ParamCode: e.target.value })} placeholder="UNITPOINTTOMONEY" /></div>
+              <div className="field"><label>ParamValue *</label><input required value={paramForm.ParamValue} onChange={e => setParamForm({ ...paramForm, ParamValue: e.target.value })} placeholder="1000" /></div>
+              <div className="field"><label>Nhóm</label><input value={paramForm.ParamGroup} onChange={e => setParamForm({ ...paramForm, ParamGroup: e.target.value })} /></div>
+              <div className="field"><label>Mô tả</label><input value={paramForm.Description} onChange={e => setParamForm({ ...paramForm, Description: e.target.value })} /></div>
+            </div>
+            <div className="toolbar" style={{ marginTop: 10 }}><button type="submit">Lưu Tham số</button></div>
+          </form>
+          <DataTable
+            rows={paramsList}
+            exportTitle="Master Tham so He thong"
+            columns={[
+              { key: 'ParamCode', label: 'Mã tham số', render: x => <b className="mono">{x.ParamCode}</b> },
+              { key: 'ParamGroup', label: 'Phân nhóm' },
+              { key: 'ParamValue', label: 'Giá trị', render: x => <b className="mono">{x.ParamValue}</b> },
+              { key: 'Description', label: 'Mô tả' }
+            ]}
+            renderActions={x => <button type="button" className="ghost sm" onClick={() => setParamForm({ ...x })}>Sửa</button>}
+          />
+        </div>
+      )}
+
+      {tab === 'recalls' && (
+        <div className="card">
+          <form onSubmit={async (e) => { e.preventDefault(); try { const r = await apiPost('/api/v1/masters/recalls', recallForm); setFlash({ ok: true, msg: r.message }); setRecallForm({ Id: 0, CampaignCode: '', Title: '', ModelCode: 'SANTAFE', FixDescription: '', StartDate: '2026-10-01', FlagActive: '1' }); await load(); } catch (err) { setFlash({ ok: false, msg: err.message }); } }} style={{ marginBottom: 16 }}>
+            <h2>Master Chiến dịch Triệu hồi Kỹ thuật VIN (Mst_RecallCampaign)</h2>
+            <div className="grid">
+              <div className="field"><label>Mã chiến dịch *</label><input required disabled={Boolean(recallForm.Id)} value={recallForm.CampaignCode} onChange={e => setRecallForm({ ...recallForm, CampaignCode: e.target.value })} /></div>
+              <div className="field"><label>Tiêu đề *</label><input required value={recallForm.Title} onChange={e => setRecallForm({ ...recallForm, Title: e.target.value })} /></div>
+              <div className="field"><label>Dòng xe *</label><input required value={recallForm.ModelCode} onChange={e => setRecallForm({ ...recallForm, ModelCode: e.target.value })} /></div>
+              <div className="field"><label>Phương án xử lý</label><input value={recallForm.FixDescription} onChange={e => setRecallForm({ ...recallForm, FixDescription: e.target.value })} /></div>
+            </div>
+            <div className="toolbar" style={{ marginTop: 10 }}><button type="submit">{recallForm.Id ? 'Cập nhật Recall' : '+ Thêm Chiến dịch Recall'}</button></div>
+          </form>
+          <DataTable
+            rows={recalls}
+            exportTitle="Master Chien dich Trieu hoi Recall"
+            columns={[
+              { key: 'CampaignCode', label: 'Mã Recall', render: x => <b className="mono">{x.CampaignCode}</b> },
+              { key: 'ModelCode', label: 'Dòng xe' },
+              { key: 'Title', label: 'Tiêu đề chiến dịch' },
+              { key: 'FixDescription', label: 'Mô tả khắc phục' },
+              { key: 'StartDate', label: 'Bắt đầu' }
+            ]}
+            renderActions={x => <button type="button" className="ghost sm" onClick={() => setRecallForm({ ...x })}>Sửa</button>}
+          />
+        </div>
+      )}
+
+      {tab === 'audit' && (
+        <div className="card">
+          <h2>Nhật ký Kiểm toán &amp; Thao tác Nhạy cảm (Sys_AuditLog: {auditLogs.length})</h2>
+          <DataTable
+            rows={auditLogs}
+            exportTitle="Nhat ky Kiem toan He thong AuditLog"
+            columns={[
+              { key: 'CreatedAt', label: 'Thời điểm', render: x => <span className="tnum">{x.CreatedAt}</span> },
+              { key: 'Actor', label: 'Người thực hiện' },
+              { key: 'Action', label: 'Hành động', render: x => <span className="pill">{x.Action}</span> },
+              { key: 'EntityType', label: 'Bảng' },
+              { key: 'EntityKey', label: 'Khóa', render: x => <b className="mono">{x.EntityKey}</b> },
+              { key: 'Summary', label: 'Chi tiết' }
+            ]}
           />
         </div>
       )}

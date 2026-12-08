@@ -211,6 +211,8 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
   const [flash, setFlash] = useState(null);
 
   const [selectedEp, setSelectedEp] = useState(REPORT_ENDPOINTS[0]);
+  const [biKey, setBiKey] = useState('appointments');
+  const [biData, setBiData] = useState(null);
   const [fromDate, setFromDate] = useState('2020-01-01 00:00:00');
   const [toDate, setToDate] = useState('2030-12-31 23:59:59');
   const [count, setCount] = useState(0);
@@ -285,7 +287,10 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
 
   useEffect(() => {
     if (tab === 'reports14') runReport(selectedEp);
-  }, [tab, selectedEp]);
+    else if (tab === 'bi10') {
+      apiGet(`/api/v1/bi/${biKey}`).then(setBiData).catch(e => setFlash({ ok: false, msg: e.message }));
+    }
+  }, [tab, selectedEp, biKey]);
 
   const pickerConfig = useMemo(() => {
     if (pickerType === 'model') {
@@ -452,6 +457,9 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
         <button type="button" className={`tab ${tab === 'reports14' ? 'active' : ''}`} onClick={() => setTab('reports14')}>
           2. 14 Báo cáo DMS &amp; Loyalty
         </button>
+        <button type="button" className={`tab ${tab === 'bi10' ? 'active' : ''}`} onClick={() => setTab('bi10')}>
+          3. 10 Báo cáo BI Enterprise
+        </button>
       </div>
 
       {tab === 'deals' && (
@@ -493,7 +501,6 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
             <h2>Danh sách Hợp đồng bán xe ({deals.length})</h2>
             <DataTable
               rows={deals}
-              pageSize={8}
               onRowClick={r => setDrawerItem({ kind: 'deal', data: r })}
               columns={[
                 { key: 'DealNo', label: 'Số HĐ', render: r => <b className="mono">{r.DealNo}</b> },
@@ -555,9 +562,64 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
           <DataTable
             rows={repRows}
             columns={dynamicCols}
-            pageSize={8}
             onRowClick={r => setDrawerItem({ kind: 'report', data: r })}
           />
+        </div>
+      )}
+
+      {tab === 'bi10' && (
+        <div className="card">
+          <div className="toolbar" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+            <div className="tabs" style={{ marginBottom: 0 }}>
+              {[
+                { k: 'appointments', l: '1. Hẹn & Xưởng' },
+                { k: 'workshop-revenue', l: '2. Doanh thu RO' },
+                { k: 'workshop-sla', l: '3. SLA Xưởng' },
+                { k: 'warranty-aging', l: '4. Công nợ BH' },
+                { k: 'retention', l: '5. Giữ chân KH' },
+                { k: 'loyalty-liability', l: '6. Nợ điểm Loyalty' },
+                { k: 'rank-migration', l: '7. Dự báo Hạng' },
+                { k: 'csat-voc', l: '8. CSAT & VOC' },
+                { k: 'showroom-funnel', l: '9. Phễu EV 0% LPTB' },
+                { k: 'sync-audit', l: '10. Gateway & Sync' }
+              ].map(b => (
+                <button key={b.k} type="button" className={`tab ${biKey === b.k ? 'active' : ''}`} onClick={() => setBiKey(b.k)}>{b.l}</button>
+              ))}
+            </div>
+            <div className="toolbar-group">
+              <a className="btn ghost sm" href={`/api/v1/bi/${biKey}/export.xlsx`}>Xuất Excel BI (.xlsx)</a>
+              <a className="btn ghost sm" href={`/api/v1/bi/${biKey}/export.pdf`} target="_blank" rel="noreferrer">In / Tải PDF BI</a>
+            </div>
+          </div>
+          {biData && (
+            <div style={{ marginTop: 14 }}>
+              <h2>{biData.Title}</h2>
+              <div className="provenance" style={{ marginBottom: 10 }}>{biData.Subtitle}</div>
+              <div className="kpi-grid" style={{ marginBottom: 12 }}>
+                {(biData.Kpis || []).map((k, idx) => (
+                  <div className="kpi" key={idx}>
+                    <div className="kpi-label">{k.label}</div>
+                    <div className="kpi-val">{typeof k.val === 'number' ? fmtNum(k.val) : k.val}</div>
+                  </div>
+                ))}
+              </div>
+              <DataTable
+                rows={biData.Rows || []}
+                exportTitle={biData.Title}
+                columns={(biData.Columns || []).map(c => ({
+                  key: c.Key,
+                  label: c.Label,
+                  align: c.Align,
+                  render: r => {
+                    const v = r[c.Key];
+                    if (typeof v === 'number' && /Revenue|Pay|Amount|Total|Liability|Variance/i.test(c.Key)) return fmtVnd(v);
+                    if (typeof v === 'number') return fmtNum(v);
+                    return v ?? '—';
+                  }
+                }))}
+              />
+            </div>
+          )}
         </div>
       )}
 

@@ -485,6 +485,63 @@ public class MembershipController(AppDbContext db) : ControllerBase
             });
         }
 
+        // Tự động thưởng điểm giới thiệu nếu có MemberNoIntro hợp lệ (không tự giới thiệu)
+        if (!string.IsNullOrWhiteSpace(row.MemberNoIntro) && !string.Equals(row.MemberNoIntro.Trim(), memberNo, StringComparison.OrdinalIgnoreCase))
+        {
+            var introKey = row.MemberNoIntro.Trim().ToUpperInvariant();
+            var introCard = await db.CrdCards.FirstOrDefaultAsync(c =>
+                c.CardStatus == "ACTIVE"
+                && (c.MemberNo.ToUpper() == introKey || c.CardNo.ToUpper() == introKey)
+                && c.CustomerIDCardNo != row.CustomerIDNo);
+            if (introCard != null && !await db.CrdCardTransactions.AnyAsync(t => t.RefCode == row.ReqMemberRegisterCodeSys && t.DealPointType == "INTRODUCTION"))
+            {
+                const long refBonus = 100;
+                introCard.PointAvail += refBonus;
+                introCard.PointTotal += refBonus;
+                introCard.PointBonus += refBonus;
+                introCard.LogLUDateTime = nowLocal;
+                var txIdx = await db.CrdCardTransactions.CountAsync() + 1;
+                db.CrdCardTransactions.Add(new CrdCardTransactionEntity
+                {
+                    AutoId = $"REF{DateTime.Now:yyyyMMddHHmm}{txIdx:D3}",
+                    RefCode = row.ReqMemberRegisterCodeSys,
+                    DealPointType = "INTRODUCTION",
+                    CardNo = introCard.CardNo,
+                    CardType = introCard.CardType,
+                    CardTypeName = introCard.CardTypeName,
+                    PointChTotal = refBonus,
+                    AmountChTotal = refBonus * 1000,
+                    CustomerCode = introCard.CustomerCode,
+                    CustomerName = introCard.CustomerName,
+                    PlateNo = introCard.PlateNo,
+                    VIN = introCard.VIN,
+                    TradeMarkCode = "HYUNDAI",
+                    ModelCode = introCard.ModelCode,
+                    ModelName = introCard.ModelName,
+                    CreateDateTime = nowLocal,
+                    LogLUDateTime = nowLocal,
+                    DeletionStatus = "0",
+                    DealerCode = introCard.DealerCode,
+                    MemberNo = introCard.MemberNo,
+                    AmountChAfter = introCard.Balance,
+                    PointChRankTotal = refBonus,
+                    PointExpiryDTime = DateTime.Now.AddYears(1).ToString("yyyy-MM-dd 23:59:59"),
+                    AmountRef = 0
+                });
+            }
+        }
+
+        db.SysWebhookOutboxes.Add(new SysWebhookOutboxEntity
+        {
+            EventCode = $"OUT-{DateTime.Now:yyyyMMddHHmmss}-{card.MemberNo}",
+            EventType = "MEMBERSHIP_FINISH",
+            TargetChannel = "HYUNDAIME_PUSH",
+            TargetKey = row.ReqMemberRegisterCodeSys,
+            PayloadJson = $"{{\"memberNo\":\"{card.MemberNo}\",\"cardNo\":\"{card.CardNo}\"}}",
+            Status = "PENDING",
+            CreatedAt = nowLocal
+        });
+
         return card;
     }
 

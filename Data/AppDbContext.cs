@@ -48,6 +48,27 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<MstRecallCampaignEntity> MstRecallCampaigns => Set<MstRecallCampaignEntity>();
     public DbSet<PushCampaignEntity> PushCampaigns => Set<PushCampaignEntity>();
 
+    // 7. Wave 2-3 & Mobile Platform
+    public DbSet<MobDeviceRegistryEntity> MobDevices => Set<MobDeviceRegistryEntity>();
+    public DbSet<MobSyncConflictEntity> MobSyncConflicts => Set<MobSyncConflictEntity>();
+    public DbSet<MobAppReleaseEntity> MobAppReleases => Set<MobAppReleaseEntity>();
+    public DbSet<MobCrashTelemetryEntity> MobCrashTelemetries => Set<MobCrashTelemetryEntity>();
+    public DbSet<SysGatewayCallLogEntity> SysGatewayCallLogs => Set<SysGatewayCallLogEntity>();
+    public DbSet<SysWebhookOutboxEntity> SysWebhookOutboxes => Set<SysWebhookOutboxEntity>();
+    public DbSet<MstProvinceEntity> MstProvinces => Set<MstProvinceEntity>();
+    public DbSet<MstServiceCatalogEntity> MstServiceCatalogs => Set<MstServiceCatalogEntity>();
+    public DbSet<MstPartCatalogEntity> MstPartCatalogs => Set<MstPartCatalogEntity>();
+    public DbSet<MstParamEntity> MstParams => Set<MstParamEntity>();
+    public DbSet<SerRoDetailEntity> SerRoDetails => Set<SerRoDetailEntity>();
+    public DbSet<SerRoSupplementEntity> SerRoSupplements => Set<SerRoSupplementEntity>();
+    public DbSet<SerRoQcChecklistEntity> SerRoQcChecklists => Set<SerRoQcChecklistEntity>();
+    public DbSet<SerVocTicketEntity> SerVocTickets => Set<SerVocTicketEntity>();
+    public DbSet<CrdPointLotEntity> CrdPointLots => Set<CrdPointLotEntity>();
+    public DbSet<CrdPointAdjustReqEntity> CrdPointAdjustRequests => Set<CrdPointAdjustReqEntity>();
+    public DbSet<CrmTestDriveEntity> CrmTestDrives => Set<CrmTestDriveEntity>();
+    public DbSet<CrmQuotationEntity> CrmQuotations => Set<CrmQuotationEntity>();
+    public DbSet<SysAuditLogEntity> SysAuditLogs => Set<SysAuditLogEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -64,5 +85,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<CustomerVehicleEntity>().HasIndex(x => x.PlateNo);
         modelBuilder.Entity<MstRecallCampaignEntity>().HasIndex(x => x.CampaignCode);
         modelBuilder.Entity<PushCampaignEntity>().HasIndex(x => x.CampaignCode);
+        modelBuilder.Entity<MobDeviceRegistryEntity>().HasIndex(x => x.DeviceId);
+        modelBuilder.Entity<MobSyncConflictEntity>().HasIndex(x => x.ConflictCode);
+        modelBuilder.Entity<MstParamEntity>().HasIndex(x => x.ParamCode);
+        modelBuilder.Entity<SerVocTicketEntity>().HasIndex(x => x.TicketNo);
+        modelBuilder.Entity<CrmTestDriveEntity>().HasIndex(x => x.BookingNo);
+        modelBuilder.Entity<CrmQuotationEntity>().HasIndex(x => x.QuoteNo);
     }
 }

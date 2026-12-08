@@ -754,6 +754,9 @@ public class ProductsAPI
     public int DeletionStatus { get; set; }
     public int FlagActive { get; set; }
     public int HasTestDrive { get; set; }
+    public string FuelType { get; set; } = "ICE";
+    public int BaseWarrantyYears { get; set; } = 5;
+    public int BaseWarrantyKm { get; set; } = 100000;
 }
 public class CarsAllData { public int ItemCount { get; set; } public List<ProductsAPI> Items { get; set; } = new(); }
 

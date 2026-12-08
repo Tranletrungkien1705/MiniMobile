@@ -439,6 +439,8 @@ public class MstProgramEntity
     /// <summary>Số ngày hiệu lực voucher sinh nhật (nhóm BIRTHDAY > 0, còn lại 0).</summary>
     public long VoucherExpireDays { get; set; }
     /// <summary>Mã dòng xe áp dụng.</summary>
+    public decimal BudgetCapVnd { get; set; }
+    public decimal BudgetUsedVnd { get; set; }
     public string? ModelCode { get; set; }
 }
 
@@ -855,6 +857,10 @@ public class HtcWebProductEntity
     public int FlagActive { get; set; } = 1;
     /// <summary>Có hỗ trợ lái thử hay không (1/0).</summary>
     public int HasTestDrive { get; set; } = 1;
+    /// <summary>Loại nhiên liệu/truyền động (ICE / HEV / BEV — BEV áp 0% LPTB).</summary>
+    public string FuelType { get; set; } = "ICE";
+    public int BaseWarrantyYears { get; set; } = 5;
+    public int BaseWarrantyKm { get; set; } = 100000;
 }
 
 /// <summary>Đặc tính nổi bật dòng xe (HtcHmobileController.GetCars — HTCWeb_Property, 10 cột).</summary>
@@ -1015,6 +1021,9 @@ public class SerWarrantyClaimEntity
     public double ClaimAmount { get; set; }
     /// <summary>Giá trị đã duyệt quyết toán (VNĐ).</summary>
     public double ApprovedAmount { get; set; }
+    public string? InsurerCode { get; set; }
+    public string? PolicyCode { get; set; }
+    public string? RejectReason { get; set; }
     /// <summary>Trạng thái hồ sơ: PENDING, APPROVED, SETTLED, REJECTED.</summary>
     public string Status { get; set; } = "PENDING";
     /// <summary>Thời điểm tạo hồ sơ.</summary>
@@ -1154,5 +1163,323 @@ public class PushCampaignEntity
     public double ConversionRatePct { get; set; }
     public string Status { get; set; } = "DRAFT"; // DRAFT | SCHEDULED | SENT
     public string? SentAt { get; set; }
+    public string? CreatedAt { get; set; }
+}
+
+// ============================================================================
+// TẦNG WAVE 2-3 & MOBILE PLATFORM: GATEWAY, MDM, OFFLINE SYNC, RELEASE TELEMETRY, WORKSHOP/LOYALTY/SHOWROOM DEPTH
+// ============================================================================
+
+[Table("Mob_DeviceRegistry")]
+public class MobDeviceRegistryEntity
+{
+    [Key] public int Id { get; set; }
+    public string DeviceId { get; set; } = "";
+    public string? UserCode { get; set; }
+    public string DealerCode { get; set; } = "HTC.HN01";
+    public string? CustomerMobile { get; set; }
+    public string Platform { get; set; } = "IOS"; // IOS | ANDROID | IPADOS
+    public string OsVersion { get; set; } = "iOS 18.2";
+    public string AppVersion { get; set; } = "4.8.2";
+    public string DeviceModel { get; set; } = "iPhone 15 Pro";
+    public string? PushToken { get; set; }
+    public string MdmStatus { get; set; } = "ACTIVE"; // ACTIVE | LOCKED | REVOKED
+    public string? LastSeenAt { get; set; }
+    public string? RegisteredAt { get; set; }
+}
+
+[Table("Mob_SyncConflictQueue")]
+public class MobSyncConflictEntity
+{
+    [Key] public int Id { get; set; }
+    public string ConflictCode { get; set; } = "";
+    public string DeviceId { get; set; } = "";
+    public string? UserCode { get; set; }
+    public string DealerCode { get; set; } = "HTC.HN01";
+    public string EntityName { get; set; } = "Ser_RO";
+    public string RecordKey { get; set; } = "";
+    public int ClientVersion { get; set; } = 1;
+    public int ServerVersion { get; set; } = 2;
+    public string? ClientPayloadJson { get; set; }
+    public string? ServerPayloadJson { get; set; }
+    public string ConflictStatus { get; set; } = "OPEN"; // OPEN | RESOLVED_CLIENT | RESOLVED_SERVER | MERGED
+    public string? ResolvedBy { get; set; }
+    public string? ResolvedAt { get; set; }
+    public string? CreatedAt { get; set; }
+}
+
+[Table("Mob_AppRelease")]
+public class MobAppReleaseEntity
+{
+    [Key] public int Id { get; set; }
+    public string Platform { get; set; } = "IOS";
+    public string VersionName { get; set; } = "";
+    public int BuildNumber { get; set; } = 1;
+    public int RolloutPercent { get; set; } = 100;
+    public string ReleaseStage { get; set; } = "PROD_100"; // BETA | STAGED_25 | PROD_100 | PAUSED
+    public bool ForceUpdateFlag { get; set; }
+    public string? ReleaseNotes { get; set; }
+    public double CrashFreeTargetPct { get; set; } = 99.5;
+    public string? PublishedAt { get; set; }
+}
+
+[Table("Mob_CrashTelemetry")]
+public class MobCrashTelemetryEntity
+{
+    [Key] public int Id { get; set; }
+    public string EventCode { get; set; } = "";
+    public string Platform { get; set; } = "ANDROID";
+    public string AppVersion { get; set; } = "4.8.2";
+    public string DeviceModel { get; set; } = "";
+    public string OsVersion { get; set; } = "";
+    public string ScreenName { get; set; } = "";
+    public string ErrorSummary { get; set; } = "";
+    public string? StackTraceShort { get; set; }
+    public string Severity { get; set; } = "ERROR"; // FATAL | ERROR | WARN
+    public int Occurrences { get; set; } = 1;
+    public int AffectedUsers { get; set; } = 1;
+    public int LatencyMs { get; set; } = 180;
+    public string Status { get; set; } = "OPEN"; // OPEN | RESOLVED
+    public string? ReportedAt { get; set; }
+}
+
+[Table("Sys_GatewayCallLog")]
+public class SysGatewayCallLogEntity
+{
+    [Key] public int Id { get; set; }
+    public string TraceId { get; set; } = "";
+    public string Endpoint { get; set; } = "";
+    public string Method { get; set; } = "POST";
+    public string DealerCode { get; set; } = "HTC.HN01";
+    public string? DeviceId { get; set; }
+    public string? IdempotencyKey { get; set; }
+    public int HttpStatus { get; set; } = 200;
+    public int LatencyMs { get; set; } = 45;
+    public string? PayloadSummary { get; set; }
+    public string? CalledAt { get; set; }
+}
+
+[Table("Sys_WebhookOutbox")]
+public class SysWebhookOutboxEntity
+{
+    [Key] public int Id { get; set; }
+    public string EventCode { get; set; } = "";
+    public string EventType { get; set; } = "";
+    public string TargetChannel { get; set; } = "HYUNDAIME_PUSH";
+    public string TargetKey { get; set; } = "";
+    public string? PayloadJson { get; set; }
+    public string Status { get; set; } = "PENDING"; // PENDING | SENT | FAILED
+    public int RetryCount { get; set; }
+    public string? CreatedAt { get; set; }
+    public string? SentAt { get; set; }
+}
+
+[Table("Mst_Province")]
+public class MstProvinceEntity
+{
+    [Key] public int Id { get; set; }
+    public string ProvinceCode { get; set; } = "";
+    public string ProvinceName { get; set; } = "";
+    public string RegionCode { get; set; } = "NORTH";
+    public int StampDutyRate { get; set; } = 10;
+    public decimal RegistrationFee { get; set; } = 1000000m;
+    public string? LegacyProvinceCode { get; set; }
+    public string FlagActive { get; set; } = "1";
+}
+
+[Table("Mst_ServiceCatalog")]
+public class MstServiceCatalogEntity
+{
+    [Key] public int Id { get; set; }
+    public string SerID { get; set; } = "";
+    public string ServiceName { get; set; } = "";
+    public string ROType { get; set; } = "BDD";
+    public string ModelCode { get; set; } = "ALL";
+    public double StandardHours { get; set; } = 1.0;
+    public decimal LaborUnitPrice { get; set; } = 450000m;
+    public double VatRate { get; set; } = 10;
+    public int MaintenanceKmMilestone { get; set; }
+    public string FlagActive { get; set; } = "1";
+}
+
+[Table("Mst_PartCatalog")]
+public class MstPartCatalogEntity
+{
+    [Key] public int Id { get; set; }
+    public string PartID { get; set; } = "";
+    public string PartName { get; set; } = "";
+    public string PartGroup { get; set; } = "Bảo dưỡng";
+    public string Unit { get; set; } = "Cái";
+    public decimal UnitPrice { get; set; } = 350000m;
+    public double VatRate { get; set; } = 10;
+    public int MinStockThreshold { get; set; } = 10;
+    public int WarrantyMonths { get; set; } = 12;
+    public string FlagActive { get; set; } = "1";
+}
+
+[Table("Mst_Param")]
+public class MstParamEntity
+{
+    [Key] public int Id { get; set; }
+    public string ParamCode { get; set; } = "";
+    public string ParamGroup { get; set; } = "LOYALTY";
+    public string ParamValue { get; set; } = "";
+    public string DataType { get; set; } = "NUMBER";
+    public string? Description { get; set; }
+    public string FlagActive { get; set; } = "1";
+}
+
+[Table("Ser_RODetail")]
+public class SerRoDetailEntity
+{
+    [Key] public int Id { get; set; }
+    public string ROID { get; set; } = "";
+    public string RONo { get; set; } = "";
+    public string LineType { get; set; } = "LABOR"; // LABOR | PART | SUBLET
+    public string ItemCode { get; set; } = "";
+    public string ItemName { get; set; } = "";
+    public double Qty { get; set; } = 1;
+    public decimal UnitPrice { get; set; }
+    public double DiscountPct { get; set; }
+    public double VatRate { get; set; } = 10;
+    public decimal LineTotal { get; set; }
+    public string FlagActive { get; set; } = "1";
+}
+
+[Table("Ser_ROSupplement")]
+public class SerRoSupplementEntity
+{
+    [Key] public int Id { get; set; }
+    public string SupplementNo { get; set; } = "";
+    public string ROID { get; set; } = "";
+    public string RONo { get; set; } = "";
+    public string Description { get; set; } = "";
+    public decimal Amount { get; set; }
+    public string? PhotoUrl { get; set; }
+    public string ApprovalStatus { get; set; } = "PENDING"; // PENDING | APPROVED | REJECTED
+    public string? ApprovedByCustomerAt { get; set; }
+    public string? CreatedBy { get; set; }
+    public string? CreatedAt { get; set; }
+}
+
+[Table("Ser_RoQcChecklist")]
+public class SerRoQcChecklistEntity
+{
+    [Key] public int Id { get; set; }
+    public string ROID { get; set; } = "";
+    public string RONo { get; set; } = "";
+    public bool TorqueCheckOk { get; set; } = true;
+    public bool TirePressureOk { get; set; } = true;
+    public bool EngineBayCleanOk { get; set; } = true;
+    public bool NoDtcFaultOk { get; set; } = true;
+    public string InspectorName { get; set; } = "";
+    public string QcResult { get; set; } = "PASS"; // PASS | FAIL
+    public string? Note { get; set; }
+    public string? InspectedAt { get; set; }
+}
+
+[Table("Ser_VocTicket")]
+public class SerVocTicketEntity
+{
+    [Key] public int Id { get; set; }
+    public string TicketNo { get; set; } = "";
+    public string? ReviewNo { get; set; }
+    public string? ROID { get; set; }
+    public string? RONo { get; set; }
+    public string DealerCode { get; set; } = "HTC.HN01";
+    public string? CustomerName { get; set; }
+    public string? CustomerMobile { get; set; }
+    public double Rating { get; set; }
+    public string Priority { get; set; } = "HIGH"; // HIGH | MEDIUM | LOW
+    public string? SlaDueAt { get; set; }
+    public string? RootCause { get; set; }
+    public string? ResolutionNote { get; set; }
+    public string Status { get; set; } = "OPEN"; // OPEN | IN_PROGRESS | RESOLVED
+    public string? AssignedTo { get; set; }
+    public string? CreatedAt { get; set; }
+    public string? ResolvedAt { get; set; }
+}
+
+[Table("Crd_PointLot")]
+public class CrdPointLotEntity
+{
+    [Key] public int Id { get; set; }
+    public string LotCode { get; set; } = "";
+    public string CardNo { get; set; } = "";
+    public string MemberNo { get; set; } = "";
+    public long EarnedPoints { get; set; }
+    public long RemainingPoints { get; set; }
+    public string? SourceRef { get; set; }
+    public string? ExpiresAt { get; set; }
+    public string Status { get; set; } = "ACTIVE"; // ACTIVE | EXHAUSTED | EXPIRED
+    public string? CreatedAt { get; set; }
+}
+
+[Table("Crd_PointAdjustRequest")]
+public class CrdPointAdjustReqEntity
+{
+    [Key] public int Id { get; set; }
+    public string RequestCode { get; set; } = "";
+    public string CardNo { get; set; } = "";
+    public string? CustomerName { get; set; }
+    public long PointsDelta { get; set; }
+    public string Reason { get; set; } = "";
+    public string MakerName { get; set; } = "CVDV";
+    public string? CheckerName { get; set; }
+    public string Status { get; set; } = "PENDING_APPROVAL"; // PENDING_APPROVAL | APPROVED | REJECTED
+    public string? CreatedAt { get; set; }
+    public string? DecidedAt { get; set; }
+}
+
+[Table("Crm_TestDrive")]
+public class CrmTestDriveEntity
+{
+    [Key] public int Id { get; set; }
+    public string BookingNo { get; set; } = "";
+    public string CustomerName { get; set; } = "";
+    public string? CustomerMobile { get; set; }
+    public string? DriverLicenseNo { get; set; }
+    public string ModelCode { get; set; } = "IONIQ5";
+    public string? ModelName { get; set; }
+    public string DealerCode { get; set; } = "HTC.HN01";
+    public string PreferredDate { get; set; } = "";
+    public string PreferredTime { get; set; } = "09:30";
+    public string Status { get; set; } = "NEW"; // NEW | CONFIRMED | COMPLETED | CANCELED
+    public string? Note { get; set; }
+    public string? CreatedAt { get; set; }
+}
+
+[Table("Crm_Quotation")]
+public class CrmQuotationEntity
+{
+    [Key] public int Id { get; set; }
+    public string QuoteNo { get; set; } = "";
+    public string CustomerName { get; set; } = "";
+    public string? CustomerMobile { get; set; }
+    public string ModelCode { get; set; } = "";
+    public string VersionName { get; set; } = "";
+    public string FuelType { get; set; } = "ICE";
+    public string ProvinceName { get; set; } = "Hà Nội";
+    public decimal ListPrice { get; set; }
+    public int StampDutyRate { get; set; }
+    public decimal StampDutyAmount { get; set; }
+    public decimal RegistrationFee { get; set; }
+    public decimal OtherFeesTotal { get; set; }
+    public decimal OnRoadTotal { get; set; }
+    public string? PromoNote { get; set; }
+    public string Status { get; set; } = "DRAFT"; // DRAFT | SENT | CONVERTED
+    public string DealerCode { get; set; } = "HTC.HN01";
+    public string? CreatedAt { get; set; }
+}
+
+[Table("Sys_AuditLog")]
+public class SysAuditLogEntity
+{
+    [Key] public int Id { get; set; }
+    public string Actor { get; set; } = "system";
+    public string Action { get; set; } = "";
+    public string EntityType { get; set; } = "";
+    public string EntityKey { get; set; } = "";
+    public string? Summary { get; set; }
     public string? CreatedAt { get; set; }
 }

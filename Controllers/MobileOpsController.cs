@@ -801,7 +801,9 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
             return BadRequest(new { error = $"Số điểm khả dụng ({card.PointAvail:N0}) không đủ để tiêu {dto.Points:N0} điểm." });
 
         var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
-        var amountVal = dto.AmountValue > 0 ? dto.AmountValue : dto.Points * 1000.0;
+        var unitParam = await db.MstParams.AsNoTracking().FirstOrDefaultAsync(p => p.ParamCode == "UNITPOINTTOMONEY" && p.FlagActive == "1");
+        var unitMoney = double.TryParse(unitParam?.ParamValue, out var parsedUnit) && parsedUnit > 0 ? parsedUnit : 1000.0;
+        var amountVal = dto.AmountValue > 0 ? dto.AmountValue : dto.Points * unitMoney;
 
         card.PointAvail -= dto.Points;
         card.PointsInThePeriod = Math.Max(0, card.PointsInThePeriod - dto.Points);
@@ -1103,11 +1105,27 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         var st = dto?.Status?.Trim().ToUpperInvariant() ?? "";
         if (st is not ("PENDING" or "APPROVED" or "SETTLED" or "REJECTED"))
             return BadRequest(new { error = $"Trạng thái {st} không hợp lệ." });
+        if (row.Status == "SETTLED" && st == "PENDING")
+            return BadRequest(new { error = "Hồ sơ đã quyết toán (SETTLED) không thể quay lại PENDING." });
 
         row.Status = st;
         if (dto?.ApprovedAmount is > 0) row.ApprovedAmount = dto.ApprovedAmount.Value;
         else if (st is "APPROVED" or "SETTLED" && row.ApprovedAmount <= 0) row.ApprovedAmount = row.ClaimAmount;
+        if (!string.IsNullOrWhiteSpace(dto?.InsurerCode)) row.InsurerCode = dto.InsurerCode.Trim();
+        if (!string.IsNullOrWhiteSpace(dto?.PolicyCode)) row.PolicyCode = dto.PolicyCode.Trim();
+        if (!string.IsNullOrWhiteSpace(dto?.RejectReason)) row.RejectReason = dto.RejectReason.Trim();
         row.LogLUDateTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+
+        if (row.ClaimType == "INSURANCE" && st is "APPROVED" or "SETTLED" && !string.IsNullOrWhiteSpace(row.ROID))
+        {
+            var ro = await db.SerRos.FirstOrDefaultAsync(r => r.ROID == row.ROID || r.RONo == row.RONo);
+            if (ro != null && row.ApprovedAmount > 0)
+            {
+                ro.InsurancePrice = row.ApprovedAmount;
+                ro.ExpenseType = "ROINSURANCE";
+                ro.LogLUDateTime = row.LogLUDateTime;
+            }
+        }
         await db.SaveChangesAsync();
         return Ok(new { message = $"Đã cập nhật hồ sơ {row.ClaimNo} → {st}", item = row });
     }
@@ -1174,8 +1192,41 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
             LogLUDateTime = now
         };
         db.SerCsatReviews.Add(entity);
+        SerVocTicketEntity? autoVoc = null;
+        if (entity.Rating <= 3.0)
+        {
+            var vocSeq = await db.SerVocTickets.CountAsync() + 1;
+            autoVoc = new SerVocTicketEntity
+            {
+                TicketNo = $"VOC-{DateTime.Now:yyyy}-{vocSeq:D4}",
+                ReviewNo = entity.ReviewNo,
+                ROID = entity.ROID,
+                RONo = entity.RONo,
+                DealerCode = entity.DealerCode ?? "HTC.HN01",
+                CustomerName = entity.CustomerName,
+                CustomerMobile = entity.CustomerMobile,
+                Rating = entity.Rating,
+                Priority = "HIGH",
+                SlaDueAt = DateTime.Now.AddHours(4).ToString("yyyy-MM-dd HH:mm:ss"),
+                RootCause = string.IsNullOrWhiteSpace(entity.FeedbackNote) ? $"Đánh giá {entity.Rating:0.0} sao ({entity.ServiceSpeed})" : entity.FeedbackNote,
+                Status = "OPEN",
+                AssignedTo = $"CSKH {entity.DealerCode}",
+                CreatedAt = now
+            };
+            db.SerVocTickets.Add(autoVoc);
+            db.SysWebhookOutboxes.Add(new SysWebhookOutboxEntity
+            {
+                EventCode = $"OUT-VOC-{autoVoc.TicketNo}",
+                EventType = "VOC_SLA_4H_ALERT",
+                TargetChannel = "ZALO_ZNS",
+                TargetKey = autoVoc.TicketNo,
+                PayloadJson = $"{{\"roNo\":\"{entity.RONo}\",\"rating\":{entity.Rating}}}",
+                Status = "PENDING",
+                CreatedAt = now
+            });
+        }
         await db.SaveChangesAsync();
-        return Ok(new { message = $"Đã ghi nhận đánh giá {entity.ReviewNo}", item = entity });
+        return Ok(new { message = autoVoc != null ? $"Đã ghi nhận đánh giá {entity.ReviewNo} & tự mở Ticket VOC {autoVoc.TicketNo}" : $"Đã ghi nhận đánh giá {entity.ReviewNo}", item = entity, vocTicket = autoVoc });
     }
 
     /// <summary>Xóa phiếu đánh giá CSAT theo <paramref name="id"/>.</summary>
@@ -1632,7 +1683,7 @@ public record RedeemPointsDto(long Points, string? RefCode, string? DealerCode, 
 public record UseBenefitDto(string? CardNo, string? ProgramCode, long QtyUsed, string? RefNo, string? DealerCode);
 
 /// <summary>DTO cập nhật trạng thái hồ sơ bảo hành / bảo hiểm (<c>Ser_WarrantyClaim</c>).</summary>
-public record WarrantyStatusDto(string? Status, double? ApprovedAmount);
+public record WarrantyStatusDto(string? Status, double? ApprovedAmount, string? InsurerCode = null, string? PolicyCode = null, string? RejectReason = null);
 
 /// <summary>DTO chuyển tiếp Gateway API nội bộ.</summary>
 public record GatewayProxyDto(string? Path, JsonElement? Payload);

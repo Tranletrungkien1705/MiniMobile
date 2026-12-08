@@ -14,11 +14,12 @@ import ShowroomWebPage from './pages/ShowroomWebPage';
 import SsoGatewayPage from './pages/SsoGatewayPage';
 import GarageTrackerPage from './pages/GarageTrackerPage';
 import MastersPushPage from './pages/MastersPushPage';
+import MobilePlatformPage from './pages/MobilePlatformPage';
 
 const MODULES = [
   {
     id: 'ops',
-    label: 'Vận hành & Garage',
+    label: 'Vận hành',
     shortLabel: 'Vận hành',
     icon: 'dashboard',
     items: [
@@ -30,15 +31,16 @@ const MODULES = [
   },
   {
     id: 'service',
-    label: 'Dịch vụ & RO Live',
+    label: 'Dịch vụ 3S',
     shortLabel: 'Dịch vụ',
     icon: 'wrench',
     items: [
       { route: 'service-ops:ro-crud', page: 'service-ops', subTab: 'ro-crud', icon: 'wrench', label: 'Lệnh sửa chữa RO' },
       { route: 'garage:tracker', page: 'garage', subTab: 'tracker', icon: 'order', label: 'Tiến độ RO Trực tiếp (Live)' },
+      { route: 'service-ops:voc', page: 'service-ops', subTab: 'voc', icon: 'bell', label: 'Phát sinh & Khiếu nại VOC' },
       { route: 'service-ops:reminders', page: 'service-ops', subTab: 'reminders', icon: 'calendar', label: 'Lịch sử & Nhắc bảo dưỡng' },
       { route: 'service-ops:warranty', page: 'service-ops', subTab: 'warranty', icon: 'shield', label: 'Bảo hành & Bảo hiểm' },
-      { route: 'service-ops:reviews', page: 'service-ops', subTab: 'reviews', icon: 'star', label: 'Đánh giá dịch vụ' },
+      { route: 'service-ops:reviews', page: 'service-ops', subTab: 'reviews', icon: 'star', label: 'Đánh giá dịch vụ CSAT' },
       { route: 'service-ops:serro-v1', page: 'service-ops', subTab: 'serro-v1', icon: 'order', label: 'Báo giá & Tiến độ RO' },
       { route: 'service-ops:used-v1', page: 'service-ops', subTab: 'used-v1', icon: 'users', label: 'Khách hàng đã làm dịch vụ' }
     ]
@@ -50,7 +52,7 @@ const MODULES = [
     icon: 'award',
     items: [
       { route: 'loyalty:cards', page: 'loyalty', subTab: 'cards', icon: 'award', label: 'Thẻ hội viên' },
-      { route: 'loyalty:points', page: 'loyalty', subTab: 'points', icon: 'chart', label: 'Lịch sử tích/đổi điểm' },
+      { route: 'loyalty:points', page: 'loyalty', subTab: 'points', icon: 'chart', label: 'Điểm, FEFO & Maker-Checker' },
       { route: 'loyalty:benefits-used', page: 'loyalty', subTab: 'benefits-used', icon: 'finance', label: 'Giao dịch & Chiết khấu' },
       { route: 'loyalty:programs', page: 'loyalty', subTab: 'programs', icon: 'layers', label: 'Chương trình ưu đãi' },
       { route: 'loyalty:ranks', page: 'loyalty', subTab: 'ranks', icon: 'shield', label: 'Hạng thẻ & Nâng hạng' },
@@ -59,28 +61,49 @@ const MODULES = [
   },
   {
     id: 'sales',
-    label: 'Bán xe & Showroom',
-    shortLabel: 'Bán xe',
+    label: 'Showroom',
+    shortLabel: 'Showroom',
     icon: 'car',
     items: [
       { route: 'sales-reports:deals', page: 'sales-reports', subTab: 'deals', icon: 'order', label: 'Hợp đồng bán xe' },
-      { route: 'sales-reports:reports14', page: 'sales-reports', subTab: 'reports14', icon: 'chart', label: 'Báo cáo DMS & Loyalty' },
+      { route: 'sales-reports:bi10', page: 'sales-reports', subTab: 'bi10', icon: 'chart', label: '10 Báo cáo BI Enterprise' },
+      { route: 'sales-reports:reports14', page: 'sales-reports', subTab: 'reports14', icon: 'chart', label: '14 Báo cáo DMS & Loyalty' },
       { route: 'showroom:cars', page: 'showroom', subTab: 'cars', icon: 'car', label: 'Danh sách Xe & Thông số' },
-      { route: 'showroom:fees', page: 'showroom', subTab: 'fees', icon: 'finance', label: 'Biểu phí & Giá lăn bánh' },
-      { route: 'showroom:360', page: 'showroom', subTab: '360', icon: 'qr', label: 'Thư viện Ảnh 360°' },
+      { route: 'showroom:fees', page: 'showroom', subTab: 'fees', icon: 'finance', label: 'Biểu phí & EV 0% LPTB' },
+      { route: 'showroom:test-drive', page: 'showroom', subTab: 'test-drive', icon: 'calendar', label: 'Lái thử & Báo giá' },
+      { route: 'showroom:360', page: 'showroom', subTab: '360', icon: 'qr', label: 'Trình xoay 360°' },
       { route: 'showroom:web-news', page: 'showroom', subTab: 'web-news', icon: 'news', label: 'Tin tức Website' },
       { route: 'showroom:tablet-news', page: 'showroom', subTab: 'tablet-news', icon: 'news', label: 'Tin tức Showroom Tablet' }
     ]
   },
   {
+    id: 'mobile',
+    label: 'Mobile Platform',
+    shortLabel: 'Platform',
+    icon: 'qr',
+    items: [
+      { route: 'mobile:gateway', page: 'mobile-platform', subTab: 'gateway', icon: 'qr', label: 'Field Mobile API Gateway' },
+      { route: 'mobile:devices', page: 'mobile-platform', subTab: 'devices', icon: 'shield', label: 'Device MDM & Outbox' },
+      { route: 'mobile:sync', page: 'mobile-platform', subTab: 'sync', icon: 'layers', label: 'Offline Sync Conflict Queue' },
+      { route: 'mobile:releases', page: 'mobile-platform', subTab: 'releases', icon: 'chart', label: 'App Rollout & Crash Telemetry' },
+      { route: 'mobile:dealer-kpi', page: 'mobile-platform', subTab: 'dealer-kpi', icon: 'dashboard', label: 'Dealer Mobile KPI Console' }
+    ]
+  },
+  {
     id: 'admin',
-    label: 'Master & Hệ thống',
+    label: 'Master & HT',
     shortLabel: 'Hệ thống',
     icon: 'settings',
     items: [
       { route: 'masters:dealers', page: 'masters-push', subTab: 'dealers', icon: 'layers', label: 'Master: Đại lý 3S & Xưởng' },
       { route: 'masters:advisors', page: 'masters-push', subTab: 'advisors', icon: 'users', label: 'Master: Cố vấn Dịch vụ (CVDV)' },
       { route: 'masters:card-types', page: 'masters-push', subTab: 'card-types', icon: 'award', label: 'Master: Hạng thẻ Loyalty' },
+      { route: 'masters:provinces', page: 'masters-push', subTab: 'provinces', icon: 'layers', label: 'Master: Tỉnh/TP & LPTB' },
+      { route: 'masters:services', page: 'masters-push', subTab: 'services', icon: 'wrench', label: 'Master: Dịch vụ chuẩn' },
+      { route: 'masters:parts', page: 'masters-push', subTab: 'parts', icon: 'layers', label: 'Master: Phụ tùng chuẩn' },
+      { route: 'masters:params', page: 'masters-push', subTab: 'params', icon: 'settings', label: 'Master: Tham số Hệ thống' },
+      { route: 'masters:recalls', page: 'masters-push', subTab: 'recalls', icon: 'bell', label: 'Master: Chiến dịch Recall' },
+      { route: 'masters:audit', page: 'masters-push', subTab: 'audit', icon: 'shield', label: 'Nhật ký Kiểm toán (Audit Log)' },
       { route: 'sso-gateway', page: 'sso-gateway', subTab: '', icon: 'settings', label: 'Cấu hình Kết nối & SSO' }
     ]
   }
@@ -409,6 +432,12 @@ export default function App() {
                 globalSearch={globalSearch}
                 activeTab={subTab}
                 onTabChange={(t) => setActiveRoute(`showroom:${t}`)}
+              />
+            )}
+            {page === 'mobile-platform' && (
+              <MobilePlatformPage
+                activeTab={subTab}
+                onTabChange={(t) => setActiveRoute(`mobile:${t}`)}
               />
             )}
             {page === 'sso-gateway' && <SsoGatewayPage onSsoChange={setSsoUser} />}

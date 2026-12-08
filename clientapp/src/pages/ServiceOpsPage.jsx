@@ -99,6 +99,11 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
   const [usedSvcData, setUsedSvcData] = useState([]);
   const [warrantyClaims, setWarrantyClaims] = useState([]);
   const [csatReviews, setCsatReviews] = useState([]);
+  const [supplements, setSupplements] = useState([]);
+  const [vocTickets, setVocTickets] = useState([]);
+  const [roWorkCtx, setRoWorkCtx] = useState({ details: [], supplements: [], qc: null });
+  const [detForm, setDetForm] = useState({ LineType: 'LABOR', ItemCode: 'SV-PM10K', ItemName: 'Bảo dưỡng nhanh 10.000 km', Qty: 1, UnitPrice: 450000 });
+  const [supForm, setSupForm] = useState({ Description: '', Amount: 850000 });
   const [claimForm, setClaimForm] = useState(EMPTY_CLAIM);
   const [csatForm, setCsatForm] = useState(EMPTY_CSAT);
 
@@ -160,6 +165,28 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
     }
   };
 
+  const loadVocAndSupplements = async () => {
+    try {
+      const [sRes, vRes] = await Promise.all([
+        apiGet('/api/v1/workshop/supplements'),
+        apiGet('/api/v1/workshop/voc-tickets')
+      ]);
+      setSupplements(sRes.items || []);
+      setVocTickets(vRes.items || []);
+    } catch (e) {
+      setFlash({ ok: false, msg: e.message });
+    }
+  };
+
+  const loadRoWorkCtx = async (roid) => {
+    try {
+      const res = await apiGet(`/api/v1/workshop/ro/${encodeURIComponent(roid)}/details`);
+      setRoWorkCtx(res);
+    } catch {
+      setRoWorkCtx({ details: [], supplements: [], qc: null });
+    }
+  };
+
   useEffect(() => { loadRos(); }, [statusFilter, globalSearch]);
   useEffect(() => {
     if (tab === 'reminders') loadReminders();
@@ -167,6 +194,7 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
     else if (tab === 'used-v1') loadUsedService();
     else if (tab === 'warranty') loadWarrantyClaims();
     else if (tab === 'reviews') loadCsatReviews();
+    else if (tab === 'voc') loadVocAndSupplements();
   }, [tab, globalSearch]);
 
   const createRo = async (e) => {
@@ -515,7 +543,83 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
               { label: 'Bảo hiểm / Bảo hành chi trả', value: fmtVnd(ins), mono: true },
               { label: 'Tổng thanh toán khách hàng', value: fmtVnd(custFee), mono: true, full: true }
             ]
-          }] : [])
+          }] : []),
+          ...(isRoEditable ? [
+            {
+              title: `Chi tiết Dòng công việc / Phụ tùng (${(roWorkCtx.details || []).length})`,
+              custom: (
+                <div>
+                  <div className="table-wrap" style={{ marginBottom: 8 }}>
+                    <table>
+                      <thead><tr><th>Loại</th><th>Hạng mục</th><th className="right">SL</th><th className="right">Thành tiền</th></tr></thead>
+                      <tbody>
+                        {(roWorkCtx.details || []).map(d => (
+                          <tr key={d.Id}><td><span className="pill">{d.LineType}</span></td><td>{d.ItemName}</td><td className="right">{d.Qty}</td><td className="right tnum">{fmtVnd(d.LineTotal)}</td></tr>
+                        ))}
+                        {(roWorkCtx.details || []).length === 0 && <tr><td colSpan={4} className="muted center">Chưa có dòng chi tiết phụ tùng/công.</td></tr>}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="toolbar-group" style={{ flexWrap: 'wrap', gap: 6 }}>
+                    <select value={detForm.LineType} onChange={e => setDetForm({ ...detForm, LineType: e.target.value })} style={{ width: 92 }}>
+                      <option value="LABOR">LABOR</option><option value="PART">PART</option><option value="SUBLET">SUBLET</option>
+                    </select>
+                    <input placeholder="Hạng mục..." value={detForm.ItemName} onChange={e => setDetForm({ ...detForm, ItemName: e.target.value })} style={{ flex: 1, minWidth: 120 }} />
+                    <input type="number" value={detForm.UnitPrice} onChange={e => setDetForm({ ...detForm, UnitPrice: e.target.value })} style={{ width: 100 }} />
+                    <button type="button" className="secondary sm" onClick={async () => {
+                      try {
+                        const r = await apiPost(`/api/v1/workshop/ro/${encodeURIComponent(data.ROID)}/details`, { ...detForm, UnitPrice: Number(detForm.UnitPrice), Qty: 1, VatRate: 10 });
+                        setFlash({ ok: true, msg: r.message });
+                        await loadRoWorkCtx(data.ROID);
+                        await loadRos();
+                      } catch (err) { setFlash({ ok: false, msg: err.message }); }
+                    }}>+ Thêm dòng</button>
+                  </div>
+                </div>
+              )
+            },
+            {
+              title: 'Phát sinh Báo giá & Nghiệm thu QC (CEND)',
+              custom: (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div className="toolbar-group" style={{ flexWrap: 'wrap', gap: 6 }}>
+                    <input placeholder="Hạng mục phát sinh..." value={supForm.Description} onChange={e => setSupForm({ ...supForm, Description: e.target.value })} style={{ flex: 1 }} />
+                    <input type="number" value={supForm.Amount} onChange={e => setSupForm({ ...supForm, Amount: e.target.value })} style={{ width: 110 }} />
+                    <button type="button" className="warn sm" onClick={async () => {
+                      try {
+                        const r = await apiPost(`/api/v1/workshop/ro/${encodeURIComponent(data.ROID)}/supplements`, { ...supForm, Amount: Number(supForm.Amount) });
+                        setFlash({ ok: true, msg: r.message });
+                        setSupForm({ Description: '', Amount: 850000 });
+                        await loadRoWorkCtx(data.ROID);
+                      } catch (err) { setFlash({ ok: false, msg: err.message }); }
+                    }}>+ Gửi Phát sinh</button>
+                  </div>
+                  <div className="toolbar-group">
+                    <button type="button" className="ok sm" onClick={async () => {
+                      try {
+                        const r = await apiPost(`/api/v1/workshop/ro/${encodeURIComponent(data.ROID)}/qc`, { TorqueCheckOk: true, TirePressureOk: true, EngineBayCleanOk: true, NoDtcFaultOk: true, InspectorName: 'KTV Trưởng QC', QcResult: 'PASS', Note: 'Đạt 4 tiêu chí QC xuất xưởng' });
+                        setFlash({ ok: true, msg: r.message });
+                        await loadRoWorkCtx(data.ROID);
+                        await loadRos();
+                      } catch (err) { setFlash({ ok: false, msg: err.message }); }
+                    }}>✓ Ký Biên bản QC (PASS → CEND)</button>
+                    {data.StatusCode !== 'PAID' && (
+                      <button type="button" className="danger sm" onClick={async () => {
+                        const reason = window.prompt('Nhập lý do hủy (Void) lệnh RO:', 'Khách đổi lịch bảo dưỡng');
+                        if (!reason) return;
+                        try {
+                          const r = await apiPost(`/api/v1/workshop/ro/${encodeURIComponent(data.ROID)}/void`, { Reason: reason });
+                          setFlash({ ok: true, msg: r.message });
+                          setDrawerItem(null);
+                          await loadRos();
+                        } catch (err) { setFlash({ ok: false, msg: err.message }); }
+                      }}>Hủy (Void) RO</button>
+                    )}
+                  </div>
+                </div>
+              )
+            }
+          ] : [])
         ]}
         actions={isRoEditable && (
           <>
@@ -575,7 +679,8 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
           { k: 'warranty', l: '3. Bảo hành & Bảo hiểm' },
           { k: 'reviews', l: '4. Đánh giá dịch vụ' },
           { k: 'serro-v1', l: '5. Báo giá & Tiến độ RO' },
-          { k: 'used-v1', l: '6. KH đã làm dịch vụ' }
+          { k: 'used-v1', l: '6. KH đã làm dịch vụ' },
+          { k: 'voc', l: '7. Phát sinh & Khiếu nại VOC' }
         ].map(t => (
           <button key={t.k} type="button" className={`tab ${tab === t.k ? 'active' : ''}`} onClick={() => setTab(t.k)}>
             {t.l}
@@ -642,9 +747,8 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
               </div>
             </div>
             <DataTable
-              rows={ros}
-              pageSize={8}
-              onRowClick={r => setDrawerItem({ kind: 'ro', data: r })}
+              rows={filt(ros)}
+              onRowClick={r => { setDrawerItem({ kind: 'ro', data: r }); loadRoWorkCtx(r.ROID); }}
               columns={[
                 { key: 'ROID', label: 'ROID', render: r => <span className="mono">{r.ROID}</span> },
                 { key: 'RONo', label: 'Số RO', render: r => <b className="mono">{r.RONo}</b> },
@@ -686,7 +790,6 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
           </div>
           <DataTable
             rows={filt(remData)}
-            pageSize={8}
             onRowClick={r => setDrawerItem({ kind: 'reminder', data: r })}
             columns={[
               { key: 'ROID', label: 'ROID', render: r => <span className="mono">{r.ROID}</span> },
@@ -741,7 +844,6 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
             <h2>Danh sách Hồ sơ Bảo hành &amp; Bảo hiểm ({warrantyClaims.length})</h2>
             <DataTable
               rows={warrantyClaims}
-              pageSize={8}
               onRowClick={r => setDrawerItem({ kind: 'warranty', data: r })}
               columns={[
                 { key: 'ClaimNo', label: 'Số hồ sơ', render: r => <b className="mono">{r.ClaimNo}</b> },
@@ -820,7 +922,6 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
             <h2>Danh sách Đánh giá chất lượng dịch vụ ({csatReviews.length})</h2>
             <DataTable
               rows={csatReviews}
-              pageSize={8}
               onRowClick={r => setDrawerItem({ kind: 'review', data: r })}
               columns={[
                 { key: 'ReviewNo', label: 'Mã phiếu', render: r => <b className="mono">{r.ReviewNo}</b> },
@@ -845,7 +946,6 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
           <h2>Báo giá &amp; Tiến độ Lệnh sửa chữa ({roSvcData.length})</h2>
           <DataTable
             rows={filt(roSvcData)}
-            pageSize={8}
             onRowClick={r => setDrawerItem({ kind: 'quote', data: r })}
             columns={[
               { key: 'RONo', label: 'Số báo giá', render: r => <b className="mono">{r.RONo}</b> },
@@ -866,7 +966,6 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
           <h2>Khách hàng đã hoàn tất dịch vụ ({usedSvcData.length})</h2>
           <DataTable
             rows={filt(usedSvcData)}
-            pageSize={8}
             onRowClick={r => setDrawerItem({ kind: 'used', data: r })}
             columns={[
               { key: 'ROID', label: 'ROID', render: r => <span className="mono">{r.ROID}</span> },
@@ -879,6 +978,55 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
               { key: 'DealerCode', label: 'Đại lý' }
             ]}
           />
+        </div>
+      )}
+
+      {tab === 'voc' && (
+        <div className="grid-2">
+          <div className="card">
+            <h2>Phiếu Phát sinh Báo giá Khách hàng ({supplements.length})</h2>
+            <DataTable
+              rows={supplements}
+              exportTitle="Bao gia Phat sinh Dich vu"
+              columns={[
+                { key: 'SupplementNo', label: 'Số phiếu', render: s => <b className="mono">{s.SupplementNo}</b> },
+                { key: 'RONo', label: 'Số RO', render: s => <span className="mono">{s.RONo}</span> },
+                { key: 'Description', label: 'Nội dung phát sinh' },
+                { key: 'Amount', label: 'Số tiền', align: 'right', render: s => fmtVnd(s.Amount) },
+                { key: 'ApprovalStatus', label: 'Trạng thái', render: s => <span className={`badge ${s.ApprovalStatus === 'APPROVED' ? 'ok' : s.ApprovalStatus === 'REJECTED' ? 'err' : 'warn'}`}>{s.ApprovalStatus}</span> }
+              ]}
+              renderActions={s => s.ApprovalStatus === 'PENDING' && (
+                <div className="toolbar-group">
+                  <button type="button" className="ok sm" onClick={async () => { const r = await apiPost(`/api/v1/workshop/supplements/${s.Id}/decision`, { Decision: 'APPROVED' }); setFlash({ ok: true, msg: r.message }); await loadVocAndSupplements(); }}>KH Duyệt</button>
+                  <button type="button" className="danger sm" onClick={async () => { const r = await apiPost(`/api/v1/workshop/supplements/${s.Id}/decision`, { Decision: 'REJECTED' }); setFlash({ ok: true, msg: r.message }); await loadVocAndSupplements(); }}>Từ chối</button>
+                </div>
+              )}
+            />
+          </div>
+          <div className="card">
+            <h2>Ticket Khiếu nại VOC (Tự sinh khi CSAT ≤ 3.0★) ({vocTickets.length})</h2>
+            <DataTable
+              rows={vocTickets}
+              exportTitle="Ticket Khieu nai VOC SLA 4h"
+              columns={[
+                { key: 'TicketNo', label: 'Mã VOC', render: v => <b className="mono">{v.TicketNo}</b> },
+                { key: 'RONo', label: 'Số RO', render: v => <span className="mono">{v.RONo}</span> },
+                { key: 'CustomerName', label: 'Khách hàng' },
+                { key: 'Rating', label: 'Sao', align: 'right', render: v => <span className="badge err">{v.Rating} ★</span> },
+                { key: 'SlaDueAt', label: 'Hạn SLA 4h' },
+                { key: 'Status', label: 'Trạng thái', render: v => <span className={`badge ${v.Status === 'RESOLVED' ? 'ok' : 'warn'}`}>{v.Status}</span> }
+              ]}
+              renderActions={v => v.Status !== 'RESOLVED' && (
+                <button type="button" className="ok sm" onClick={async () => {
+                  const note = window.prompt('Nhập phương án xử lý hoàn tất VOC:', 'Đã liên hệ xin lỗi khách & tặng voucher bảo dưỡng 500k');
+                  if (!note) return;
+                  const r = await apiPost(`/api/v1/workshop/voc-tickets/${v.Id}/resolve`, { ResolutionNote: note });
+                  setFlash({ ok: true, msg: r.message });
+                  await loadVocAndSupplements();
+                }}>Đóng VOC</button>
+              )}
+            />
+          </div>
         </div>
       )}
 

@@ -3,9 +3,6 @@ using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using MiniMobile.Data;
 using MiniMobile.Models;
-using QuestPDF.Fluent;
-using QuestPDF.Helpers;
-using QuestPDF.Infrastructure;
 
 namespace MiniMobile.Services;
 
@@ -32,17 +29,13 @@ public interface IMobileExportService
     Task<byte[]> ExportPdfAsync();
     byte[] ExportTableExcel(TableExportRequest req);
     byte[] ExportTablePdf(TableExportRequest req);
+    byte[] ExportSimpleWorkbook(string sheetName, string[] headers, double[] widths, IReadOnlyList<object?[]> rows);
+    byte[] ExportSimplePdf(string topLabel, string title, string subtitle, IReadOnlyList<string> headers, float[] weights, IReadOnlyList<IReadOnlyList<string>> rows, bool landscape = true);
 }
 
 public sealed class MobileExportService(AppDbContext db) : IMobileExportService
 {
-    private static readonly string PdfFont = OperatingSystem.IsLinux() ? "DejaVu Sans" : "Arial";
     private const string TealHex = "#0F766E";
-
-    static MobileExportService()
-    {
-        QuestPDF.Settings.License = LicenseType.Community;
-    }
 
     public async Task<byte[]> ExportExcelAsync()
     {
@@ -55,7 +48,6 @@ public sealed class MobileExportService(AppDbContext db) : IMobileExportService
 
         using var wb = new XLWorkbook();
 
-        // 1. Lịch hẹn Mobile
         var wsApp = wb.Worksheets.Add("Lịch hẹn Mobile");
         WriteHeader(wsApp,
             ["STT", "Số phiếu hẹn", "Trạng thái", "Nguồn", "Khách hàng", "SĐT", "Biển số", "Dòng xe", "Ngày hẹn", "Giờ hẹn", "Cố vấn DV", "Đại lý", "Yêu cầu dịch vụ"],
@@ -66,7 +58,7 @@ public sealed class MobileExportService(AppDbContext db) : IMobileExportService
             var r = i + 2;
             wsApp.Cell(r, 1).Value = i + 1;
             wsApp.Cell(r, 2).Value = a.AppNo;
-            wsApp.Cell(r, 3).Value = a.AppStatus == "2" ? "Đã xác nhận" : a.AppStatus == "1" ? "Chờ xác nhận" : "Đã hủy";
+            wsApp.Cell(r, 3).Value = a.AppStatus == "2" ? "Đã xác nhận" : a.AppStatus == "3" ? "Đã lập RO" : a.AppStatus == "1" ? "Chờ xác nhận" : "Đã hủy";
             wsApp.Cell(r, 4).Value = a.Source;
             wsApp.Cell(r, 5).Value = a.CustomerName ?? "";
             wsApp.Cell(r, 6).Value = a.CustomerMobile ?? "";
@@ -79,7 +71,6 @@ public sealed class MobileExportService(AppDbContext db) : IMobileExportService
             wsApp.Cell(r, 13).Value = a.CusRequest ?? "";
         }
 
-        // 2. Đăng ký Hội viên & Thẻ
         var wsMem = wb.Worksheets.Add("Hội viên");
         WriteHeader(wsMem,
             ["STT", "Mã hồ sơ", "Trạng thái", "Sync DMS", "Khách hàng", "SĐT", "Biển số", "VIN", "Dòng xe", "Đại lý ĐK", "Ngày ĐK", "Mã thẻ / HV"],
@@ -102,7 +93,6 @@ public sealed class MobileExportService(AppDbContext db) : IMobileExportService
             wsMem.Cell(r, 12).Value = !string.IsNullOrWhiteSpace(m.CardNo) ? m.CardNo : (m.MemberNo ?? "—");
         }
 
-        // 3. Thẻ Hội viên Loyalty
         var wsCard = wb.Worksheets.Add("Thẻ hội viên");
         WriteHeader(wsCard,
             ["STT", "Mã hội viên", "Số thẻ", "Hạng thẻ", "Khách hàng", "SĐT", "Biển số", "Điểm khả dụng", "Tổng điểm", "Tích lũy (VNĐ)", "Đại lý", "Hiệu lực đến"],
@@ -128,7 +118,6 @@ public sealed class MobileExportService(AppDbContext db) : IMobileExportService
             wsCard.Cell(r, 12).Value = c.EffDateEnd ?? "";
         }
 
-        // 4. Theo dõi RO / Xe
         var wsRo = wb.Worksheets.Add("Theo dõi RO - Xe");
         WriteHeader(wsRo,
             ["STT", "ROID", "Số lệnh RO", "Trạng thái", "Khách hàng", "SĐT", "Biển số", "VIN", "Dòng xe", "Đại lý", "Tiếp nhận", "Nhắc bảo dưỡng", "Phí KH (sau VAT)", "Yêu cầu"],
@@ -155,7 +144,6 @@ public sealed class MobileExportService(AppDbContext db) : IMobileExportService
             wsRo.Cell(r, 14).Value = x.CusRequest ?? "";
         }
 
-        // 5. Hợp đồng bán xe & Bảo hành
         var wsDeal = wb.Worksheets.Add("HĐ Xe & Bảo hành");
         WriteHeader(wsDeal,
             ["Loại hồ sơ", "Mã số", "Khách hàng", "SĐT", "Biển số", "VIN", "Dòng xe", "Đại lý", "Ngày / Trạng thái", "Giá trị / Mô tả"],
@@ -206,161 +194,52 @@ public sealed class MobileExportService(AppDbContext db) : IMobileExportService
         var totalRoRevenue = ros.Sum(HtcMobileGuards.CalcCustomerServiceFee);
         var totalPointsAvail = cards.Sum(c => c.PointAvail);
 
-        var doc = Document.Create(container =>
-        {
-            container.Page(page =>
+        using var pdf = new MobilePdfWriter(
+            "HYUNDAI ME · CỔNG MOBILE KHÁCH HÀNG & DỊCH VỤ",
+            "BÁO CÁO CỔNG MOBILE KHÁCH HÀNG & DỊCH VỤ",
+            $"Lịch hẹn: {apps.Count} • Hội viên: {cards.Count} • RO Xưởng: {ros.Count} • HĐ bán xe: {dealsCount}",
+            [$"Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}", $"Doanh thu RO: {totalRoRevenue:N0} đ", $"Điểm Loyalty: {totalPointsAvail:N0}"],
+            $"MiniMobile · Hyundai Me Service & Loyalty Portal • {DateTime.Now:dd/MM/yyyy HH:mm}");
+
+        pdf.AddKpiRow([
+            ("LỊCH HẸN MOBILE", apps.Count.ToString("N0"), $"Chờ XN: {apps.Count(x => x.AppStatus == "1")} · Đã XN: {apps.Count(x => x.AppStatus == "2")}"),
+            ("ĐĂNG KÝ HỘI VIÊN", regs.Count.ToString("N0"), $"Chờ duyệt: {regs.Count(x => x.ReqMemberRegisterStatus == "PENDING")}"),
+            ("THẺ HỘI VIÊN", cards.Count.ToString("N0"), $"Điểm khả dụng: {totalPointsAvail:N0}"),
+            ("LỆNH SỬA CHỮA RO", ros.Count.ToString("N0"), $"Doanh thu: {totalRoRevenue:N0} đ")
+        ]);
+
+        pdf.AddSectionHeading($"1. Lịch hẹn Dịch vụ Mobile ({apps.Count} phiếu)");
+        pdf.AddTable(
+            ["Số phiếu", "Khách hàng", "Biển số", "Dòng xe", "Ngày hẹn", "Trạng thái"],
+            [1.2f, 1.7f, 0.9f, 0.9f, 1.1f, 0.9f],
+            apps.Take(25).Select(a => (IReadOnlyList<string>)[
+                a.AppNo, a.CustomerName ?? "—", a.PlateNo ?? "—", a.ModelCode ?? "—", a.AppDateTime ?? "—",
+                a.AppStatus == "3" ? "Đã lập RO" : a.AppStatus == "2" ? "Đã XN" : a.AppStatus == "1" ? "Chờ XN" : "Đã hủy"
+            ]).ToList());
+
+        pdf.AddSectionHeading($"2. Hồ sơ Hội viên & Thẻ Loyalty ({cards.Count} thẻ · {regs.Count} đăng ký)");
+        pdf.AddTable(
+            ["Số thẻ", "Hội viên", "Biển số", "Hạng thẻ", "Điểm KD", "Tích lũy (VNĐ)"],
+            [1.2f, 1.6f, 0.9f, 1.0f, 0.9f, 1.2f],
+            cards.Take(25).Select(c => (IReadOnlyList<string>)[
+                c.CardNo, c.CustomerName ?? "—", c.PlateNo ?? "—", c.CardTypeName ?? c.CardType ?? "—",
+                c.PointAvail.ToString("N0"), c.TotalAmountMember.ToString("N0")
+            ]).ToList());
+
+        pdf.AddSectionHeading($"3. Theo dõi Lệnh sửa chữa RO & Xe ({ros.Count} lệnh)");
+        pdf.AddTable(
+            ["Số RO", "Khách hàng", "Biển số", "Đại lý", "Trạng thái", "Phí KH (VNĐ)"],
+            [1.2f, 1.6f, 0.9f, 0.8f, 1.2f, 1.1f],
+            ros.Take(30).Select(r =>
             {
-                page.Size(PageSizes.A4);
-                page.Margin(24);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(8.8f).FontColor("#0F172A"));
+                var fee = Math.Round(HtcMobileGuards.CalcCustomerServiceFee(r), 0);
+                return (IReadOnlyList<string>)[
+                    r.RONo, r.CustomerName ?? "—", r.PlateNo ?? "—", r.DealerCode ?? "—",
+                    $"{r.StatusCode} ({HtcMobileGuards.MapSerRoStatusName(r.StatusCode)})", $"{fee:N0}"
+                ];
+            }).ToList());
 
-                page.Header().Column(col =>
-                {
-                    col.Item().Row(row =>
-                    {
-                        row.RelativeItem().Column(c =>
-                        {
-                            c.Item().Text("HYUNDAI ME · CỔNG MOBILE KHÁCH HÀNG & DỊCH VỤ").Bold().FontSize(9.5f).FontColor(TealHex);
-                            c.Item().Text("BÁO CÁO CỔNG MOBILE KHÁCH HÀNG & DỊCH VỤ").Bold().FontSize(14.5f);
-                        });
-                        row.ConstantItem(150).AlignRight().Column(c =>
-                        {
-                            c.Item().Text($"Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}").FontSize(8).FontColor(Colors.Grey.Darken1);
-                            c.Item().Text($"HĐ bán xe: {dealsCount}").FontSize(8).FontColor(Colors.Grey.Darken1);
-                        });
-                    });
-                    col.Item().PaddingTop(6).LineHorizontal(1.5f).LineColor(TealHex);
-                });
-
-                page.Content().PaddingVertical(10).Column(col =>
-                {
-                    col.Spacing(12);
-
-                    col.Item().Row(row =>
-                    {
-                        row.Spacing(8);
-                        KpiBox(row.RelativeItem(), "Lịch hẹn Mobile", $"{apps.Count}", $"Chờ XN: {apps.Count(x => x.AppStatus == "1")} · Đã XN: {apps.Count(x => x.AppStatus == "2")}");
-                        KpiBox(row.RelativeItem(), "Đăng ký Hội viên", $"{regs.Count}", $"Chờ duyệt: {regs.Count(x => x.ReqMemberRegisterStatus == "PENDING")}");
-                        KpiBox(row.RelativeItem(), "Thẻ Hội viên", $"{cards.Count}", $"Điểm khả dụng: {totalPointsAvail:N0}");
-                        KpiBox(row.RelativeItem(), "Lệnh sửa chữa RO", $"{ros.Count}", $"Doanh thu: {totalRoRevenue:N0} đ");
-                    });
-
-                    col.Item().Text($"1. Lịch hẹn Dịch vụ Mobile ({apps.Count} phiếu)").Bold().FontSize(10.5f).FontColor(TealHex);
-                    col.Item().Table(table =>
-                    {
-                        table.ColumnsDefinition(c =>
-                        {
-                            c.ConstantColumn(100);
-                            c.RelativeColumn(1.5f);
-                            c.ConstantColumn(68);
-                            c.ConstantColumn(62);
-                            c.ConstantColumn(86);
-                            c.ConstantColumn(68);
-                        });
-                        table.Header(h =>
-                        {
-                            PdfHeaderCell(h, "Số phiếu");
-                            PdfHeaderCell(h, "Khách hàng");
-                            PdfHeaderCell(h, "Biển số");
-                            PdfHeaderCell(h, "Dòng xe");
-                            PdfHeaderCell(h, "Ngày hẹn");
-                            PdfHeaderCell(h, "Trạng thái");
-                        });
-                        foreach (var (a, i) in apps.Take(25).Select((x, idx) => (x, idx)))
-                        {
-                            var bg = i % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
-                            PdfBodyCell(table, a.AppNo, bg, false, true);
-                            PdfBodyCell(table, a.CustomerName ?? "—", bg);
-                            PdfBodyCell(table, a.PlateNo ?? "—", bg);
-                            PdfBodyCell(table, a.ModelCode ?? "—", bg);
-                            PdfBodyCell(table, a.AppDateTime ?? "—", bg);
-                            PdfBodyCell(table, a.AppStatus == "2" ? "Đã XN" : a.AppStatus == "1" ? "Chờ XN" : "Đã hủy", bg);
-                        }
-                    });
-
-                    col.Item().Text($"2. Hồ sơ Hội viên & Thẻ Loyalty ({cards.Count} thẻ · {regs.Count} đăng ký)").Bold().FontSize(10.5f).FontColor(TealHex);
-                    col.Item().Table(table =>
-                    {
-                        table.ColumnsDefinition(c =>
-                        {
-                            c.ConstantColumn(96);
-                            c.RelativeColumn(1.5f);
-                            c.ConstantColumn(66);
-                            c.ConstantColumn(74);
-                            c.ConstantColumn(64);
-                            c.ConstantColumn(84);
-                        });
-                        table.Header(h =>
-                        {
-                            PdfHeaderCell(h, "Số thẻ");
-                            PdfHeaderCell(h, "Hội viên");
-                            PdfHeaderCell(h, "Biển số");
-                            PdfHeaderCell(h, "Hạng thẻ");
-                            PdfHeaderCell(h, "Điểm KD", true);
-                            PdfHeaderCell(h, "Tích lũy (VNĐ)", true);
-                        });
-                        foreach (var (c, i) in cards.Take(25).Select((x, idx) => (x, idx)))
-                        {
-                            var bg = i % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
-                            PdfBodyCell(table, c.CardNo, bg, false, true);
-                            PdfBodyCell(table, c.CustomerName ?? "—", bg);
-                            PdfBodyCell(table, c.PlateNo ?? "—", bg);
-                            PdfBodyCell(table, c.CardTypeName ?? c.CardType ?? "—", bg);
-                            PdfBodyCell(table, c.PointAvail.ToString("N0"), bg, true);
-                            PdfBodyCell(table, c.TotalAmountMember.ToString("N0"), bg, true);
-                        }
-                    });
-
-                    col.Item().Text($"3. Theo dõi Lệnh sửa chữa RO & Xe ({ros.Count} lệnh)").Bold().FontSize(10.5f).FontColor(TealHex);
-                    col.Item().Table(table =>
-                    {
-                        table.ColumnsDefinition(c =>
-                        {
-                            c.ConstantColumn(104);
-                            c.RelativeColumn(1.5f);
-                            c.ConstantColumn(66);
-                            c.ConstantColumn(58);
-                            c.ConstantColumn(82);
-                            c.ConstantColumn(82);
-                        });
-                        table.Header(h =>
-                        {
-                            PdfHeaderCell(h, "Số RO");
-                            PdfHeaderCell(h, "Khách hàng");
-                            PdfHeaderCell(h, "Biển số");
-                            PdfHeaderCell(h, "Đại lý");
-                            PdfHeaderCell(h, "Trạng thái");
-                            PdfHeaderCell(h, "Phí KH (VNĐ)", true);
-                        });
-                        foreach (var (r, i) in ros.Take(30).Select((x, idx) => (x, idx)))
-                        {
-                            var bg = i % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
-                            var fee = Math.Round(HtcMobileGuards.CalcCustomerServiceFee(r), 0);
-                            PdfBodyCell(table, r.RONo, bg, false, true);
-                            PdfBodyCell(table, r.CustomerName ?? "—", bg);
-                            PdfBodyCell(table, r.PlateNo ?? "—", bg);
-                            PdfBodyCell(table, r.DealerCode ?? "—", bg);
-                            PdfBodyCell(table, $"{r.StatusCode} ({HtcMobileGuards.MapSerRoStatusName(r.StatusCode)})", bg);
-                            PdfBodyCell(table, $"{fee:N0}", bg, true);
-                        }
-                    });
-                });
-
-                page.Footer().Row(row =>
-                {
-                    row.RelativeItem().Text("MiniMobile · Hyundai Me Service & Loyalty Portal").FontSize(8).FontColor(Colors.Grey.Darken1);
-                    row.RelativeItem().AlignRight().Text(x =>
-                    {
-                        x.Span("Trang ").FontSize(8);
-                        x.CurrentPageNumber().FontSize(8);
-                        x.Span(" / ").FontSize(8);
-                        x.TotalPages().FontSize(8);
-                    });
-                });
-            });
-        });
-
-        return doc.GeneratePdf();
+        return pdf.Finish();
     }
 
     public byte[] ExportTableExcel(TableExportRequest req)
@@ -409,77 +288,52 @@ public sealed class MobileExportService(AppDbContext db) : IMobileExportService
         var (cols, matrix) = NormalizeTable(req);
         var title = string.IsNullOrWhiteSpace(req.Title) ? "BÁO CÁO DỮ LIỆU MOBILE PORTAL" : req.Title.Trim();
         var subtitle = req.Subtitle?.Trim() ?? $"Tổng số {matrix.Count} dòng dữ liệu";
-        var landscape = cols.Count > 6;
+        var landscape = cols.Count > 5;
 
-        var doc = Document.Create(container =>
+        using var pdf = new MobilePdfWriter(
+            "MINIMOBILE · BÁO CÁO TRÍCH XUẤT BẢNG",
+            title.ToUpperInvariant(),
+            subtitle,
+            [$"Tổng số dòng: {matrix.Count}", $"Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}"],
+            $"MiniMobile · {title}",
+            landscape: landscape);
+
+        var headers = cols.Select(c => c.Label).ToList();
+        var weights = cols.Select(_ => 1f).ToArray();
+        var rows = matrix.Select(r => (IReadOnlyList<string>)r).ToList();
+        pdf.AddTable(headers, weights, rows, "Không có dữ liệu.");
+        return pdf.Finish();
+    }
+
+    public byte[] ExportSimpleWorkbook(string sheetName, string[] headers, double[] widths, IReadOnlyList<object?[]> rows)
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add(SanitizeSheetName(sheetName));
+        WriteHeader(ws, headers, widths);
+        for (int i = 0; i < rows.Count; i++)
         {
-            container.Page(page =>
+            var r = i + 2;
+            var vals = rows[i];
+            for (int c = 0; c < headers.Length; c++)
             {
-                page.Size(landscape ? PageSizes.A4.Landscape() : PageSizes.A4);
-                page.Margin(22);
-                page.DefaultTextStyle(x => x.FontFamily(PdfFont).FontSize(8.5f).FontColor("#0F172A"));
+                var v = c < vals.Length ? vals[c] : "";
+                ws.Cell(r, c + 1).Value = XLCellValue.FromObject(v ?? "");
+                if (v is decimal or double or float) ws.Cell(r, c + 1).Style.NumberFormat.Format = "#,##0";
+            }
+        }
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return ms.ToArray();
+    }
 
-                page.Header().Column(col =>
-                {
-                    col.Item().Row(row =>
-                    {
-                        row.RelativeItem().Column(c =>
-                        {
-                            c.Item().Text("MINIMOBILE · BÁO CÁO TRÍCH XUẤT BẢNG").Bold().FontSize(9).FontColor(TealHex);
-                            c.Item().Text(title.ToUpperInvariant()).Bold().FontSize(13.5f);
-                            c.Item().Text(subtitle).FontSize(8.5f).FontColor(Colors.Grey.Darken1);
-                        });
-                        row.ConstantItem(140).AlignRight().Text($"Ngày xuất: {DateTime.Now:dd/MM/yyyy HH:mm}").FontSize(8).FontColor(Colors.Grey.Darken1);
-                    });
-                    col.Item().PaddingTop(6).LineHorizontal(1.5f).LineColor(TealHex);
-                });
-
-                page.Content().PaddingVertical(10).Table(table =>
-                {
-                    table.ColumnsDefinition(c =>
-                    {
-                        foreach (var colDef in cols)
-                            c.RelativeColumn(1);
-                    });
-                    table.Header(h =>
-                    {
-                        foreach (var colDef in cols)
-                            PdfHeaderCell(h, colDef.Label, string.Equals(colDef.Align, "right", StringComparison.OrdinalIgnoreCase));
-                    });
-
-                    if (matrix.Count == 0)
-                    {
-                        table.Cell().ColumnSpan((uint)cols.Count).Padding(12).AlignCenter().Text("Không có dữ liệu.");
-                    }
-                    else
-                    {
-                        for (int r = 0; r < matrix.Count; r++)
-                        {
-                            var bg = r % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
-                            for (int c = 0; c < cols.Count; c++)
-                            {
-                                var right = string.Equals(cols[c].Align, "right", StringComparison.OrdinalIgnoreCase);
-                                PdfBodyCell(table, matrix[r][c], bg, right);
-                            }
-                        }
-                    }
-                });
-
-                page.Footer().Row(row =>
-                {
-                    row.RelativeItem().Text($"MiniMobile · {title}").FontSize(8).FontColor(Colors.Grey.Darken1);
-                    row.RelativeItem().AlignRight().Text(x =>
-                    {
-                        x.Span("Trang ").FontSize(8);
-                        x.CurrentPageNumber().FontSize(8);
-                        x.Span(" / ").FontSize(8);
-                        x.TotalPages().FontSize(8);
-                    });
-                });
-            });
-        });
-
-        return doc.GeneratePdf();
+    public byte[] ExportSimplePdf(string topLabel, string title, string subtitle, IReadOnlyList<string> headers, float[] weights, IReadOnlyList<IReadOnlyList<string>> rows, bool landscape = true)
+    {
+        using var pdf = new MobilePdfWriter(
+            topLabel, title, subtitle,
+            [$"Tổng dòng: {rows.Count}", $"Xuất lúc: {DateTime.Now:dd/MM/yyyy HH:mm}"],
+            $"MiniMobile Enterprise · {title}", landscape: landscape);
+        pdf.AddTable(headers, weights, rows);
+        return pdf.Finish();
     }
 
     private static (List<TableColumnDto> Columns, List<List<string>> Matrix) NormalizeTable(TableExportRequest req)
@@ -566,34 +420,9 @@ public sealed class MobileExportService(AppDbContext db) : IMobileExportService
             cell.Style.Font.FontColor = XLColor.White;
             cell.Style.Font.Bold = true;
             cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-            ws.Column(i + 1).Width = widths[i];
+            ws.Column(i + 1).Width = i < widths.Length ? widths[i] : 18;
         }
         ws.Row(1).Height = 24;
         ws.SheetView.FreezeRows(1);
-    }
-
-    private static void KpiBox(IContainer container, string label, string value, string sub)
-    {
-        container.Border(1).BorderColor("#CBD5E1").Background("#F8FAFC").Padding(8).Column(c =>
-        {
-            c.Item().Text(label).FontSize(8).FontColor(Colors.Grey.Darken2);
-            c.Item().Text(value).Bold().FontSize(12).FontColor(TealHex);
-            c.Item().Text(sub).FontSize(7.5f).FontColor(Colors.Grey.Darken1);
-        });
-    }
-
-    private static void PdfHeaderCell(TableCellDescriptor h, string text, bool right = false)
-    {
-        var cell = h.Cell().Background(TealHex).PaddingVertical(5).PaddingHorizontal(6);
-        var txt = right ? cell.AlignRight().Text(text) : cell.Text(text);
-        txt.Bold().FontSize(8.2f).FontColor(Colors.White);
-    }
-
-    private static void PdfBodyCell(TableDescriptor t, string text, string bg, bool right = false, bool bold = false)
-    {
-        var cell = t.Cell().Background(bg).BorderBottom(0.5f).BorderColor("#E2E8F0").PaddingVertical(3.5f).PaddingHorizontal(6);
-        var txt = right ? cell.AlignRight().Text(text) : cell.Text(text);
-        txt.FontSize(8.2f);
-        if (bold) txt.Bold();
     }
 }

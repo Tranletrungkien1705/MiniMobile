@@ -2,7 +2,7 @@
  * @fileoverview Màn hình Quản lý Thẻ hội viên, Điểm thưởng, Chương trình ưu đãi và Hạng thẻ.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { apiDelete, apiPost, apiPut, callGateway, fmtNum, fmtVnd, stripHtmlErr } from '../api';
+import { apiDelete, apiGet, apiPost, apiPut, callGateway, fmtNum, fmtVnd, stripHtmlErr } from '../api';
 import DataTable from '../components/DataTable';
 import DetailDrawer from '../components/DetailDrawer';
 import { Icon } from '../components/EnterprisePrimitives';
@@ -62,6 +62,9 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
   const [upgradeConds, setUpgradeConds] = useState([]);
   const [rankPolicies, setRankPolicies] = useState([]);
   const [rankExpects, setRankExpects] = useState([]);
+  const [pointLots, setPointLots] = useState([]);
+  const [adjustReqs, setAdjustReqs] = useState([]);
+  const [adjForm, setAdjForm] = useState({ CardNo: 'HTC-PLAT-0001', PointsDelta: 200, Reason: 'Bù điểm sự kiện khách hàng thân thiết' });
 
   const [cardForm, setCardForm] = useState(EMPTY_CARD);
   const [progForm, setProgForm] = useState(EMPTY_PROG);
@@ -85,12 +88,16 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
         if (r.Message !== '0') throw new Error(stripHtmlErr(r.Message));
         setCards(r.MembershipCards?.Items || []);
       } else if (currentTab === 'points') {
-        const [p1, p2] = await Promise.all([
+        const [p1, p2, lotsRes, adjRes] = await Promise.all([
           callGateway('/api/HTCReport/GetPointsHistory', range),
-          callGateway('/api/HTCReport/GetExpirationPoints', range)
+          callGateway('/api/HTCReport/GetExpirationPoints', range),
+          apiGet('/api/v1/loyalty/point-lots'),
+          apiGet('/api/v1/loyalty/point-adjust')
         ]);
         setPoints(p1.PointsHistory?.Items || []);
         setExpPoints(p2.ExpirationPoints?.Items || []);
+        setPointLots(lotsRes.items || []);
+        setAdjustReqs(adjRes.items || []);
       } else if (currentTab === 'benefits-used') {
         const [u1, u2, cRes, bRes] = await Promise.all([
           callGateway('/api/HTCReport/GetUsedBenefitsHistory', range),
@@ -648,7 +655,6 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
             <h2>Danh sách Thẻ hội viên ({cards.length} thẻ)</h2>
             <DataTable
               rows={filterRows(cards)}
-              pageSize={8}
               onRowClick={r => setDrawerItem({ kind: 'card', data: r })}
               columns={[
                 { key: 'MemberNo', label: 'Mã HV', render: r => <b className="mono">{r.MemberNo}</b> },
@@ -675,12 +681,67 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
       )}
 
       {tab === 'points' && (
-        <div className="grid-2">
+        <>
+          <form className="card" onSubmit={async (e) => {
+            e.preventDefault();
+            try {
+              const r = await apiPost('/api/v1/loyalty/point-adjust', { ...adjForm, PointsDelta: Number(adjForm.PointsDelta) });
+              setFlash({ ok: true, msg: r.message });
+              await loadAllForTab('points');
+            } catch (err) { setFlash({ ok: false, msg: err.message }); }
+          }}>
+            <h2>Điều chỉnh điểm Maker-Checker &amp; Quản lý Lô điểm FEFO</h2>
+            <div className="form-grid">
+              <div className="field"><label>Số thẻ *</label><input required value={adjForm.CardNo} onChange={e => setAdjForm({ ...adjForm, CardNo: e.target.value })} /></div>
+              <div className="field"><label>Điểm điều chỉnh (+/-) *</label><input type="number" required value={adjForm.PointsDelta} onChange={e => setAdjForm({ ...adjForm, PointsDelta: e.target.value })} /></div>
+              <div className="field"><label>Lý do *</label><input required value={adjForm.Reason} onChange={e => setAdjForm({ ...adjForm, Reason: e.target.value })} /></div>
+            </div>
+            <div style={{ marginTop: 10 }}><button type="submit">+ Lập phiếu điều chỉnh chờ Checker</button></div>
+          </form>
+
+          <div className="grid-2">
+            <div className="card">
+              <h2>Phiếu Duyệt Điều chỉnh Điểm (Maker-Checker: {adjustReqs.length})</h2>
+              <DataTable
+                rows={adjustReqs}
+                exportTitle="Phieu Dieu chinh Diem Maker-Checker"
+                columns={[
+                  { key: 'RequestCode', label: 'Mã phiếu', render: r => <b className="mono">{r.RequestCode}</b> },
+                  { key: 'CardNo', label: 'Số thẻ', render: r => <span className="mono">{r.CardNo}</span> },
+                  { key: 'PointsDelta', label: 'Điểm +/-', align: 'right', render: r => <b>{fmtNum(r.PointsDelta)}</b> },
+                  { key: 'Reason', label: 'Lý do' },
+                  { key: 'Status', label: 'Trạng thái', render: r => <span className={`badge ${r.Status === 'APPROVED' ? 'ok' : r.Status === 'REJECTED' ? 'err' : 'warn'}`}>{r.Status}</span> }
+                ]}
+                renderActions={r => r.Status === 'PENDING_APPROVAL' && (
+                  <div className="toolbar-group">
+                    <button type="button" className="ok sm" onClick={async () => { const res = await apiPost(`/api/v1/loyalty/point-adjust/${r.Id}/decision`, { Decision: 'APPROVED' }); setFlash({ ok: true, msg: res.message }); await loadAllForTab('points'); }}>Duyệt</button>
+                    <button type="button" className="danger sm" onClick={async () => { const res = await apiPost(`/api/v1/loyalty/point-adjust/${r.Id}/decision`, { Decision: 'REJECTED' }); setFlash({ ok: true, msg: res.message }); await loadAllForTab('points'); }}>Từ chối</button>
+                  </div>
+                )}
+              />
+            </div>
+            <div className="card">
+              <h2>Lô điểm theo Hạn sử dụng (FEFO Point Lots: {pointLots.length})</h2>
+              <DataTable
+                rows={pointLots}
+                exportTitle="Lo diem theo Han su dung FEFO"
+                columns={[
+                  { key: 'LotCode', label: 'Mã lô', render: l => <b className="mono">{l.LotCode}</b> },
+                  { key: 'CardNo', label: 'Số thẻ', render: l => <span className="mono">{l.CardNo}</span> },
+                  { key: 'EarnedPoints', label: 'Tích ban đầu', align: 'right' },
+                  { key: 'RemainingPoints', label: 'Còn lại', align: 'right', render: l => <b>{fmtNum(l.RemainingPoints)}</b> },
+                  { key: 'ExpiresAt', label: 'Ngày hết hạn' },
+                  { key: 'Status', label: 'Trạng thái' }
+                ]}
+              />
+            </div>
+          </div>
+
+          <div className="grid-2">
           <div className="card">
             <h2>Lịch sử biến động điểm ({points.length})</h2>
             <DataTable
               rows={filterRows(points)}
-              pageSize={6}
               onRowClick={r => setDrawerItem({ kind: 'point', data: r })}
               columns={[
                 { key: 'AutoId', label: 'Mã GD', render: r => <span className="mono">{r.AutoId}</span> },
@@ -691,13 +752,21 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
                 { key: 'PointChTotal', label: 'Điểm +/-', align: 'right', render: r => <b>{fmtNum(r.PointChTotal)}</b> },
                 { key: 'AmountChTotal', label: 'Tiền +/-', align: 'right', render: r => fmtVnd(r.AmountChTotal) }
               ]}
+              renderActions={r => r.PointChTotal > 0 && r.DealPointType !== 'POINT_REVERSAL' && (
+                <button type="button" className="warn sm" onClick={async () => {
+                  try {
+                    const res = await apiPost(`/api/v1/loyalty/points/reverse/${encodeURIComponent(r.AutoId)}`, {});
+                    setFlash({ ok: true, msg: res.message });
+                    await loadAllForTab('points');
+                  } catch (err) { setFlash({ ok: false, msg: err.message }); }
+                }}>Đảo điểm</button>
+              )}
             />
           </div>
           <div className="card">
             <h2>Điểm sắp hết hạn ({expPoints.length})</h2>
             <DataTable
               rows={filterRows(expPoints)}
-              pageSize={6}
               onRowClick={r => setDrawerItem({ kind: 'exp-point', data: r })}
               columns={[
                 { key: 'MemberNo', label: 'Mã HV', render: r => <span className="mono">{r.MemberNo}</span> },
@@ -710,6 +779,7 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
             />
           </div>
         </div>
+        </>
       )}
 
       {tab === 'benefits-used' && (
@@ -855,12 +925,25 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
       )}
 
       {tab === 'ranks' && (
-        <div className="grid-2">
+        <>
+          <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div>
+              <h2 style={{ margin: 0 }}>Động cơ Xét hạng Tự động (Mst_RankPolicy)</h2>
+              <div className="provenance">Tính toán nâng/giữ/giáng hạng đồng loạt cho toàn bộ thẻ hội viên ACTIVE</div>
+            </div>
+            <button type="button" className="ok" onClick={async () => {
+              try {
+                const r = await apiPost('/api/v1/loyalty/rank-eval/run', {});
+                setFlash({ ok: true, msg: r.message });
+                await loadAllForTab('ranks');
+              } catch (err) { setFlash({ ok: false, msg: err.message }); }
+            }}>▶ Chạy Xét hạng Kỳ mới (Rank Eval)</button>
+          </div>
+          <div className="grid-2">
           <div className="card">
             <h2>Danh mục Hạng thẻ ({ranks.length})</h2>
             <DataTable
               rows={ranks}
-              pageSize={5}
               onRowClick={r => setDrawerItem({ kind: 'rank', data: r })}
               columns={[
                 { key: 'CardType', label: 'Mã hạng', render: r => <b className="mono">{r.CardType}</b> },
@@ -871,7 +954,6 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
             <h2 style={{ marginTop: 18 }}>Chính sách xét hạng ({rankPolicies.length})</h2>
             <DataTable
               rows={rankPolicies}
-              pageSize={5}
               onRowClick={r => setDrawerItem({ kind: 'rank', data: r })}
               columns={[
                 { key: 'RankPolicyCode', label: 'Mã chính sách', render: r => <b className="mono">{r.RankPolicyCode}</b> },
@@ -886,7 +968,6 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
             <h2>Điều kiện nâng hạng ({upgradeConds.length})</h2>
             <DataTable
               rows={upgradeConds}
-              pageSize={5}
               onRowClick={r => setDrawerItem({ kind: 'rank', data: r })}
               columns={[
                 { key: 'MemberNo', label: 'Mã HV', render: r => <b className="mono">{r.MemberNo}</b> },
@@ -900,7 +981,6 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
             <h2 style={{ marginTop: 18 }}>Dự báo hạng kỳ tới ({rankExpects.length})</h2>
             <DataTable
               rows={rankExpects}
-              pageSize={5}
               onRowClick={r => setDrawerItem({ kind: 'rank', data: r })}
               columns={[
                 { key: 'MemberNo', label: 'Mã HV', render: r => <b className="mono">{r.MemberNo}</b> },
@@ -912,6 +992,7 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
             />
           </div>
         </div>
+        </>
       )}
 
       {pickerConfig && (

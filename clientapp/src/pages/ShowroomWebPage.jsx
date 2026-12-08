@@ -2,7 +2,7 @@
  * @fileoverview Màn hình Showroom Xe Hyundai, Dự toán Lăn bánh, Ảnh 360° và Tin tức.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { apiDelete, apiPost, callGateway, fmtVnd, stripHtmlErr } from '../api';
+import { apiDelete, apiGet, apiPost, callGateway, fmtVnd, stripHtmlErr } from '../api';
 import DataTable from '../components/DataTable';
 import DetailDrawer from '../components/DetailDrawer';
 
@@ -28,6 +28,14 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
   const [newsForm, setNewsForm] = useState({ Title: '', Type: 'Tin sản phẩm', DealerCode: 'HTC', Description: '' });
   const [selectedVerId, setSelectedVerId] = useState('');
   const [selectedAreaId, setSelectedAreaId] = useState('');
+  const [testDrives, setTestDrives] = useState([]);
+  const [quotations, setQuotations] = useState([]);
+  const [tdForm, setTdForm] = useState({ CustomerName: '', CustomerMobile: '', DriverLicenseNo: '', ModelCode: 'IONIQ5', DealerCode: 'HTC.HN01', PreferredDate: '2026-10-15', PreferredTime: '09:30', Note: '' });
+  const [quoteCust, setQuoteCust] = useState({ CustomerName: '', CustomerMobile: '' });
+  const [carForm, setCarForm] = useState({ Id: 0, ModelCode: '', Name: '', CategoryName: 'SUV', FuelType: 'ICE', Slogan: '' });
+  const [angleDeg, setAngleDeg] = useState(0);
+  const [selected360Idx, setSelected360Idx] = useState(0);
+  const [autoSpin, setAutoSpin] = useState(false);
   const [drawerItem, setDrawerItem] = useState(null);
   const [flash, setFlash] = useState(null);
 
@@ -67,6 +75,13 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
         const r = await callGateway('/api/HtcHmobile/Get360Images', range);
         if (r.Message !== '0') throw new Error(stripHtmlErr(r.Message));
         setImgs360(r.Images360?.CarColors || []);
+      } else if (t === 'test-drive') {
+        const [tdRes, qtRes] = await Promise.all([
+          apiGet('/api/v1/showroom/test-drives'),
+          apiGet('/api/v1/showroom/quotations')
+        ]);
+        setTestDrives(tdRes.items || []);
+        setQuotations(qtRes.items || []);
       }
     } catch (e) {
       setFlash({ ok: false, msg: e.message });
@@ -74,6 +89,11 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
   };
 
   useEffect(() => { loadData(tab); }, [tab]);
+  useEffect(() => {
+    if (!autoSpin) return undefined;
+    const timer = setInterval(() => setAngleDeg(d => (d + 30) % 360), 700);
+    return () => clearInterval(timer);
+  }, [autoSpin]);
 
   const createNews = async (e) => {
     e.preventDefault();
@@ -98,19 +118,67 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
     }
   };
 
+  const saveCar = async (e) => {
+    e.preventDefault();
+    try {
+      const r = await apiPost('/api/v1/showroom/cars', { ...carForm, CategoryId: 1, HasTestDrive: 1, FlagActive: 1 });
+      setFlash({ ok: true, msg: r.message });
+      setCarForm({ Id: 0, ModelCode: '', Name: '', CategoryName: 'SUV', FuelType: 'ICE', Slogan: '' });
+      await loadData('cars');
+    } catch (err) { setFlash({ ok: false, msg: err.message }); }
+  };
+
+  const saveQuotation = async (e) => {
+    e.preventDefault();
+    if (!quoteCust.CustomerName.trim()) {
+      setFlash({ ok: false, msg: 'Vui lòng nhập Tên khách hàng để lưu báo giá.' });
+      return;
+    }
+    try {
+      const r = await apiPost('/api/v1/showroom/quotations', {
+        CustomerName: quoteCust.CustomerName,
+        CustomerMobile: quoteCust.CustomerMobile,
+        VersionId: Number(selectedVerId),
+        AreaId: Number(selectedAreaId),
+        DealerCode: 'HTC.HN01'
+      });
+      setFlash({ ok: true, msg: r.message });
+      setQuoteCust({ CustomerName: '', CustomerMobile: '' });
+      const qtRes = await apiGet('/api/v1/showroom/quotations');
+      setQuotations(qtRes.items || []);
+    } catch (err) { setFlash({ ok: false, msg: err.message }); }
+  };
+
+  const createTestDrive = async (e) => {
+    e.preventDefault();
+    try {
+      const r = await apiPost('/api/v1/showroom/test-drives', tdForm);
+      setFlash({ ok: true, msg: r.message });
+      setTdForm({ CustomerName: '', CustomerMobile: '', DriverLicenseNo: '', ModelCode: 'IONIQ5', DealerCode: 'HTC.HN01', PreferredDate: '2026-10-15', PreferredTime: '09:30', Note: '' });
+      await loadData('test-drive');
+    } catch (err) { setFlash({ ok: false, msg: err.message }); }
+  };
+
   const onRoadCalc = useMemo(() => {
     const vers = carsData?.Versions?.Items || [];
+    const cars = carsData?.Cars?.Items || [];
     const ver = vers.find(v => String(v.Id) === String(selectedVerId));
+    const car = cars.find(c => c.Id === ver?.CarId);
     const area = areaFees.find(a => String(a.Id) === String(selectedAreaId));
     if (!ver || !area) return null;
+    const fuelType = (car?.FuelType || (car?.ModelCode === 'IONIQ5' ? 'BEV' : 'ICE')).toUpperCase();
+    const isEv = fuelType === 'BEV';
+    const stampRate = isEv ? 0 : Number(area.StampDuty || 0);
     const basePrice = Number(ver.Price || 0);
-    const stampDuty = Math.round(basePrice * (Number(area.StampDuty || 0) / 100));
+    const stampDuty = Math.round(basePrice * (stampRate / 100));
     const regFee = Number(area.RegistrationFee || 0);
     const extraTotal = otherFees.reduce((s, o) => s + Number(o.FeeValue || 0), 0);
     return {
       verName: ver.VersionName,
       areaName: area.Name,
-      stampRate: area.StampDuty,
+      fuelType,
+      isEv,
+      stampRate,
       basePrice,
       stampDuty,
       regFee,
@@ -227,7 +295,11 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
       <div className="page-header">
         <div>
           <h1>Showroom Xe Hyundai &amp; Tin tức</h1>
-          <div className="provenance">Danh mục dòng xe &amp; thông số · Dự toán giá lăn bánh · Thư viện ảnh 360° · Tin tức Website &amp; Showroom Tablet</div>
+          <div className="provenance">Danh mục dòng xe &amp; thông số · Dự toán lăn bánh (0% LPTB EV) · Trình xoay 360° · Đặt Lái thử &amp; Báo giá</div>
+        </div>
+        <div className="toolbar-group">
+          <a className="btn ghost sm" href="/api/v1/export/mobile.xlsx">Xuất Excel (.xlsx)</a>
+          <a className="btn ghost sm" href="/api/v1/export/mobile.pdf" target="_blank" rel="noreferrer">In / Tải PDF</a>
         </div>
       </div>
 
@@ -243,8 +315,9 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
           { k: 'cars', l: '1. Danh sách Xe & Thông số' },
           { k: 'fees', l: '2. Biểu phí & Giá lăn bánh' },
           { k: '360', l: '3. Thư viện Ảnh 360°' },
-          { k: 'web-news', l: '4. Tin tức Website' },
-          { k: 'tablet-news', l: '5. Tin tức Showroom Tablet' }
+          { k: 'test-drive', l: '4. Lái thử & Báo giá' },
+          { k: 'web-news', l: '5. Tin tức Website' },
+          { k: 'tablet-news', l: '6. Tin tức Showroom Tablet' }
         ].map(t => (
           <button key={t.k} type="button" className={`tab ${tab === t.k ? 'active' : ''}`} onClick={() => setTab(t.k)}>
             {t.l}
@@ -253,25 +326,39 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
       </div>
 
       {tab === 'cars' && carsData && (
-        <div className="grid-2">
+        <>
+          <form className="card" onSubmit={saveCar}>
+            <h2>{carForm.Id ? `Cập nhật dòng xe ${carForm.ModelCode}` : 'Quản trị Danh mục Dòng xe Showroom (CRUD)'}</h2>
+            <div className="form-grid">
+              <div className="field"><label>Mã Model *</label><input required disabled={Boolean(carForm.Id)} value={carForm.ModelCode} onChange={e => setCarForm({ ...carForm, ModelCode: e.target.value })} placeholder="VD: IONIQ6" /></div>
+              <div className="field"><label>Tên dòng xe *</label><input required value={carForm.Name} onChange={e => setCarForm({ ...carForm, Name: e.target.value })} placeholder="Hyundai IONIQ 6" /></div>
+              <div className="field"><label>Phân khúc</label><input value={carForm.CategoryName} onChange={e => setCarForm({ ...carForm, CategoryName: e.target.value })} /></div>
+              <div className="field"><label>Truyền động</label><select value={carForm.FuelType} onChange={e => setCarForm({ ...carForm, FuelType: e.target.value })}><option value="ICE">ICE (Xăng/Dầu)</option><option value="HEV">HEV (Hybrid)</option><option value="BEV">BEV (Thuần điện · 0% LPTB)</option></select></div>
+              <div className="field"><label>Khẩu hiệu</label><input value={carForm.Slogan} onChange={e => setCarForm({ ...carForm, Slogan: e.target.value })} /></div>
+            </div>
+            <div className="toolbar" style={{ marginTop: 10 }}>
+              <button type="submit">{carForm.Id ? 'Lưu cập nhật xe' : '+ Thêm dòng xe'}</button>
+              {carForm.Id > 0 && <button type="button" className="ghost sm" onClick={() => setCarForm({ Id: 0, ModelCode: '', Name: '', CategoryName: 'SUV', FuelType: 'ICE', Slogan: '' })}>Hủy</button>}
+            </div>
+          </form>
+          <div className="grid-2">
           <div className="card">
             <h2>Dòng xe Hyundai ({carsData.Cars?.ItemCount ?? 0})</h2>
             <DataTable
               rows={filt(carsData.Cars?.Items || [])}
-              pageSize={5}
               onRowClick={r => setDrawerItem({ kind: 'car', data: r })}
               columns={[
                 { key: 'Id', label: 'ID', render: r => <span className="mono">{r.Id}</span> },
                 { key: 'ModelCode', label: 'Mã Model', render: r => <b className="mono">{r.ModelCode}</b> },
                 { key: 'Name', label: 'Tên xe' },
-                { key: 'CategoryName', label: 'Phân khúc' },
-                { key: 'Slogan', label: 'Khẩu hiệu' }
+                { key: 'FuelType', label: 'Nhiên liệu', render: r => <span className={`badge ${r.FuelType === 'BEV' ? 'ok' : r.FuelType === 'HEV' ? 'info' : 'neutral'}`}>{r.FuelType || 'ICE'}</span> },
+                { key: 'CategoryName', label: 'Phân khúc' }
               ]}
+              renderActions={r => <button type="button" className="ghost xs" onClick={() => setCarForm({ ...r })}>Sửa</button>}
             />
             <h2 style={{ marginTop: 16 }}>Phiên bản &amp; Giá niêm yết ({carsData.Versions?.ItemCount ?? 0})</h2>
             <DataTable
               rows={filt(carsData.Versions?.Items || [])}
-              pageSize={5}
               onRowClick={r => setDrawerItem({ kind: 'version', data: r })}
               columns={[
                 { key: 'CarId', label: 'CarId', render: r => <span className="mono">{r.CarId}</span> },
@@ -286,7 +373,6 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
             <h2>Thông số kỹ thuật chi tiết</h2>
             <DataTable
               rows={filt(carsData.SpecDetails?.Items || [])}
-              pageSize={5}
               onRowClick={r => setDrawerItem({ kind: 'spec', data: r })}
               columns={[
                 { key: 'Id', label: 'Mã', render: r => <span className="mono">{r.Id}</span> },
@@ -298,7 +384,6 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
             <h2 style={{ marginTop: 16 }}>Đặc tính ({carsData.Properties?.ItemCount ?? 0}) &amp; Màu xe ({carsData.Colors?.ItemCount ?? 0})</h2>
             <DataTable
               rows={filt(carsData.Colors?.Items || [])}
-              pageSize={5}
               onRowClick={r => setDrawerItem({ kind: 'color', data: r })}
               columns={[
                 { key: 'CarId', label: 'CarId', render: r => <span className="mono">{r.CarId}</span> },
@@ -309,13 +394,16 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
             />
           </div>
         </div>
+        </>
       )}
 
       {tab === 'fees' && (
         <>
           {onRoadCalc && (
             <div className="card">
-              <h2>Dự toán Giá lăn bánh tự động</h2>
+              <h2>
+                <span>Dự toán Giá lăn bánh tự động {onRoadCalc.isEv && <span className="badge ok" style={{ marginLeft: 8 }}>Miễn 100% LPTB (Xe điện BEV — NĐ 51/2025/NĐ-CP)</span>}</span>
+              </h2>
               <div className="form-grid" style={{ marginBottom: 12 }}>
                 <div className="field">
                   <label>Phiên bản xe</label>
@@ -330,12 +418,17 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
                   </select>
                 </div>
               </div>
-              <div className="kpi-grid" style={{ marginBottom: 0 }}>
+              <div className="kpi-grid" style={{ marginBottom: 12 }}>
                 <div className="kpi"><div className="kpi-label">Giá niêm yết</div><div className="kpi-val">{fmtVnd(onRoadCalc.basePrice)}</div></div>
-                <div className="kpi"><div className="kpi-label">Thuế trước bạ ({onRoadCalc.stampRate}%)</div><div className="kpi-val">{fmtVnd(onRoadCalc.stampDuty)}</div></div>
+                <div className="kpi"><div className="kpi-label">Thuế trước bạ ({onRoadCalc.stampRate}%)</div><div className="kpi-val" style={onRoadCalc.isEv ? { color: 'var(--ok)' } : undefined}>{fmtVnd(onRoadCalc.stampDuty)}</div></div>
                 <div className="kpi"><div className="kpi-label">Phí biển số + Phí khác</div><div className="kpi-val">{fmtVnd(onRoadCalc.regFee + onRoadCalc.extraTotal)}</div></div>
                 <div className="kpi"><div className="kpi-label">Tổng lăn bánh dự kiến</div><div className="kpi-val" style={{ color: 'var(--ok)' }}>{fmtVnd(onRoadCalc.total)}</div></div>
               </div>
+              <form className="toolbar" onSubmit={saveQuotation} style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }}>
+                <input placeholder="Tên khách hàng nhận báo giá *" value={quoteCust.CustomerName} onChange={e => setQuoteCust({ ...quoteCust, CustomerName: e.target.value })} style={{ maxWidth: 240 }} />
+                <input placeholder="Số điện thoại" value={quoteCust.CustomerMobile} onChange={e => setQuoteCust({ ...quoteCust, CustomerMobile: e.target.value })} style={{ maxWidth: 160 }} />
+                <button type="submit">+ Lưu Báo giá (Crm_Quotation)</button>
+              </form>
             </div>
           )}
           <div className="grid-2">
@@ -343,7 +436,6 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
               <h2>Biểu phí theo khu vực ({areaFees.length})</h2>
               <DataTable
                 rows={areaFees}
-                pageSize={6}
                 onRowClick={r => setDrawerItem({ kind: 'fee', data: r })}
                 columns={[
                   { key: 'Name', label: 'Khu vực' },
@@ -356,7 +448,6 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
               <h2>Các khoản phí lăn bánh khác ({otherFees.length})</h2>
               <DataTable
                 rows={otherFees}
-                pageSize={6}
                 onRowClick={r => setDrawerItem({ kind: 'fee', data: r })}
                 columns={[
                   { key: 'FeeName', label: 'Khoản phí' },
@@ -369,21 +460,103 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
       )}
 
       {tab === '360' && (
-        <div className="card">
-          <h2>Thư viện màu &amp; ảnh 360 độ ({imgs360.length})</h2>
-          <DataTable
-            rows={filt(imgs360)}
-            pageSize={8}
-            onRowClick={r => setDrawerItem({ kind: '360', data: r })}
-            columns={[
-              { key: 'CarId', label: 'CarId', render: r => <span className="mono">{r.CarId}</span> },
-              { key: 'Color', label: 'Mã màu', render: r => <span className="mono">{r.Color}</span> },
-              { key: 'ColorName', label: 'Tên màu xe', render: r => <b>{r.ColorName}</b> },
-              { key: 'Image', label: 'Ảnh chính' },
-              { key: 'Image360List', label: 'Số góc 360', render: r => `${(r.Image360List || []).length} góc` }
-            ]}
-          />
-        </div>
+        <>
+          {imgs360.length > 0 && (() => {
+            const activeColor = imgs360[selected360Idx] || imgs360[0];
+            const frames = activeColor.Image360List || [activeColor.Image];
+            const frameIndex = Math.floor((angleDeg / 360) * frames.length) % Math.max(1, frames.length);
+            return (
+              <div className="card">
+                <h2>Trình xoay Showroom 360° Tương tác — {activeColor.ColorName}</h2>
+                <div className="toolbar" style={{ flexWrap: 'wrap', gap: 10 }}>
+                  <select value={selected360Idx} onChange={e => setSelected360Idx(Number(e.target.value))} style={{ maxWidth: 280 }}>
+                    {imgs360.map((c, idx) => <option key={`${c.CarId}-${c.Color}`} value={idx}>CarId #{c.CarId} — {c.ColorName}</option>)}
+                  </select>
+                  <button type="button" className="ghost sm" onClick={() => setAngleDeg(d => (d - 30 + 360) % 360)}>⟲ Xoay trái</button>
+                  <input type="range" min="0" max="330" step="30" value={angleDeg} onChange={e => setAngleDeg(Number(e.target.value))} style={{ width: 200 }} aria-label="Góc xoay 360 độ" />
+                  <button type="button" className="ghost sm" onClick={() => setAngleDeg(d => (d + 30) % 360)}>Xoay phải ⟳</button>
+                  <button type="button" className={autoSpin ? 'warn sm' : 'secondary sm'} onClick={() => setAutoSpin(s => !s)}>
+                    {autoSpin ? 'Tạm dừng xoay' : 'Tự động xoay 360°'}
+                  </button>
+                  <span className="badge info">Góc: {angleDeg}° · Frame {frameIndex + 1}/{Math.max(1, frames.length)}</span>
+                </div>
+                <div style={{ marginTop: 12, padding: 18, borderRadius: 12, background: 'linear-gradient(135deg,#002c5f 0%,#0b4a8b 100%)', color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16 }}>
+                  <div>
+                    <div style={{ fontSize: 12, opacity: 0.8 }}>SHOWROOM 360° VIEWPORT · CAR #{activeColor.CarId}</div>
+                    <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>{activeColor.ColorName} — Góc nhìn {angleDeg}°</div>
+                    <div className="mono" style={{ fontSize: 12, opacity: 0.9, marginTop: 6 }}>Asset Frame: {frames[frameIndex] || activeColor.Image}</div>
+                  </div>
+                  <div style={{ width: 96, height: 96, borderRadius: '50%', border: '3px dashed rgba(255,255,255,0.45)', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 18, transform: `rotate(${angleDeg}deg)`, transition: 'transform 0.3s ease' }}>
+                    {angleDeg}°
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+          <div className="card">
+            <h2>Thư viện màu &amp; ảnh 360 độ ({imgs360.length})</h2>
+            <DataTable
+              rows={filt(imgs360)}
+              onRowClick={r => setDrawerItem({ kind: '360', data: r })}
+              columns={[
+                { key: 'CarId', label: 'CarId', render: r => <span className="mono">{r.CarId}</span> },
+                { key: 'Color', label: 'Mã màu', render: r => <span className="mono">{r.Color}</span> },
+                { key: 'ColorName', label: 'Tên màu xe', render: r => <b>{r.ColorName}</b> },
+                { key: 'Image', label: 'Ảnh chính' },
+                { key: 'Image360List', label: 'Số góc 360', render: r => `${(r.Image360List || []).length} góc` }
+              ]}
+            />
+          </div>
+        </>
+      )}
+
+      {tab === 'test-drive' && (
+        <>
+          <form className="card" onSubmit={createTestDrive}>
+            <h2>Đặt lịch Lái thử Xe Showroom (Crm_TestDrive)</h2>
+            <div className="form-grid">
+              <div className="field"><label>Tên khách hàng *</label><input required value={tdForm.CustomerName} onChange={e => setTdForm({ ...tdForm, CustomerName: e.target.value })} /></div>
+              <div className="field"><label>Số điện thoại</label><input value={tdForm.CustomerMobile} onChange={e => setTdForm({ ...tdForm, CustomerMobile: e.target.value })} /></div>
+              <div className="field"><label>Số GPLX</label><input value={tdForm.DriverLicenseNo} onChange={e => setTdForm({ ...tdForm, DriverLicenseNo: e.target.value })} /></div>
+              <div className="field"><label>Dòng xe lái thử</label><select value={tdForm.ModelCode} onChange={e => setTdForm({ ...tdForm, ModelCode: e.target.value })}><option value="IONIQ5">Hyundai IONIQ 5 (BEV)</option><option value="SANTAFE">Hyundai Santa Fe Hybrid</option><option value="TUCSON">Hyundai Tucson</option><option value="PALISADE">Hyundai Palisade</option><option value="CRETA">Hyundai Creta</option></select></div>
+              <div className="field"><label>Ngày lái thử</label><input value={tdForm.PreferredDate} onChange={e => setTdForm({ ...tdForm, PreferredDate: e.target.value })} /></div>
+              <div className="field"><label>Ghi chú</label><input value={tdForm.Note} onChange={e => setTdForm({ ...tdForm, Note: e.target.value })} /></div>
+            </div>
+            <div style={{ marginTop: 12 }}><button type="submit">+ Đặt lịch Lái thử</button></div>
+          </form>
+
+          <div className="grid-2">
+            <div className="card">
+              <h2>Danh sách Lịch Lái thử ({testDrives.length})</h2>
+              <DataTable
+                rows={testDrives}
+                exportTitle="Danh sach Dat lich Lai thu"
+                columns={[
+                  { key: 'BookingNo', label: 'Mã phiếu', render: t => <b className="mono">{t.BookingNo}</b> },
+                  { key: 'CustomerName', label: 'Khách hàng' },
+                  { key: 'ModelCode', label: 'Dòng xe' },
+                  { key: 'PreferredDate', label: 'Ngày' },
+                  { key: 'Status', label: 'Trạng thái', render: t => <span className={`badge ${t.Status === 'COMPLETED' ? 'ok' : t.Status === 'CONFIRMED' ? 'info' : 'warn'}`}>{t.Status}</span> }
+                ]}
+              />
+            </div>
+            <div className="card">
+              <h2>Báo giá Lăn bánh đã lưu ({quotations.length})</h2>
+              <DataTable
+                rows={quotations}
+                exportTitle="Danh sach Bao gia Lan banh"
+                columns={[
+                  { key: 'QuoteNo', label: 'Số BG', render: q => <b className="mono">{q.QuoteNo}</b> },
+                  { key: 'CustomerName', label: 'Khách hàng' },
+                  { key: 'ModelCode', label: 'Xe' },
+                  { key: 'FuelType', label: 'Nhiên liệu' },
+                  { key: 'StampDutyRate', label: 'LPTB %', align: 'right', render: q => `${q.StampDutyRate}%` },
+                  { key: 'OnRoadTotal', label: 'Lăn bánh', align: 'right', render: q => <b>{fmtVnd(q.OnRoadTotal)}</b> }
+                ]}
+              />
+            </div>
+          </div>
+        </>
       )}
 
       {tab === 'web-news' && (
@@ -402,7 +575,6 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
             <h2>Tin tức Website Hyundai ({webNews.length})</h2>
             <DataTable
               rows={filt(webNews)}
-              pageSize={6}
               onRowClick={r => setDrawerItem({ kind: 'web-news', data: r })}
               columns={[
                 { key: 'Id', label: 'ID', render: r => <span className="mono">{r.Id}</span> },
@@ -422,7 +594,6 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
           <h2>Tin tức Showroom Tablet ({tabletNews.length})</h2>
           <DataTable
             rows={filt(tabletNews)}
-            pageSize={6}
             onRowClick={r => setDrawerItem({ kind: 'tablet-news', data: r })}
             columns={[
               { key: 'Id', label: 'ID', render: r => <span className="mono">{r.Id}</span> },
