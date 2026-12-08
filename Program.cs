@@ -7,6 +7,8 @@ using Microsoft.IdentityModel.Tokens;
 using MiniMobile.Data;
 using MiniMobile.Services;
 using Serilog;
+using VinaCore.Core;
+using VinaCore.Core.Copilot;
 
 // Bật chế độ tương thích DateTime cho Npgsql (Neon/Postgres) & giữ nguyên claim type gốc của MiniSSO
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
@@ -36,14 +38,51 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 builder.Services.AddAuthorization();
 builder.Services.AddHttpClient();
-builder.Services.AddFleetObs();
-builder.Services.AddScoped<IMobileExportService, MobileExportService>();
-
 // Hỗ trợ cả PostgreSQL (Neon/Render qua CONNECTION_STRING) và SQLite fallback
 var connStr = Environment.GetEnvironmentVariable("CONNECTION_STRING")
     ?? builder.Configuration.GetConnectionString("DefaultConnection")
     ?? Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
     ?? "Data Source=minimobile.db";
+
+builder.Services.AddFleetObs();
+builder.Services.AddScoped<IMobileExportService, MobileExportService>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<IVinaCopilotTool, CheckDeviceMdmStatusTool>();
+builder.Services.AddSingleton<IVinaCopilotTool, ListOfflineSyncConflictsTool>();
+builder.Services.AddSingleton<IVinaCopilotTool, CreatePushCampaignDraftTool>();
+builder.Services.AddSingleton<IVinaCopilotTool, GetDealerMobileKpiTool>();
+builder.Services.AddVinaCorePlatform(opts =>
+{
+    opts.ConnectionString = connStr;
+    opts.SystemCode = "MiniMobile";
+    opts.Persona = new VinaCopilotPersona(
+        BotName: "FieldMobileCopilot",
+        SystemCode: "MiniMobile",
+        RoleTitle: "Trợ lý Vận hành App · QL Vận hành App & CSKH Mobile",
+        WelcomeMessage: "Xin chào! Tôi là FieldMobileCopilot của Hyundai Me / MiniMobile. Tôi có thể kiểm tra thiết bị MDM & Token, xem xung đột đồng bộ offline, KPI đại lý mobile hoặc tạo chiến dịch Push/ZNS (qua Thẻ Xác Nhận).",
+        SuggestedPrompts:
+        [
+            "Kiểm tra trạng thái thiết bị MDM và push token",
+            "Danh sách xung đột đồng bộ offline đang mở",
+            "Xem KPI vận hành mobile các đại lý",
+            "Tạo chiến dịch Push nhắc bảo dưỡng qua Zalo ZNS"
+        ],
+        SystemInstruction: "Ưu tiên kiểm tra thiết bị MDM, xung đột đồng bộ offline, KPI đại lý mobile hoặc tạo chiến dịch Push/ZNS (chỉ QL Vận hành App/Admin).");
+    opts.ResolveActor = http =>
+    {
+        if (http.User.Identity?.IsAuthenticated == true)
+        {
+            return VinaCopilotEndpoints.DefaultResolveActor(http, null);
+        }
+        return new CopilotActorContext(
+            UserId: "mobile-cskh",
+            Email: null,
+            FullName: "CSKH Mobile",
+            Roles: ["CSKH Mobile"],
+            IpAddress: http.Connection.RemoteIpAddress?.ToString());
+    };
+});
+
 builder.Services.AddDbContext<AppDbContext>(o =>
 {
     if (DbUtil.IsPostgres(connStr)) o.UseNpgsql(DbUtil.ToNpgsql(connStr));
@@ -180,9 +219,12 @@ app.MapGet("/api/home", async (ClaimsPrincipal u, IHttpClientFactory hf) =>
 }).RequireAuthorization();
 
 app.MapControllers();
+app.UseVinaCorePlatform();
 app.MapFallbackToFile("index.html");
 
 app.Run();
+
+public partial class Program { }
 
 /// <summary>DTO thông tin đăng nhập qua BFF MiniSSO.</summary>
 /// <param name="Email">Email tài khoản MiniSSO.</param>

@@ -20,5 +20,10 @@
     <Compile Remove="MiniMobile.Tests/**/*.cs" />
     <Content Remove="MiniMobile.Tests/**/*" />
     <None Remove="MiniMobile.Tests/**/*" />
+    <Compile Remove="Platform/**/*.cs" />
+    <Content Remove="Platform/**/*" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="Platform/VinaCore.Core/VinaCore.Core.csproj" />
   </ItemGroup>
 </Project>

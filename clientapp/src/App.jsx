@@ -4,6 +4,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiGet, getSsoToken } from './api';
 import { CommandPalette, Icon } from './components/EnterprisePrimitives';
+import { VinaCopilotDrawer } from './vinacore-ui/components/VinaCopilotDrawer.jsx';
+import { VinaConsentCheckbox, submitVinaConsent } from './vinacore-ui/components/VinaConsentCheckbox.jsx';
 import DashboardPage from './pages/DashboardPage';
 import AppointmentsPage from './pages/AppointmentsPage';
 import MembershipRegisterPage from './pages/MembershipRegisterPage';
@@ -135,6 +137,13 @@ export default function App() {
     dealers: [], models: [], customers: [], cardTypes: [], programs: [], cvdvs: []
   });
   const [ssoUser, setSsoUser] = useState(null);
+  const [consentOpen, setConsentOpen] = useState(false);
+  const [cName, setCName] = useState('Khách hàng Hyundai Me');
+  const [cEmail, setCEmail] = useState('cskh@hyundaime.vn');
+  const [cTier1, setCTier1] = useState(false);
+  const [cTier2, setCTier2] = useState(true);
+  const [cBusy, setCBusy] = useState(false);
+  const [consentNotice, setConsentNotice] = useState('');
 
   const [pickerErr, setPickerErr] = useState('');
 
@@ -223,7 +232,8 @@ export default function App() {
             type="button"
             className="hm-mobile-menu-btn"
             onClick={() => setMobileDrawerOpen(o => !o)}
-            aria-label="Mở menu danh mục con"
+            aria-label="Mở menu"
+            aria-expanded={mobileDrawerOpen}
           >
             <Icon name="menu" size={18} />
           </button>
@@ -282,6 +292,16 @@ export default function App() {
           <button
             type="button"
             className="hm-top-btn"
+            onClick={() => setConsentOpen(true)}
+            title="Đồng thuận Dữ liệu Cá nhân NĐ 13/2023"
+          >
+            <Icon name="shield" size={14} />
+            <span>NĐ 13/2023</span>
+          </button>
+
+          <button
+            type="button"
+            className="hm-top-btn"
             onClick={() => navigate('sso-gateway')}
             title="Cấu hình Kết nối & Đăng nhập SSO"
           >
@@ -293,12 +313,12 @@ export default function App() {
 
       <div className="hm-body">
         <div
-          className={`hm-sidebar-backdrop ${mobileDrawerOpen ? 'open' : ''}`}
+          className={`hm-sidebar-backdrop ${mobileDrawerOpen ? 'open mobile-nav-backdrop' : ''}`}
           onClick={() => setMobileDrawerOpen(false)}
         />
 
         <aside
-          className={`hm-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${mobileDrawerOpen ? 'open' : ''}`}
+          className={`hm-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${mobileDrawerOpen ? 'open mobile-open' : ''}`}
           aria-label="Danh mục màn hình con"
         >
           <div className="hm-sidebar-head">
@@ -307,7 +327,7 @@ export default function App() {
               type="button"
               className="hm-collapse-btn"
               onClick={() => {
-                if (window.innerWidth <= 900) setMobileDrawerOpen(false);
+                if (window.innerWidth <= 1024) setMobileDrawerOpen(false);
                 else setSidebarCollapsed(c => !c);
               }}
               aria-label={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
@@ -464,6 +484,75 @@ export default function App() {
         onClose={() => setCmdOpen(false)}
         items={paletteItems}
         onNavigate={navigate}
+      />
+
+      {consentOpen && (
+        <div className="vc-modal-backdrop" role="dialog" aria-modal="true" onClick={() => setConsentOpen(false)}>
+          <div className="vc-modal" onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <h3 style={{ margin: 0, fontSize: 16 }}>Đồng thuận Dữ liệu Cá nhân NĐ 13/2023</h3>
+              <button type="button" className="vc-btn" onClick={() => setConsentOpen(false)}>Đóng</button>
+            </div>
+            <div className="form-grid" style={{ marginBottom: 10 }}>
+              <div className="field"><label>Họ và tên *</label><input value={cName} onChange={e => setCName(e.target.value)} /></div>
+              <div className="field"><label>Email *</label><input type="email" value={cEmail} onChange={e => setCEmail(e.target.value)} /></div>
+            </div>
+            <VinaConsentCheckbox
+              consentProfileAndLogin={cTier1}
+              consentPreferencesAndAiHistory={cTier2}
+              onChangeTier1={setCTier1}
+              onChangeTier2={setCTier2}
+              showError={!cTier1}
+              disabled={cBusy}
+            />
+            {consentNotice && <div className="flash ok" style={{ marginTop: 10, marginBottom: 0 }}>{consentNotice}</div>}
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
+              <a className="vc-btn" href={`/api/v1/consent/export?download=1&email=${encodeURIComponent(cEmail)}`} target="_blank" rel="noreferrer">
+                Tải bản sao JSON
+              </a>
+              <button
+                type="button"
+                className="vc-btn vc-btn-primary"
+                disabled={cBusy || !cTier1}
+                onClick={async () => {
+                  setCBusy(true)
+                  setConsentNotice('')
+                  try {
+                    await submitVinaConsent('', {
+                      email: cEmail,
+                      fullName: cName,
+                      role: 'CSKH Mobile',
+                      systemCode: 'MiniMobile',
+                      consentProfileAndLogin: cTier1,
+                      consentPreferencesAndAiHistory: cTier2
+                    })
+                    setConsentNotice('Đã lưu đồng thuận NĐ 13/2023 thành công.')
+                  } catch (ex) {
+                    setConsentNotice(ex.message)
+                  } finally {
+                    setCBusy(false)
+                  }
+                }}
+              >
+                {cBusy ? 'Đang lưu...' : 'Xác nhận lưu đồng thuận'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <VinaCopilotDrawer
+        key={ssoUser?.sub || getSsoToken() || 'guest'}
+        botName="FieldMobileCopilot"
+        roleLabel={(ssoUser?.roles && ssoUser.roles.length) ? ssoUser.roles.join(', ') : 'QL Vận hành App · CSKH Mobile'}
+        authToken={getSsoToken() || null}
+        suggestedPrompts={[
+          'Kiểm tra trạng thái thiết bị MDM và push token',
+          'Danh sách xung đột đồng bộ offline đang mở',
+          'Xem KPI vận hành mobile các đại lý',
+          'Tạo chiến dịch Push nhắc bảo dưỡng qua Zalo ZNS'
+        ]}
+        welcomeMessage="Xin chào! Tôi là FieldMobileCopilot của MiniMobile. Tôi có thể kiểm tra thiết bị MDM & Token, xem xung đột đồng bộ offline, KPI đại lý mobile hoặc tạo chiến dịch Push/ZNS (qua Thẻ Xác Nhận)."
       />
     </div>
   );

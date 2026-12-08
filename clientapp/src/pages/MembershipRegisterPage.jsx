@@ -7,6 +7,7 @@ import DataTable from '../components/DataTable';
 import DetailDrawer from '../components/DetailDrawer';
 import { Icon } from '../components/EnterprisePrimitives';
 import PickerModal from '../components/PickerModal';
+import { VinaConsentCheckbox, submitVinaConsent } from '../vinacore-ui/components/VinaConsentCheckbox.jsx';
 
 const MEMBER_STEPS = ['Chờ duyệt', 'Đã duyệt', 'Hoàn tất', 'Đã đồng bộ DMS'];
 
@@ -65,6 +66,9 @@ export default function MembershipRegisterPage({ pickers, globalSearch, onNaviga
 
   const [pickerType, setPickerType] = useState('');
   const [detailData, setDetailData] = useState(null);
+  const [consentTier1, setConsentTier1] = useState(false);
+  const [consentTier2, setConsentTier2] = useState(true);
+  const [consentErr, setConsentErr] = useState(false);
 
   const loadList = async () => {
     try {
@@ -80,6 +84,11 @@ export default function MembershipRegisterPage({ pickers, globalSearch, onNaviga
 
   const handleSave = async (e) => {
     e.preventDefault();
+    if (!form.ReqMemberRegisterCodeSys && !consentTier1) {
+      setConsentErr(true);
+      setFlash({ ok: false, msg: 'Bạn cần tích xác nhận đồng ý Mức 1 (NĐ 13/2023/NĐ-CP) trước khi đăng ký hội viên.' });
+      return;
+    }
     setBusy(true);
     setFlash(null);
     try {
@@ -92,6 +101,19 @@ export default function MembershipRegisterPage({ pickers, globalSearch, onNaviga
       const res = await callGateway('/api/Membership/ReqMemberRegisterSave', payload);
       if (res.Message !== '0') throw new Error(stripHtmlErr(res.Message));
       const codeSys = res.Req_MemberRegister?.ReqMemberRegisterCodeSys;
+      if (consentTier1) {
+        const consentEmail = (form.CustomerEmail || '').trim() || `${(form.CustomerPhoneNo || codeSys || 'member').replace(/\s+/g, '')}@hyundaime.vn`;
+        await submitVinaConsent('', {
+          userId: codeSys || form.CustomerPhoneNo,
+          email: consentEmail,
+          fullName: form.CustomerName || 'Hội viên Hyundai Me',
+          phone: form.CustomerPhoneNo || null,
+          role: 'Member',
+          systemCode: 'MiniMobile',
+          consentProfileAndLogin: consentTier1,
+          consentPreferencesAndAiHistory: consentTier2
+        }).catch(() => {});
+      }
       setFlash({ ok: true, msg: `Đã lưu đăng ký hội viên ${codeSys}` });
       setForm(INITIAL_REG);
       await loadList();
@@ -430,8 +452,19 @@ export default function MembershipRegisterPage({ pickers, globalSearch, onNaviga
         {renderAttachEditor('Giấy tờ xe (Đăng ký xe)', vehFiles, setVehFiles, 'dangkyxe')}
         {renderAttachEditor('Tài liệu bổ sung khác', othFiles, setOthFiles, 'khac')}
 
+        <div style={{ marginTop: 12 }}>
+          <VinaConsentCheckbox
+            consentProfileAndLogin={consentTier1}
+            consentPreferencesAndAiHistory={consentTier2}
+            onChangeTier1={(v) => { setConsentTier1(v); if (v) setConsentErr(false); }}
+            onChangeTier2={setConsentTier2}
+            showError={consentErr}
+            disabled={busy}
+          />
+        </div>
+
         <div className="toolbar" style={{ marginTop: 14, marginBottom: 0 }}>
-          <button type="submit" disabled={busy}>
+          <button type="submit" disabled={busy || (!form.ReqMemberRegisterCodeSys && !consentTier1)}>
             <Icon name="check" size={15} />
             <span>{busy ? 'Đang lưu...' : 'Lưu hồ sơ đăng ký'}</span>
           </button>

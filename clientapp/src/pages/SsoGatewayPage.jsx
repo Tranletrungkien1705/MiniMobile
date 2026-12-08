@@ -6,6 +6,7 @@ import { apiGet, getGatewayCreds, getSsoToken, saveGatewayCreds, setSsoToken, ss
 import DataTable from '../components/DataTable';
 import DetailDrawer from '../components/DetailDrawer';
 import { Icon } from '../components/EnterprisePrimitives';
+import { VinaConsentCheckbox, submitVinaConsent } from '../vinacore-ui/components/VinaConsentCheckbox.jsx';
 
 /**
  * Trang cấu hình thông tin xác thực kết nối DMS, đăng nhập SSO và theo dõi nhật ký dịch vụ.
@@ -20,6 +21,9 @@ export default function SsoGatewayPage({ onSsoChange }) {
   const [drawerLog, setDrawerLog] = useState(null);
   const [probing, setProbing] = useState(false);
   const [flash, setFlash] = useState(null);
+  const [consentTier1, setConsentTier1] = useState(false);
+  const [consentTier2, setConsentTier2] = useState(true);
+  const [consentErr, setConsentErr] = useState(false);
 
   const probeGatewayLogs = async () => {
     setProbing(true);
@@ -83,9 +87,23 @@ export default function SsoGatewayPage({ onSsoChange }) {
 
   const doSsoLogin = async (e) => {
     e.preventDefault();
+    if (!consentTier1) {
+      setConsentErr(true);
+      setFlash({ ok: false, msg: 'Cần xác nhận đồng ý Mức 1 (NĐ 13/2023/NĐ-CP) trước khi đăng nhập SSO.' });
+      return;
+    }
     try {
       await ssoLogin(email.trim(), password);
       const m = await apiGet('/api/me', true);
+      await submitVinaConsent('', {
+        userId: m.sub || email.trim(),
+        email: m.email || email.trim(),
+        fullName: m.name || email.trim(),
+        role: (m.roles && m.roles[0]) || 'CSKH Mobile',
+        systemCode: 'MiniMobile',
+        consentProfileAndLogin: consentTier1,
+        consentPreferencesAndAiHistory: consentTier2
+      }).catch(() => {});
       setMe(m);
       onSsoChange?.(m);
       setFlash({ ok: true, msg: `Đăng nhập SSO thành công (${m.name || m.sub})` });
@@ -158,7 +176,16 @@ export default function SsoGatewayPage({ onSsoChange }) {
                 <label>Mật khẩu</label>
                 <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Nhập mật khẩu SSO" />
               </div>
-              <button type="submit">Đăng nhập SSO</button>
+              <div style={{ marginBottom: 12 }}>
+                <VinaConsentCheckbox
+                  consentProfileAndLogin={consentTier1}
+                  consentPreferencesAndAiHistory={consentTier2}
+                  onChangeTier1={(v) => { setConsentTier1(v); if (v) setConsentErr(false); }}
+                  onChangeTier2={setConsentTier2}
+                  showError={consentErr}
+                />
+              </div>
+              <button type="submit" disabled={!consentTier1}>Đăng nhập SSO</button>
             </form>
           )}
         </div>
