@@ -112,6 +112,38 @@ const MODULES = [
 ];
 
 const ALL_SUBITEMS = MODULES.flatMap(m => m.items.map(it => ({ ...it, moduleId: m.id, moduleLabel: m.label })));
+const ROUTE_LOOKUP = Object.fromEntries(ALL_SUBITEMS.map(it => [it.route, it]));
+
+const SIDEBAR_TIERS = [
+  {
+    key: 'tier-1',
+    label: '1. MDM & Bảng giá EV (B1–B2)',
+    routes: ['dashboard', 'mobile:devices', 'showroom:cars', 'showroom:fees', 'showroom:360', 'sso-gateway']
+  },
+  {
+    key: 'tier-2',
+    label: '2. Hiện trường, Lái thử & Cọc (B3–B5)',
+    routes: ['mobile:gateway', 'showroom:test-drive', 'appointments', 'memberships', 'showroom:web-news', 'showroom:tablet-news']
+  },
+  {
+    key: 'tier-3',
+    label: '3. Đồng bộ DMS, 3S & Loyalty (B6)',
+    routes: [
+      'mobile:sync', 'sales-reports:deals', 'garage:vehicles', 'service-ops:ro-crud', 'garage:tracker',
+      'service-ops:voc', 'service-ops:reminders', 'service-ops:warranty', 'service-ops:reviews',
+      'loyalty:cards', 'loyalty:points', 'loyalty:benefits-used', 'loyalty:programs', 'loyalty:ranks', 'push:campaigns'
+    ]
+  },
+  {
+    key: 'tier-4',
+    label: '4. Telemetry, BI & Master (B7)',
+    routes: [
+      'mobile:releases', 'mobile:dealer-kpi', 'sales-reports:bi10', 'sales-reports:reports14',
+      'masters:dealers', 'masters:advisors', 'masters:provinces', 'masters:card-types',
+      'masters:services', 'masters:parts', 'masters:params', 'masters:recalls', 'masters:audit'
+    ]
+  }
+];
 
 function resolveRoute(target) {
   const raw = target || 'dashboard';
@@ -205,11 +237,16 @@ export default function App() {
     }
   };
 
-  const visibleSubItems = useMemo(() => {
+  const visibleTiers = useMemo(() => {
     const k = sidebarFilter.trim().toLowerCase();
-    if (!k) return currentModule.items;
-    return currentModule.items.filter(n => n.label.toLowerCase().includes(k));
-  }, [currentModule, sidebarFilter]);
+    return SIDEBAR_TIERS.map(tier => {
+      const items = tier.routes
+        .map(r => ROUTE_LOOKUP[r])
+        .filter(Boolean)
+        .filter(n => !k || n.label.toLowerCase().includes(k) || tier.label.toLowerCase().includes(k));
+      return { ...tier, items };
+    }).filter(t => t.items.length > 0);
+  }, [sidebarFilter]);
 
   const paletteItems = useMemo(() => [
     ...ALL_SUBITEMS.map(n => ({ path: n.route, label: n.label, group: n.moduleLabel })),
@@ -322,7 +359,7 @@ export default function App() {
           aria-label="Danh mục màn hình con"
         >
           <div className="hm-sidebar-head">
-            <span className="hm-sidebar-title">{currentModule.label}</span>
+            <span className="hm-sidebar-title">Luồng 4 Tầng Nghiệp vụ</span>
             <button
               type="button"
               className="hm-collapse-btn"
@@ -342,26 +379,30 @@ export default function App() {
               type="search"
               value={sidebarFilter}
               onChange={e => setSidebarFilter(e.target.value)}
-              placeholder={`Lọc trong ${currentModule.shortLabel}...`}
+              placeholder="Lọc 4 tầng chức năng..."
               aria-label="Lọc danh mục con"
             />
           </div>
 
-          <nav className="hm-subnav" aria-label="Màn hình thuộc phân hệ">
-            <div className="hm-subnav-group-label">Chức năng ({visibleSubItems.length})</div>
-            {visibleSubItems.map(item => (
-              <a
-                key={item.route}
-                href={`#${item.route}`}
-                className={`hm-sublink ${currentItem.route === item.route ? 'active' : ''}`}
-                title={item.label}
-                onClick={e => { e.preventDefault(); navigate(item.route); }}
-              >
-                <Icon name={item.icon} size={16} />
-                <span>{item.label}</span>
-              </a>
+          <nav className="hm-subnav" aria-label="Màn hình theo 4 tầng quy trình">
+            {visibleTiers.map(tier => (
+              <div key={tier.key} style={{ marginBottom: 6 }}>
+                <div className="hm-subnav-group-label">{tier.label}</div>
+                {tier.items.map(item => (
+                  <a
+                    key={item.route}
+                    href={`#${item.route}`}
+                    className={`hm-sublink ${currentItem.route === item.route ? 'active' : ''}`}
+                    title={item.label}
+                    onClick={e => { e.preventDefault(); navigate(item.route); }}
+                  >
+                    <Icon name={item.icon} size={16} />
+                    <span>{item.label}</span>
+                  </a>
+                ))}
+              </div>
             ))}
-            {visibleSubItems.length === 0 && (
+            {visibleTiers.length === 0 && (
               <div className="muted center" style={{ padding: '14px 8px' }}>Không tìm thấy mục phù hợp.</div>
             )}
           </nav>
@@ -545,6 +586,7 @@ export default function App() {
         key={ssoUser?.sub || getSsoToken() || 'guest'}
         botName="FieldMobileCopilot"
         roleLabel={(ssoUser?.roles && ssoUser.roles.length) ? ssoUser.roles.join(', ') : 'QL Vận hành App · CSKH Mobile'}
+        providerLabel="Gemini 3.5 Flash · Hybrid AI"
         authToken={getSsoToken() || null}
         suggestedPrompts={[
           'Kiểm tra trạng thái thiết bị MDM và push token',

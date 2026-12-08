@@ -6,6 +6,7 @@ import { apiGet, apiPost, apiPut, callGateway, fmtNum, fmtVnd, getSsoToken } fro
 import DataTable from '../components/DataTable';
 import DetailDrawer from '../components/DetailDrawer';
 import { EnterpriseBarChart, EnterpriseDonutChart, Icon } from '../components/EnterprisePrimitives';
+import { VinaWorkflowMap } from '../vinacore-ui/index.js';
 
 const APP_STEPS = ['Chờ xác nhận', 'Đã xác nhận', 'Hoàn tất'];
 const MEMBER_STEPS = ['Chờ duyệt', 'Đã duyệt', 'Đã đồng bộ DMS'];
@@ -44,6 +45,7 @@ function getRoStepIdx(statusCode) {
  */
 export default function DashboardPage({ onNavigate, globalSearch }) {
   const [data, setData] = useState(null);
+  const [platformMeta, setPlatformMeta] = useState({ devices: 0, syncConflicts: 0 });
   const [homeBff, setHomeBff] = useState(null);
   const [flash, setFlash] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -53,8 +55,20 @@ export default function DashboardPage({ onNavigate, globalSearch }) {
   const load = async () => {
     setBusy(true);
     try {
-      const dash = await apiGet('/api/ops/dashboard');
-      setData(dash);
+      const [dashRes, devRes, syncRes] = await Promise.allSettled([
+        apiGet('/api/ops/dashboard'),
+        apiGet('/api/v1/mobile/devices'),
+        apiGet('/api/v1/mobile/sync-conflicts')
+      ]);
+      if (dashRes.status === 'fulfilled') {
+        setData(dashRes.value);
+      } else {
+        throw dashRes.reason;
+      }
+      setPlatformMeta({
+        devices: devRes.status === 'fulfilled' ? (devRes.value?.activeCount ?? (devRes.value?.items?.length || 0)) : 0,
+        syncConflicts: syncRes.status === 'fulfilled' ? (syncRes.value?.openCount ?? 0) : 0
+      });
       if (getSsoToken()) {
         try {
           const h = await apiGet('/api/home', true);
@@ -420,6 +434,93 @@ export default function DashboardPage({ onNavigate, globalSearch }) {
     return null;
   };
 
+  const mobilePipelineSteps = [
+    {
+      id: 'mob-b1',
+      stepNo: 1,
+      phase: 'input',
+      title: 'Quản lý Thiết bị MDM & Tài khoản Sales',
+      subtitle: 'Cấp phép iPad/iPhone Showroom, MDM Policy & đồng bộ tài khoản TVBH',
+      role: 'Quản trị',
+      count: platformMeta.devices,
+      countLabel: 'thiết bị',
+      status: 'ok',
+      route: 'mobile:devices'
+    },
+    {
+      id: 'mob-b2',
+      stepNo: 2,
+      phase: 'input',
+      title: 'Đồng bộ Bảng giá, 0% LPTB EV & Tồn kho',
+      subtitle: 'Cập nhật giá niêm yết, ưu đãi 0% LPTB xe điện EV & tồn kho toàn quốc',
+      role: 'Vận hành',
+      count: k.carModelCount || 0,
+      countLabel: 'dòng xe',
+      status: 'ok',
+      route: 'showroom:fees'
+    },
+    {
+      id: 'mob-b3',
+      stepNo: 3,
+      phase: 'process',
+      title: 'Check-in Hiện trường & Thu thập Lead',
+      subtitle: 'Quét biển số tiếp nhận dịch vụ & thu thập Lead khách hàng ngoài showroom',
+      role: 'TVBH',
+      count: k.appPending || 0,
+      countLabel: 'chờ xử lý',
+      status: (k.appPending || 0) > 0 ? 'warn' : 'ok',
+      route: 'mobile:gateway'
+    },
+    {
+      id: 'mob-b4',
+      stepNo: 4,
+      phase: 'process',
+      title: 'Dự toán Lăn bánh & Lái thử Mobile',
+      subtitle: 'Tính chi phí lăn bánh theo tỉnh/TP, xoay 360° & đăng ký lái thử',
+      role: 'TVBH',
+      count: k.programActiveCount || 0,
+      countLabel: 'ưu đãi',
+      status: 'ok',
+      route: 'showroom:test-drive'
+    },
+    {
+      id: 'mob-b5',
+      stepNo: 5,
+      phase: 'approve',
+      title: 'Gửi Yêu cầu Đặt cọc & Duyệt Online',
+      subtitle: 'Lập hợp đồng đặt cọc trên tablet & duyệt hồ sơ hội viên trực tuyến',
+      role: 'TPKD',
+      count: k.regPending || 0,
+      countLabel: 'chờ duyệt',
+      status: (k.regPending || 0) > 0 ? 'warn' : 'ok',
+      route: 'sales-reports:deals'
+    },
+    {
+      id: 'mob-b6',
+      stepNo: 6,
+      phase: 'finance',
+      title: 'Đồng bộ Đơn về DMS/Showroom',
+      subtitle: 'Giải quyết xung đột hàng đợi offline & đồng bộ đơn hàng về DMS 3S',
+      role: 'Điều phối',
+      count: (platformMeta.syncConflicts || 0) + (k.regUnsynced || 0),
+      countLabel: 'chờ sync',
+      status: ((platformMeta.syncConflicts || 0) + (k.regUnsynced || 0)) > 0 ? 'warn' : 'ok',
+      route: 'mobile:sync'
+    },
+    {
+      id: 'mob-b7',
+      stepNo: 7,
+      phase: 'done',
+      title: 'Hiệu suất Field Sales & Telemetry',
+      subtitle: 'Theo dõi KPI đại lý mobile, Crash Telemetry & 14 báo cáo điều hành',
+      role: 'Quản lý',
+      count: k.dealCount || 0,
+      countLabel: 'HĐ bán xe',
+      status: 'ok',
+      route: 'mobile:dealer-kpi'
+    }
+  ];
+
   return (
     <div>
       <div className="page-header">
@@ -440,6 +541,14 @@ export default function DashboardPage({ onNavigate, globalSearch }) {
           </button>
         </div>
       </div>
+
+      <VinaWorkflowMap
+        title="Quy trình Field Mobile & Bán xe EV (7 Bước Đầu – Cuối)"
+        subtitle="Từ Quản trị thiết bị MDM → Đồng bộ giá & 0% LPTB EV → Check-in hiện trường → Dự toán & Lái thử → Đặt cọc Online → Đồng bộ DMS → Telemetry & KPI."
+        steps={mobilePipelineSteps}
+        activeStepId="mob-b3"
+        onSelectStep={(step) => step?.route && onNavigate(step.route)}
+      />
 
       {flash && (
         <div className={`flash ${flash.ok ? 'ok' : 'err'}`}>
