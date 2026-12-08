@@ -95,23 +95,8 @@ export default function DashboardPage({ onNavigate, globalSearch }) {
   const convertAppToRo = async (app) => {
     setActionBusy(true);
     try {
-      if (app.AppStatus === '1') {
-        await apiPut(`/api/AppointmentService/ServiceApp/${encodeURIComponent(app.AppNo)}/confirm`);
-      }
-      const res = await apiPost('/api/ops/repair-orders', {
-        CustomerName: app.CustomerName,
-        CustomerMobile: app.CustomerMobile,
-        PlateNo: app.PlateNo,
-        VIN: app.VIN || '',
-        ModelCode: app.ModelCode || 'TUCSON',
-        ModelName: app.ModelName || app.ModelCode || 'Hyundai',
-        DealerCode: app.DealerCode || 'HTC.HN01',
-        CusRequest: app.CusRequest || 'Bảo dưỡng định kỳ theo lịch hẹn',
-        CreatorCode: app.CVDVCode || 'CVDV01',
-        Creator: app.CVDVName || 'Trần Minh Tuấn',
-        StatusCode: 'CRE'
-      });
-      setFlash({ ok: true, msg: `Đã chuyển lịch hẹn ${app.AppNo} sang Xưởng RO (${res.item?.RONo})` });
+      const res = await apiPost(`/api/ops/appointments/${encodeURIComponent(app.AppNo)}/convert-ro`, {});
+      setFlash({ ok: true, msg: res.message || `Đã chuyển lịch hẹn ${app.AppNo} sang Xưởng RO (${res.item?.RONo})` });
       setDrawer(null);
       await load();
     } catch (e) {
@@ -437,16 +422,16 @@ export default function DashboardPage({ onNavigate, globalSearch }) {
 
   return (
     <div>
-      {/* port 1:1 Index.cshtml — 2019.3.HTC.TV.MobileApp/Dev/ERP.HTCMobile.Web/Views/Home/Index.cshtml */}
       <div className="page-header">
         <div>
-          <h1>Tổng quan Điều hành Dịch vụ &amp; Hội viên <span className="pill" style={{ fontSize: 11, marginLeft: 8 }}>port 1:1 Index.cshtml</span></h1>
+          <h1>Tổng quan Điều hành Dịch vụ &amp; Hội viên</h1>
           <div className="provenance">
-            Theo dõi trực tiếp lịch hẹn dịch vụ, phê duyệt hội viên, lệnh sửa chữa xưởng và hệ sinh thái đại lý Hyundai
+            Theo dõi trực tiếp lịch hẹn dịch vụ, phê duyệt hội viên, lệnh sửa chữa xưởng, Garage đa xe VIN và chiến dịch Push
           </div>
         </div>
         <div className="toolbar-group">
-          <a className="btn ghost sm" href="/screens/index.html">Cổng WebAPI (Index 1:1)</a>
+          <button type="button" className="btn ghost sm" onClick={() => onNavigate('garage:vehicles')}>Garage Xe (VIN) &amp; RO Live</button>
+          <button type="button" className="btn ghost sm" onClick={() => onNavigate('push:campaigns')}>Chiến dịch Push</button>
           <a className="btn ghost sm" href="/api/v1/export/mobile.xlsx">Xuất Excel (.xlsx)</a>
           <a className="btn ghost sm" href="/api/v1/export/mobile.pdf" target="_blank" rel="noreferrer">In / Tải PDF</a>
           <button type="button" className="btn ghost sm" onClick={load} disabled={busy}>

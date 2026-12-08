@@ -274,6 +274,10 @@ public class AppointmentServiceController(AppDbContext db) : ControllerBase
         var appNoUpper = appNo.Trim().ToUpperInvariant();
         var row = await db.SerApps.FirstOrDefaultAsync(x => x.AppNo.ToUpper() == appNoUpper);
         if (row == null) return NotFound(new { error = $"Không tìm thấy lịch hẹn AppNo={appNo}" });
+        if (row.AppStatus == "0")
+            return BadRequest(new { error = $"Lịch hẹn {row.AppNo} đã hủy, không thể xác nhận lại." });
+        if (row.AppStatus == "3")
+            return BadRequest(new { error = $"Lịch hẹn {row.AppNo} đã tiếp nhận sang RO {row.ConvertedRONo}." });
         row.AppStatus = "2";
         row.LogLUDTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
         await db.SaveChangesAsync();

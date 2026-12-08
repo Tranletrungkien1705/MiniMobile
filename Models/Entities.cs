@@ -65,6 +65,12 @@ public class SerAppEntity
     public string? CreateDateTime { get; set; }
     /// <summary>Thời điểm cập nhật cuối (yyyy-MM-dd HH:mm:ss).</summary>
     public string? LogLUDTime { get; set; }
+    /// <summary>Số lệnh RO đã chuyển đổi từ lịch hẹn (khóa chống convert trùng).</summary>
+    public string? ConvertedRONo { get; set; }
+    /// <summary>Lý do hủy / no-show lịch hẹn.</summary>
+    public string? CancelReason { get; set; }
+    /// <summary>Thời điểm tiếp nhận check-in tại xưởng.</summary>
+    public string? CheckedInAt { get; set; }
 }
 
 /// <summary>Khách hàng mua xe (HTCReportController.GetCustomersBoughtCar — Dls_DealCustomer, 16 cột).</summary>
@@ -187,6 +193,16 @@ public class SerRoEntity
     public string? DeletionTime { get; set; }
     /// <summary>Trạng thái xóa ('0' = hoạt động, '1' = đã rollback/xóa).</summary>
     public string DeletionStatus { get; set; } = "0";
+    /// <summary>Số phiếu lịch hẹn gốc (Ser_App.AppNo) nếu chuyển từ đặt hẹn.</summary>
+    public string? AppNo { get; set; }
+    /// <summary>Phần trăm tiến độ sửa chữa (20..100).</summary>
+    public int ProgressPct { get; set; } = 20;
+    /// <summary>Thời điểm hoàn tất QC / sẵn sàng giao xe.</summary>
+    public string? CompletedAt { get; set; }
+    /// <summary>Thời điểm thanh toán &amp; khóa sổ RO.</summary>
+    public string? PaidAt { get; set; }
+    /// <summary>Số điểm Loyalty đã tự động tích cho khách khi đóng RO.</summary>
+    public long LoyaltyPointsEarned { get; set; }
 }
 
 /// <summary>Thẻ hội viên &amp; Điểm sắp hết hạn (HTCReportController: GetMembershipCards 39 cột + GetExpirationPoints 9 cột — Crd_Card).</summary>
@@ -1042,4 +1058,101 @@ public class SerCsatReviewEntity
     public string? CreateDateTime { get; set; }
     /// <summary>Thời điểm cập nhật cuối.</summary>
     public string? LogLUDateTime { get; set; }
+}
+
+// ============================================================================
+// TẦNG MỞ RỘNG ENTERPRISE: MASTER ĐẠI LÝ, CVDV, GARAGE ĐA XE (VIN), TRIỆU HỒI & PUSH CAMPAIGN
+// ============================================================================
+
+/// <summary>Danh mục Đại lý 3S/2S &amp; Công suất khoang xưởng (Mst_Dealer).</summary>
+[Table("Mst_Dealer")]
+public class MstDealerEntity
+{
+    [Key] public int Id { get; set; }
+    public string DealerCode { get; set; } = "";
+    public string DealerName { get; set; } = "";
+    public string DealerType { get; set; } = "3S";
+    public string? ProvinceName { get; set; }
+    public string? Address { get; set; }
+    public string? Phone { get; set; }
+    public string? DirectorName { get; set; }
+    public int ServiceBaysCount { get; set; } = 12;
+    public int SlotsPerHour { get; set; } = 4;
+    public string FlagActive { get; set; } = "1";
+    public string? CreatedAt { get; set; }
+}
+
+/// <summary>Danh mục Cố vấn dịch vụ &amp; KTV trưởng (Mst_ServiceAdvisor).</summary>
+[Table("Mst_ServiceAdvisor")]
+public class MstServiceAdvisorEntity
+{
+    [Key] public int Id { get; set; }
+    public string AdvisorCode { get; set; } = "";
+    public string FullName { get; set; } = "";
+    public string DealerCode { get; set; } = "HTC.HN01";
+    public string RoleType { get; set; } = "CVDV";
+    public string? Specialty { get; set; }
+    public string? Phone { get; set; }
+    public string? CertificationLevel { get; set; }
+    public int MaxDailyAppointments { get; set; } = 12;
+    public string FlagActive { get; set; } = "1";
+}
+
+/// <summary>Garage Xe Khách hàng Đa Xe theo số khung VIN (Cust_VehicleGarage).</summary>
+[Table("Cust_VehicleGarage")]
+public class CustomerVehicleEntity
+{
+    [Key] public int Id { get; set; }
+    public string? CustomerCode { get; set; }
+    public string CustomerName { get; set; } = "";
+    public string? CustomerMobile { get; set; }
+    public string PlateNo { get; set; } = "";
+    public string VIN { get; set; } = "";
+    public string TradeMarkCode { get; set; } = "HYUNDAI";
+    public string ModelCode { get; set; } = "";
+    public string? ModelName { get; set; }
+    public int YearModel { get; set; } = 2024;
+    public string? ColorName { get; set; }
+    public int OdometerKm { get; set; }
+    public string? NextMaintenanceDate { get; set; }
+    public int NextMaintenanceKm { get; set; } = 15000;
+    public bool RecallFlag { get; set; }
+    public string? RecallNote { get; set; }
+    public string? DealerCode { get; set; }
+    public bool IsPrimary { get; set; } = true;
+    public string? CreatedAt { get; set; }
+    public string? LogLUDateTime { get; set; }
+}
+
+/// <summary>Chiến dịch triệu hồi kỹ thuật theo dòng xe (Mst_RecallCampaign).</summary>
+[Table("Mst_RecallCampaign")]
+public class MstRecallCampaignEntity
+{
+    [Key] public int Id { get; set; }
+    public string CampaignCode { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string ModelCode { get; set; } = "";
+    public string FixDescription { get; set; } = "";
+    public string StartDate { get; set; } = "";
+    public string FlagActive { get; set; } = "1";
+}
+
+/// <summary>Chiến dịch Thông báo Đẩy / Zalo ZNS &amp; Phân tích Chuyển đổi (Mkt_PushCampaign).</summary>
+[Table("Mkt_PushCampaign")]
+public class PushCampaignEntity
+{
+    [Key] public int Id { get; set; }
+    public string CampaignCode { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Channel { get; set; } = "PUSH"; // PUSH | ZALO_ZNS | SMS
+    public string TargetSegment { get; set; } = "ALL"; // ALL | PLATINUM | DUE_MAINTENANCE | RECALL
+    public string? BodyPreview { get; set; }
+    public int SentCount { get; set; }
+    public int DeliveredCount { get; set; }
+    public int OpenedCount { get; set; }
+    public int BookedCount { get; set; }
+    public double ConversionRatePct { get; set; }
+    public string Status { get; set; } = "DRAFT"; // DRAFT | SCHEDULED | SENT
+    public string? SentAt { get; set; }
+    public string? CreatedAt { get; set; }
 }

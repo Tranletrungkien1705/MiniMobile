@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using MiniMobile.Data;
@@ -59,9 +60,34 @@ builder.Services.AddControllers()
 
 var app = builder.Build();
 
-// Khởi tạo DB + MigrateSqliteAuto (chống bẫy #28 EnsureCreated NO-OP) + Seed dữ liệu mẫu
-using (var scope = app.Services.CreateScope())
+var fwd = new ForwardedHeadersOptions
 {
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+};
+fwd.KnownNetworks.Clear();
+fwd.KnownProxies.Clear();
+app.UseForwardedHeaders(fwd);
+
+// Khởi tạo DB: Postgres chạy nền (không block /healthz cold-start Render), SQLite chạy đồng bộ + MigrateSqliteAuto
+if (DbUtil.IsPostgres(connStr))
+{
+    _ = Task.Run(() =>
+    {
+        try
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Seeder.Initialize(db);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "PostgreSQL background initialization failed.");
+        }
+    });
+}
+else
+{
+    using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     Seeder.Initialize(db);
 }

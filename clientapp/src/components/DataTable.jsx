@@ -1,25 +1,13 @@
 /**
- * @fileoverview Bảng dữ liệu phân trang dùng chung với hỗ trợ click-to-detail và bàn phím.
+ * @fileoverview Bảng dữ liệu phân trang chuẩn 15/25/50 dùng chung với hỗ trợ click-to-detail, Export Excel/PDF và bàn phím.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { exportTable } from '../api';
 
-/**
- * Bảng dữ liệu có phân trang, hỗ trợ nhấp dòng mở ngăn kéo chi tiết, phím Enter/Space và cột thao tác tách biệt.
- * @param {object} props
- * @param {Array<object>} [props.rows=[]] Dữ liệu hàng
- * @param {Array<{key: string, label: string, render?: (row: object) => React.ReactNode}>} [props.columns=[]] Cấu hình cột
- * @param {number} [props.pageSize=8] Số dòng mỗi trang
- * @param {string} [props.emptyText='Không có dữ liệu phù hợp.'] Thông báo khi rỗng
- * @param {((row: object) => React.ReactNode)|null} [props.renderActions=null] Hàm render nút thao tác
- * @param {((row: object) => void)|null} [props.onRowClick=null] Callback khi nhấp hoặc nhấn Enter/Space vào dòng
- * @param {string} [props.rowCue='Chi tiết →'] Nhãn gợi ý ở cạnh phải mỗi dòng có thể nhấp
- * @returns {JSX.Element}
- */
 export default function DataTable({
   rows = [],
   columns = [],
-  pageSize = 8,
+  pageSize: initialPageSize = 15,
   emptyText = 'Không có dữ liệu phù hợp.',
   renderActions = null,
   onRowClick = null,
@@ -28,18 +16,19 @@ export default function DataTable({
   exportable = true
 }) {
   const [page, setPage] = useState(1);
+  const [size, setSize] = useState([15, 25, 50].includes(initialPageSize) ? initialPageSize : 15);
   const [exporting, setExporting] = useState(false);
 
-  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const totalPages = Math.max(1, Math.ceil(rows.length / size));
 
   useEffect(() => {
     if (page > totalPages) setPage(1);
   }, [rows.length, totalPages, page]);
 
   const sliced = useMemo(() => {
-    const start = (page - 1) * pageSize;
-    return rows.slice(start, start + pageSize);
-  }, [rows, page, pageSize]);
+    const start = (page - 1) * size;
+    return rows.slice(start, start + size);
+  }, [rows, page, size]);
 
   if (!rows.length) {
     return (
@@ -100,7 +89,7 @@ export default function DataTable({
           <tbody>
             {sliced.map((row, i) => (
               <tr
-                key={row.Id || row.AppNo || row.ReqMemberRegisterCodeSys || row.ROID || row.CardNo || row.ProgramCode || row.AutoId || i}
+                key={row.Id || row.AppNo || row.ReqMemberRegisterCodeSys || row.ROID || row.CardNo || row.ProgramCode || row.AutoId || row.VIN || row.CampaignCode || row.DealerCode || row.AdvisorCode || i}
                 className={clickable ? 'clickable-row' : undefined}
                 tabIndex={clickable ? 0 : undefined}
                 onClick={clickable ? () => onRowClick(row) : undefined}
@@ -126,16 +115,25 @@ export default function DataTable({
           </tbody>
         </table>
       </div>
-      {rows.length > pageSize && (
-        <div className="pagination">
-          <span>Hiển thị {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, rows.length)} / {rows.length} bản ghi</span>
-          <div className="toolbar-group">
-            <button type="button" className="ghost sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>← Trước</button>
-            <span className="tnum">Trang {page}/{totalPages}</span>
-            <button type="button" className="ghost sm" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>Sau →</button>
-          </div>
+      <div className="pagination" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+        <div className="toolbar-group" style={{ gap: 8 }}>
+          <span className="tnum">Trang <b>{page}</b> / {totalPages} · Tổng <b>{rows.length}</b> bản ghi</span>
+          <select
+            value={size}
+            onChange={e => { setSize(Number(e.target.value)); setPage(1); }}
+            style={{ width: 'auto', padding: '4px 8px', fontSize: 12 }}
+            aria-label="Số dòng mỗi trang"
+          >
+            <option value={15}>15 dòng/trang</option>
+            <option value={25}>25 dòng/trang</option>
+            <option value={50}>50 dòng/trang</option>
+          </select>
         </div>
-      )}
+        <div className="toolbar-group">
+          <button type="button" className="ghost sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>← Trước</button>
+          <button type="button" className="ghost sm" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>Sau →</button>
+        </div>
+      </div>
     </div>
   );
 }

@@ -188,13 +188,14 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
   const advanceStatus = async (roid, nextStatus) => {
     setActionBusy(true);
     try {
-      const res = await apiPut(`/api/ops/repair-orders/${encodeURIComponent(roid)}/status`, { StatusCode: nextStatus });
-      setFlash({ ok: true, msg: `Lệnh sửa chữa #${roid} đã chuyển sang ${res.StatusName || nextStatus}` });
+      const res = await apiPut(`/api/ops/repair-orders/${encodeURIComponent(roid)}/advance`, { StatusCode: nextStatus });
+      const updated = res.item || {};
+      setFlash({ ok: true, msg: res.message || `Lệnh sửa chữa #${roid} đã chuyển sang ${updated.StatusName || nextStatus}` });
       await loadRos();
       if (drawerItem?.data?.ROID === roid) {
         setDrawerItem(prev => prev ? {
           ...prev,
-          data: { ...prev.data, StatusCode: res.StatusCode || nextStatus, StatusName: res.StatusName || prev.data.StatusName }
+          data: { ...prev.data, StatusCode: updated.StatusCode || nextStatus, StatusName: updated.StatusName || prev.data.StatusName, ProgressPct: updated.ProgressPct }
         } : null);
       }
     } catch (e) {

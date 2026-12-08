@@ -142,26 +142,11 @@ export default function AppointmentsPage({ pickers, globalSearch, onNavigate }) 
   const convertToRo = async (app) => {
     setActionBusy(true);
     try {
-      if (app.AppStatus === '1') {
-        await apiPut(`/api/AppointmentService/ServiceApp/${encodeURIComponent(app.AppNo)}/confirm`);
-      }
-      const res = await apiPost('/api/ops/repair-orders', {
-        CustomerName: app.CustomerName,
-        CustomerMobile: app.CustomerMobile,
-        PlateNo: app.PlateNo,
-        VIN: app.VIN || '',
-        ModelCode: app.ModelCode || 'TUCSON',
-        ModelName: app.ModelName || app.ModelCode || 'Hyundai',
-        DealerCode: app.DealerCode || 'HTC.HN01',
-        CusRequest: app.CusRequest || 'Bảo dưỡng định kỳ theo lịch hẹn',
-        CreatorCode: app.CVDVCode || 'CVDV01',
-        Creator: app.CVDVName || 'Trần Minh Tuấn',
-        StatusCode: 'CRE'
-      });
-      setFlash({ ok: true, msg: `Đã chuyển phiếu ${app.AppNo} sang Xưởng RO (${res.item?.RONo})` });
+      const res = await apiPost(`/api/ops/appointments/${encodeURIComponent(app.AppNo)}/convert-ro`, {});
+      setFlash({ ok: true, msg: res.message || `Đã chuyển phiếu ${app.AppNo} sang Xưởng RO (${res.item?.RONo})` });
       setDetailRow(null);
       await loadList();
-      onNavigate?.('service-ops:ro-crud');
+      onNavigate?.('garage:tracker');
     } catch (e) {
       setFlash({ ok: false, msg: e.message });
     } finally {
@@ -214,7 +199,8 @@ export default function AppointmentsPage({ pickers, globalSearch, onNavigate }) 
     }
   };
 
-  const statusBadge = (st) => {
+  const statusBadge = (st, convertedRoNo) => {
+    if (st === '3') return <span className="badge info">3 · Đã vào RO ({convertedRoNo || 'RO'})</span>;
     if (st === '2') return <span className="badge ok">2 · Đã xác nhận</span>;
     if (st === '1') return <span className="badge warn">1 · Chờ xác nhận</span>;
     return <span className="badge err">0 · Đã hủy</span>;
@@ -436,6 +422,7 @@ export default function AppointmentsPage({ pickers, globalSearch, onNavigate }) 
               { val: '', label: 'Tất cả' },
               { val: '1', label: '1 · Chờ xác nhận' },
               { val: '2', label: '2 · Đã xác nhận' },
+              { val: '3', label: '3 · Đã vào RO' },
               { val: '0', label: '0 · Đã hủy' }
             ].map(t => (
               <button
@@ -466,7 +453,7 @@ export default function AppointmentsPage({ pickers, globalSearch, onNavigate }) 
           onRowClick={openDetail}
           columns={[
             { key: 'AppNo', label: 'Số phiếu', render: r => <b className="mono">{r.AppNo}</b> },
-            { key: 'AppStatus', label: 'Trạng thái', render: r => statusBadge(r.AppStatus) },
+            { key: 'AppStatus', label: 'Trạng thái', render: r => statusBadge(r.AppStatus, r.ConvertedRONo) },
             { key: 'CustomerName', label: 'Khách hàng' },
             { key: 'CustomerMobile', label: 'SĐT', render: r => <span className="tnum">{r.CustomerMobile || '—'}</span> },
             { key: 'PlateNo', label: 'Biển số', render: r => <span className="pill">{r.PlateNo}</span> },

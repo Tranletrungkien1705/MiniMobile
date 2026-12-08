@@ -12,26 +12,30 @@ import LoyaltyPage from './pages/LoyaltyPage';
 import SalesReportsPage from './pages/SalesReportsPage';
 import ShowroomWebPage from './pages/ShowroomWebPage';
 import SsoGatewayPage from './pages/SsoGatewayPage';
+import GarageTrackerPage from './pages/GarageTrackerPage';
+import MastersPushPage from './pages/MastersPushPage';
 
 const MODULES = [
   {
     id: 'ops',
-    label: 'Vận hành & Duyệt',
+    label: 'Vận hành & Garage',
     shortLabel: 'Vận hành',
     icon: 'dashboard',
     items: [
       { route: 'dashboard', page: 'dashboard', subTab: '', icon: 'dashboard', label: 'Tổng quan điều hành' },
       { route: 'appointments', page: 'appointments', subTab: '', icon: 'calendar', label: 'Đặt hẹn dịch vụ' },
-      { route: 'memberships', page: 'memberships', subTab: '', icon: 'users', label: 'Duyệt đăng ký hội viên' }
+      { route: 'memberships', page: 'memberships', subTab: '', icon: 'users', label: 'Duyệt đăng ký hội viên' },
+      { route: 'garage:vehicles', page: 'garage', subTab: 'vehicles', icon: 'car', label: 'Garage Đa xe (VIN)' }
     ]
   },
   {
     id: 'service',
-    label: 'Dịch vụ & Xưởng',
+    label: 'Dịch vụ & RO Live',
     shortLabel: 'Dịch vụ',
     icon: 'wrench',
     items: [
       { route: 'service-ops:ro-crud', page: 'service-ops', subTab: 'ro-crud', icon: 'wrench', label: 'Lệnh sửa chữa RO' },
+      { route: 'garage:tracker', page: 'garage', subTab: 'tracker', icon: 'order', label: 'Tiến độ RO Trực tiếp (Live)' },
       { route: 'service-ops:reminders', page: 'service-ops', subTab: 'reminders', icon: 'calendar', label: 'Lịch sử & Nhắc bảo dưỡng' },
       { route: 'service-ops:warranty', page: 'service-ops', subTab: 'warranty', icon: 'shield', label: 'Bảo hành & Bảo hiểm' },
       { route: 'service-ops:reviews', page: 'service-ops', subTab: 'reviews', icon: 'star', label: 'Đánh giá dịch vụ' },
@@ -41,7 +45,7 @@ const MODULES = [
   },
   {
     id: 'loyalty',
-    label: 'Loyalty & Thẻ',
+    label: 'Loyalty & Push',
     shortLabel: 'Loyalty',
     icon: 'award',
     items: [
@@ -49,7 +53,8 @@ const MODULES = [
       { route: 'loyalty:points', page: 'loyalty', subTab: 'points', icon: 'chart', label: 'Lịch sử tích/đổi điểm' },
       { route: 'loyalty:benefits-used', page: 'loyalty', subTab: 'benefits-used', icon: 'finance', label: 'Giao dịch & Chiết khấu' },
       { route: 'loyalty:programs', page: 'loyalty', subTab: 'programs', icon: 'layers', label: 'Chương trình ưu đãi' },
-      { route: 'loyalty:ranks', page: 'loyalty', subTab: 'ranks', icon: 'shield', label: 'Hạng thẻ & Nâng hạng' }
+      { route: 'loyalty:ranks', page: 'loyalty', subTab: 'ranks', icon: 'shield', label: 'Hạng thẻ & Nâng hạng' },
+      { route: 'push:campaigns', page: 'masters-push', subTab: 'campaigns', icon: 'bell', label: 'Chiến dịch Push & Zalo ZNS' }
     ]
   },
   {
@@ -69,10 +74,13 @@ const MODULES = [
   },
   {
     id: 'admin',
-    label: 'Kết nối & SSO',
+    label: 'Master & Hệ thống',
     shortLabel: 'Hệ thống',
     icon: 'settings',
     items: [
+      { route: 'masters:dealers', page: 'masters-push', subTab: 'dealers', icon: 'layers', label: 'Master: Đại lý 3S & Xưởng' },
+      { route: 'masters:advisors', page: 'masters-push', subTab: 'advisors', icon: 'users', label: 'Master: Cố vấn Dịch vụ (CVDV)' },
+      { route: 'masters:card-types', page: 'masters-push', subTab: 'card-types', icon: 'award', label: 'Master: Hạng thẻ Loyalty' },
       { route: 'sso-gateway', page: 'sso-gateway', subTab: '', icon: 'settings', label: 'Cấu hình Kết nối & SSO' }
     ]
   }
@@ -105,11 +113,16 @@ export default function App() {
   });
   const [ssoUser, setSsoUser] = useState(null);
 
+  const [pickerErr, setPickerErr] = useState('');
+
   const loadPickers = async () => {
     try {
       const p = await apiGet('/api/ops/pickers');
       setPickers(p);
-    } catch {}
+      setPickerErr('');
+    } catch (e) {
+      setPickerErr(e?.message || 'Không nạp được danh mục pickers');
+    }
   };
 
   useEffect(() => {
@@ -345,9 +358,28 @@ export default function App() {
           </div>
 
           <main className="content-body">
+            {pickerErr && <div className="flash err"><span>{pickerErr}</span><button type="button" className="ghost xs" onClick={() => setPickerErr('')}>×</button></div>}
             {page === 'dashboard' && <DashboardPage onNavigate={navigate} globalSearch={globalSearch} />}
             {page === 'appointments' && <AppointmentsPage pickers={pickers} globalSearch={globalSearch} onNavigate={navigate} />}
             {page === 'memberships' && <MembershipRegisterPage pickers={pickers} globalSearch={globalSearch} onNavigate={navigate} />}
+            {page === 'garage' && (
+              <GarageTrackerPage
+                pickers={pickers}
+                globalSearch={globalSearch}
+                activeTab={subTab}
+                onTabChange={(t) => setActiveRoute(`garage:${t}`)}
+                onNavigate={navigate}
+              />
+            )}
+            {page === 'masters-push' && (
+              <MastersPushPage
+                activeTab={subTab}
+                onTabChange={(t) => {
+                  const prefix = t === 'campaigns' ? 'push' : 'masters';
+                  setActiveRoute(`${prefix}:${t}`);
+                }}
+              />
+            )}
             {page === 'service-ops' && (
               <ServiceOpsPage
                 pickers={pickers}

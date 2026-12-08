@@ -125,8 +125,8 @@ export default function SsoGatewayPage({ onSsoChange }) {
             <input value={gw.GwUserCode} onChange={e => setGw({ ...gw, GwUserCode: e.target.value })} />
           </div>
           <div className="field" style={{ marginBottom: 12 }}>
-            <label>Mật khẩu kết nối</label>
-            <input type="password" value={gw.GwPassword} onChange={e => setGw({ ...gw, GwPassword: e.target.value })} />
+            <label>Mật khẩu kết nối (để trống nếu dùng cấu hình máy chủ)</label>
+            <input type="password" value={gw.GwPassword} placeholder="Tùy chọn ghi đè cấu hình máy chủ" onChange={e => setGw({ ...gw, GwPassword: e.target.value })} />
           </div>
           <div className="toolbar">
             <button type="submit">Lưu cấu hình kết nối</button>

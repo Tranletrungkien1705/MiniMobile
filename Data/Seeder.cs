@@ -232,6 +232,7 @@ public static class Seeder
         SeedMemberRegistrations(db);
         SeedShowroomAndNews(db);
         SeedWarrantyAndCsat(db);
+        SeedEnterpriseMastersAndGarage(db);
         db.SaveChanges();
     }
 
@@ -1219,5 +1220,66 @@ public static class Seeder
         {
             if (existingReviews.Add(r.ReviewNo)) db.SerCsatReviews.Add(r);
         }
+    }
+
+    /// <summary>Nạp Master Đại lý, CVDV, Garage Đa xe (VIN), Chiến dịch Triệu hồi &amp; Push Campaign Analytics.</summary>
+    private static void SeedEnterpriseMastersAndGarage(AppDbContext db)
+    {
+        var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        var existingDealers = db.MstDealers.Select(x => x.DealerCode).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var dealers = new MstDealerEntity[]
+        {
+            new() { DealerCode = "HTC.HN01", DealerName = "Hyundai Giải Phóng (Hà Nội)", DealerType = "3S", ProvinceName = "Hà Nội", Address = "Km 8 Giải Phóng, Hoàng Mai, Hà Nội", Phone = "024-3681-3968", DirectorName = "Nguyễn Hoàng Việt", ServiceBaysCount = 16, SlotsPerHour = 5, FlagActive = "1", CreatedAt = now },
+            new() { DealerCode = "HTC.HN02", DealerName = "Hyundai Cầu Giấy (Hà Nội)", DealerType = "3S", ProvinceName = "Hà Nội", Address = "99 Phạm Văn Đồng, Cầu Giấy, Hà Nội", Phone = "024-3768-9999", DirectorName = "Trần Mạnh Hùng", ServiceBaysCount = 14, SlotsPerHour = 4, FlagActive = "1", CreatedAt = now },
+            new() { DealerCode = "HTC.HCM01", DealerName = "Hyundai Thành Công Đông Sài Gòn (TP.HCM)", DealerType = "3S", ProvinceName = "TP. Hồ Chí Minh", Address = "409 Võ Nguyên Giáp, Thủ Đức, TP.HCM", Phone = "028-3740-6666", DirectorName = "Lê Quang Vinh", ServiceBaysCount = 20, SlotsPerHour = 6, FlagActive = "1", CreatedAt = now },
+            new() { DealerCode = "HTC.DN01", DealerName = "Hyundai Sông Hàn (Đà Nẵng)", DealerType = "3S", ProvinceName = "Đà Nẵng", Address = "86 Duy Tân, Hải Châu, Đà Nẵng", Phone = "0236-378-3888", DirectorName = "Đặng Ngọc Minh", ServiceBaysCount = 12, SlotsPerHour = 4, FlagActive = "1", CreatedAt = now },
+            new() { DealerCode = "HTC.HP01", DealerName = "Hyundai Hải Phòng", DealerType = "3S", ProvinceName = "Hải Phòng", Address = "742 Nguyễn Văn Linh, Lê Chân, Hải Phòng", Phone = "0225-374-2666", DirectorName = "Phạm Tuấn Anh", ServiceBaysCount = 10, SlotsPerHour = 3, FlagActive = "1", CreatedAt = now }
+        };
+        foreach (var d in dealers)
+            if (existingDealers.Add(d.DealerCode)) db.MstDealers.Add(d);
+
+        var existingAdvisors = db.MstServiceAdvisors.Select(x => x.AdvisorCode).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var advisors = new MstServiceAdvisorEntity[]
+        {
+            new() { AdvisorCode = "CVDV01", FullName = "Trần Minh Tuấn", DealerCode = "HTC.HN01", RoleType = "CVDV", Specialty = "Bảo dưỡng nhanh & Động cơ", Phone = "0981112201", CertificationLevel = "Hyundai Master", MaxDailyAppointments = 14, FlagActive = "1" },
+            new() { AdvisorCode = "CVDV02", FullName = "Phạm Quốc Huy", DealerCode = "HTC.HCM01", RoleType = "CVDV", Specialty = "Đồng sơn & Bảo hiểm", Phone = "0981112202", CertificationLevel = "Hyundai Expert", MaxDailyAppointments = 12, FlagActive = "1" },
+            new() { AdvisorCode = "CVDV03", FullName = "Nguyễn Hoàng Nam", DealerCode = "HTC.HN02", RoleType = "CVDV", Specialty = "Điện - Hybrid & Chẩn đoán", Phone = "0981112203", CertificationLevel = "EV Specialist", MaxDailyAppointments = 12, FlagActive = "1" },
+            new() { AdvisorCode = "CVDV04", FullName = "Vũ Đình Khang", DealerCode = "HTC.DN01", RoleType = "KTV_TRUONG", Specialty = "Kiểm định QC & Chẩn đoán G-Scan", Phone = "0981112204", CertificationLevel = "Hyundai Master", MaxDailyAppointments = 10, FlagActive = "1" }
+        };
+        foreach (var a in advisors)
+            if (existingAdvisors.Add(a.AdvisorCode)) db.MstServiceAdvisors.Add(a);
+
+        var existingRecalls = db.MstRecallCampaigns.Select(x => x.CampaignCode).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var recalls = new MstRecallCampaignEntity[]
+        {
+            new() { CampaignCode = "RC-2026-SF01", Title = "Cập nhật phần mềm ECU phanh tái sinh & ICCU Santa Fe", ModelCode = "SANTAFE", FixDescription = "Cập nhật firmware ICCU & kiểm tra cầu chì cao áp miễn phí tại đại lý 3S.", StartDate = "2026-08-01", FlagActive = "1" },
+            new() { CampaignCode = "RC-2026-EV01", Title = "Kiểm tra hệ thống làm mát pin cao áp IONIQ 5", ModelCode = "IONIQ5", FixDescription = "Kiểm tra van dẫn chất làm mát pin chuẩn toàn cầu.", StartDate = "2026-09-01", FlagActive = "1" }
+        };
+        foreach (var rc in recalls)
+            if (existingRecalls.Add(rc.CampaignCode)) db.MstRecallCampaigns.Add(rc);
+
+        var existingGarage = db.CustomerVehicles.Select(x => x.VIN).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var garage = new CustomerVehicleEntity[]
+        {
+            new() { CustomerCode = "CUS1001", CustomerName = "Nguyễn Văn An", CustomerMobile = "0912345678", PlateNo = "30G-123.45", VIN = "RLUA241BBN0001001", TradeMarkCode = "HYUNDAI", ModelCode = "TUCSON", ModelName = "Hyundai Tucson 2.0 Đặc biệt", YearModel = 2024, ColorName = "Trắng Ngà", OdometerKm = 18500, NextMaintenanceDate = DateTime.Today.AddMonths(3).ToString("yyyy-MM-dd"), NextMaintenanceKm = 20000, RecallFlag = false, DealerCode = "HTC.HN01", IsPrimary = true, CreatedAt = now, LogLUDateTime = now },
+            new() { CustomerCode = "CUS1001", CustomerName = "Nguyễn Văn An", CustomerMobile = "0912345678", PlateNo = "30K-888.66", VIN = "KMHKR81AFNU008866", TradeMarkCode = "HYUNDAI", ModelCode = "IONIQ5", ModelName = "Hyundai IONIQ 5 Exclusive (BEV)", YearModel = 2025, ColorName = "Xám Titan", OdometerKm = 6400, NextMaintenanceDate = DateTime.Today.AddDays(45).ToString("yyyy-MM-dd"), NextMaintenanceKm = 10000, RecallFlag = true, RecallNote = "RC-2026-EV01: Kiểm tra làm mát pin miễn phí", DealerCode = "HTC.HN01", IsPrimary = false, CreatedAt = now, LogLUDateTime = now },
+            new() { CustomerCode = "CUS1002", CustomerName = "Lê Thị Bích Ngọc", CustomerMobile = "0988776655", PlateNo = "51K-678.90", VIN = "RLUA241BBN0001002", TradeMarkCode = "HYUNDAI", ModelCode = "SANTAFE", ModelName = "Hyundai Santa Fe Hybrid", YearModel = 2025, ColorName = "Đen Ngọc Trai", OdometerKm = 14200, NextMaintenanceDate = DateTime.Today.AddDays(12).ToString("yyyy-MM-dd"), NextMaintenanceKm = 15000, RecallFlag = true, RecallNote = "RC-2026-SF01: Cập nhật ECU ICCU", DealerCode = "HTC.HCM01", IsPrimary = true, CreatedAt = now, LogLUDateTime = now },
+            new() { CustomerCode = "CUS1003", CustomerName = "Đỗ Hoàng Long", CustomerMobile = "0903112233", PlateNo = "30H-555.66", VIN = "RLUA241BBN0001003", TradeMarkCode = "HYUNDAI", ModelCode = "CRETA", ModelName = "Hyundai Creta Cao cấp", YearModel = 2024, ColorName = "Đỏ Đô", OdometerKm = 22000, NextMaintenanceDate = DateTime.Today.AddMonths(2).ToString("yyyy-MM-dd"), NextMaintenanceKm = 25000, RecallFlag = false, DealerCode = "HTC.HN01", IsPrimary = true, CreatedAt = now, LogLUDateTime = now },
+            new() { CustomerCode = "CUS1004", CustomerName = "Phạm Quang Minh", CustomerMobile = "0913456789", PlateNo = "30K-246.80", VIN = "RLUA241BBN0001004", TradeMarkCode = "HYUNDAI", ModelCode = "ACCENT", ModelName = "Hyundai Accent 1.5 AT Đặc biệt", YearModel = 2024, ColorName = "Bạc Ánh Kim", OdometerKm = 19800, NextMaintenanceDate = DateTime.Today.AddDays(7).ToString("yyyy-MM-dd"), NextMaintenanceKm = 20000, RecallFlag = false, DealerCode = "HTC.HN02", IsPrimary = true, CreatedAt = now, LogLUDateTime = now },
+            new() { CustomerCode = "CUS1005", CustomerName = "Võ Thị Thanh Hà", CustomerMobile = "0905223344", PlateNo = "43A-789.12", VIN = "RLUA241BBN0001005", TradeMarkCode = "HYUNDAI", ModelCode = "PALISADE", ModelName = "Hyundai Palisade Exclusive", YearModel = 2025, ColorName = "Xanh Lục Bảo", OdometerKm = 9500, NextMaintenanceDate = DateTime.Today.AddMonths(4).ToString("yyyy-MM-dd"), NextMaintenanceKm = 10000, RecallFlag = false, DealerCode = "HTC.DN01", IsPrimary = true, CreatedAt = now, LogLUDateTime = now }
+        };
+        foreach (var v in garage)
+            if (existingGarage.Add(v.VIN)) db.CustomerVehicles.Add(v);
+
+        var existingPush = db.PushCampaigns.Select(x => x.CampaignCode).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var campaigns = new PushCampaignEntity[]
+        {
+            new() { CampaignCode = "CMP-2026-MAINT", Title = "Nhắc bảo dưỡng định kỳ tháng & Tặng voucher 300k", Channel = "PUSH", TargetSegment = "DUE_MAINTENANCE", BodyPreview = "Xe của Quý khách sắp đến mốc bảo dưỡng. Đặt hẹn ngay trên Hyundai Me để được ưu tiên khoang EM!", SentCount = 1240, DeliveredCount = 1198, OpenedCount = 742, BookedCount = 186, ConversionRatePct = 15.0, Status = "SENT", SentAt = DateTime.Today.AddDays(-12).ToString("yyyy-MM-dd HH:mm"), CreatedAt = now },
+            new() { CampaignCode = "CMP-2026-PLAT", Title = "Đặc quyền Hội viên Bạch Kim — Rửa xe & Kiểm tra 24 điểm", Channel = "ZALO_ZNS", TargetSegment = "PLATINUM", BodyPreview = "Tri ân hội viên Platinum: Miễn phí gói chăm sóc khoang máy & cân chỉnh độ chụm.", SentCount = 420, DeliveredCount = 415, OpenedCount = 310, BookedCount = 104, ConversionRatePct = 24.8, Status = "SENT", SentAt = DateTime.Today.AddDays(-6).ToString("yyyy-MM-dd HH:mm"), CreatedAt = now },
+            new() { CampaignCode = "CMP-2026-RECALL", Title = "Thông báo Chiến dịch Kiểm tra ICCU & Pin cao áp miễn phí", Channel = "ZALO_ZNS", TargetSegment = "RECALL", BodyPreview = "Kính mời Quý khách đặt lịch kiểm tra kỹ thuật miễn phí 45 phút tại các Đại lý Hyundai 3S.", SentCount = 180, DeliveredCount = 178, OpenedCount = 152, BookedCount = 96, ConversionRatePct = 53.3, Status = "SENT", SentAt = DateTime.Today.AddDays(-3).ToString("yyyy-MM-dd HH:mm"), CreatedAt = now },
+            new() { CampaignCode = "CMP-2026-WINTER", Title = "Ưu đãi 20% Ắc quy & Gạt mưa chính hãng cuối năm", Channel = "PUSH", TargetSegment = "ALL", BodyPreview = "Giảm trực tiếp 20% và tích gấp đôi điểm Loyalty khi thay phụ tùng chính hãng.", SentCount = 0, DeliveredCount = 0, OpenedCount = 0, BookedCount = 0, ConversionRatePct = 0, Status = "DRAFT", CreatedAt = now }
+        };
+        foreach (var cmp in campaigns)
+            if (existingPush.Add(cmp.CampaignCode)) db.PushCampaigns.Add(cmp);
     }
 }

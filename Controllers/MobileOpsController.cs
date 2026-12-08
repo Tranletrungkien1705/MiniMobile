@@ -1,3 +1,6 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MiniMobile.Data;
@@ -36,6 +39,9 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         var webNews = await db.HtcWebNews.AsNoTracking().CountAsync();
         var tabNews = await db.HtcTabletNews.AsNoTracking().CountAsync();
         var txPoints = await db.CrdCardTransactions.AsNoTracking().ToListAsync();
+        var garageCount = await db.CustomerVehicles.AsNoTracking().CountAsync();
+        var recallCount = await db.CustomerVehicles.AsNoTracking().CountAsync(x => x.RecallFlag);
+        var campaigns = await db.PushCampaigns.AsNoTracking().ToListAsync();
 
         var totalRoRevenue = ros.Sum(HtcMobileGuards.CalcCustomerServiceFee);
         var totalPointsAvail = cards.Sum(c => c.PointAvail);
@@ -71,7 +77,11 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
                 programActiveCount = programs.Count(x => x.FlagActive == "1"),
                 carModelCount = products.Count,
                 newsCount = webNews + tabNews,
-                txCount = txPoints.Count
+                txCount = txPoints.Count,
+                garageCount,
+                recallCount,
+                campaignCount = campaigns.Count,
+                campaignBooked = campaigns.Sum(c => c.BookedCount)
             },
             opsVolumeSeries = new object[]
             {
@@ -120,15 +130,13 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         var cards = await db.CrdCards.AsNoTracking().ToListAsync();
         var cardTypes = await db.MstCardTypes.AsNoTracking().OrderBy(x => x.Id).ToListAsync();
         var programs = await db.MstPrograms.AsNoTracking().OrderBy(x => x.Id).ToListAsync();
+        var dbDealers = await db.MstDealers.AsNoTracking().Where(x => x.FlagActive == "1").OrderBy(x => x.DealerCode).ToListAsync();
+        var dbAdvisors = await db.MstServiceAdvisors.AsNoTracking().Where(x => x.FlagActive == "1").OrderBy(x => x.AdvisorCode).ToListAsync();
 
-        var dealers = new List<object>
+        var dealers = dbDealers.Select(d => new
         {
-            new { DealerCode = "HTC.HN01", DealerName = "Hyundai Giải Phóng (Hà Nội)", ProvinceName = "Hà Nội", Phone = "024-3681-3968" },
-            new { DealerCode = "HTC.HN02", DealerName = "Hyundai Cầu Giấy (Hà Nội)", ProvinceName = "Hà Nội", Phone = "024-3768-9999" },
-            new { DealerCode = "HTC.HCM01", DealerName = "Hyundai Thành Công Đông Sài Gòn (TP.HCM)", ProvinceName = "TP. Hồ Chí Minh", Phone = "028-3740-6666" },
-            new { DealerCode = "HTC.DN01", DealerName = "Hyundai Sông Hàn (Đà Nẵng)", ProvinceName = "Đà Nẵng", Phone = "0236-378-3888" },
-            new { DealerCode = "HTC.HP01", DealerName = "Hyundai Hải Phòng", ProvinceName = "Hải Phòng", Phone = "0225-374-2666" }
-        };
+            d.DealerCode, d.DealerName, d.ProvinceName, d.Phone, d.ServiceBaysCount
+        }).ToList();
 
         var models = products.Select(p =>
         {
@@ -146,12 +154,14 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
 
         var customerMap = BuildCustomerPickerMap(cards, deals);
 
-        var cvdvs = new[]
+        var cvdvs = dbAdvisors.Select(a => new
         {
-            new { CVDVCode = "CVDV01", CVDVName = "Trần Minh Tuấn", DealerCode = "HTC.HN01", Specialty = "Bảo dưỡng nhanh & Động cơ" },
-            new { CVDVCode = "CVDV02", CVDVName = "Phạm Quốc Huy", DealerCode = "HTC.HCM01", Specialty = "Đồng sơn & Bảo hiểm" },
-            new { CVDVCode = "CVDV03", CVDVName = "Nguyễn Hoàng Nam", DealerCode = "HTC.HN02", Specialty = "Điện - Hybrid & Chẩn đoán" }
-        };
+            CVDVCode = a.AdvisorCode,
+            CVDVName = a.FullName,
+            a.DealerCode,
+            a.Specialty,
+            a.CertificationLevel
+        }).ToList();
 
         return Ok(new
         {
@@ -162,6 +172,55 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
             programs,
             cvdvs
         });
+    }
+
+    private static readonly string[] AllowedGatewayPrefixes =
+    [
+        "/api/AppointmentService/",
+        "/api/Membership/",
+        "/api/HTCReport/",
+        "/api/HtcHmobile/"
+    ];
+
+    /// <summary>Cổng chuyển tiếp nội bộ an toàn cho SPA mà không lộ thông tin xác thực gateway phía client.</summary>
+    [HttpPost("gw-proxy")]
+    public async Task<IActionResult> GatewayProxy([FromBody] GatewayProxyDto? req)
+    {
+        if (req == null || string.IsNullOrWhiteSpace(req.Path))
+            return BadRequest(new { error = "Cần đường dẫn Gateway API hợp lệ." });
+
+        var path = req.Path.Trim();
+        if (!AllowedGatewayPrefixes.Any(p => path.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
+            return BadRequest(new { error = "Đường dẫn không nằm trong danh sách Gateway cho phép." });
+
+        JsonObject obj;
+        try
+        {
+            obj = req.Payload.HasValue && req.Payload.Value.ValueKind == JsonValueKind.Object
+                ? (JsonNode.Parse(req.Payload.Value.GetRawText()) as JsonObject ?? new JsonObject())
+                : new JsonObject();
+        }
+        catch
+        {
+            obj = new JsonObject();
+        }
+
+        if (!obj.ContainsKey("GwUserCode") || string.IsNullOrWhiteSpace(obj["GwUserCode"]?.ToString()))
+            obj["GwUserCode"] = HtcMobileGuards.DefaultGwUserCode;
+        if (!obj.ContainsKey("GwPassword") || string.IsNullOrWhiteSpace(obj["GwPassword"]?.ToString()))
+            obj["GwPassword"] = HtcMobileGuards.DefaultGwPassword;
+
+        var port = HttpContext?.Connection.LocalPort > 0
+            ? HttpContext.Connection.LocalPort
+            : int.TryParse(Environment.GetEnvironmentVariable("PORT"), out var p) ? p : 8080;
+        var baseUrl = $"http://127.0.0.1:{port}";
+
+        var factory = HttpContext?.RequestServices.GetService<IHttpClientFactory>();
+        using var client = factory?.CreateClient() ?? new HttpClient();
+        using var content = new StringContent(obj.ToJsonString(), Encoding.UTF8, "application/json");
+        using var resp = await client.PostAsync($"{baseUrl}{path}", content);
+        var respBody = await resp.Content.ReadAsStringAsync();
+        return Content(respBody, "application/json", Encoding.UTF8);
     }
 
     // ==================== 1. Dls_DealCustomer (Khách hàng mua xe) ====================
@@ -343,6 +402,250 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         return Ok(new { message = "Đã tạo lệnh sửa chữa (Ser_RO)", item = entity });
     }
 
+    /// <summary>Chuyển đổi nguyên tử từ Lịch hẹn (<c>Ser_App</c>) sang Lệnh sửa chữa (<c>Ser_RO</c>), khóa chống chuyển đổi trùng.</summary>
+    [HttpPost("appointments/{appNo}/convert-ro")]
+    public async Task<IActionResult> ConvertAppointmentToRo(string appNo)
+    {
+        if (string.IsNullOrWhiteSpace(appNo))
+            return BadRequest(new { error = "AppNo không hợp lệ." });
+
+        var upper = appNo.Trim().ToUpperInvariant();
+        var app = await db.SerApps.FirstOrDefaultAsync(x => x.AppNo.ToUpper() == upper);
+        if (app == null) return NotFound(new { error = $"Không tìm thấy lịch hẹn {appNo}." });
+        if (app.AppStatus == "0")
+            return BadRequest(new { error = $"Lịch hẹn {app.AppNo} đã hủy, không thể tiếp nhận xưởng." });
+        if (app.AppStatus == "3" || !string.IsNullOrWhiteSpace(app.ConvertedRONo))
+            return BadRequest(new { error = $"Lịch hẹn {app.AppNo} đã được chuyển sang lệnh RO {app.ConvertedRONo}." });
+
+        var maxNum = await db.SerRos.AnyAsync() ? await db.SerRos.MaxAsync(x => x.RoNumericId) : 1000;
+        var nextNum = maxNum + 1;
+        var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        var dealer = string.IsNullOrWhiteSpace(app.DealerCode) ? "HTC.HN01" : app.DealerCode.Trim();
+        var roNo = $"RO-{dealer.Replace("HTC.", "")}-{DateTime.Now:yyMMdd}-{nextNum}";
+
+        // Tự động kiểm tra chiến dịch triệu hồi kỹ thuật cho dòng xe
+        var recall = !string.IsNullOrWhiteSpace(app.ModelCode)
+            ? await db.MstRecallCampaigns.AsNoTracking().FirstOrDefaultAsync(r => r.FlagActive == "1" && r.ModelCode == app.ModelCode)
+            : null;
+        var reqText = string.IsNullOrWhiteSpace(app.CusRequest) ? "Bảo dưỡng định kỳ theo lịch hẹn" : app.CusRequest.Trim();
+        if (recall != null && !reqText.Contains(recall.CampaignCode, StringComparison.OrdinalIgnoreCase))
+            reqText = $"{reqText} | [Triệu hồi {recall.CampaignCode}: {recall.Title}]";
+
+        var ro = new SerRoEntity
+        {
+            RoNumericId = nextNum,
+            ROID = nextNum.ToString(),
+            RONo = roNo,
+            AppNo = app.AppNo,
+            CustomerCode = string.IsNullOrWhiteSpace(app.CustomerCode) ? $"CUS{nextNum}" : app.CustomerCode,
+            CustomerName = app.CustomerName,
+            CustomerMobile = app.CustomerMobile,
+            CustomerIDCardNo = app.CustomerIDCardNo,
+            CustomerAddress = app.CustomerAddress,
+            CarID = $"CAR{nextNum}",
+            PlateNo = app.PlateNo,
+            VIN = app.VIN,
+            TradeMarkCode = string.IsNullOrWhiteSpace(app.TradeMarkCode) ? "HYUNDAI" : app.TradeMarkCode,
+            ModelCode = string.IsNullOrWhiteSpace(app.ModelCode) ? "TUCSON" : app.ModelCode,
+            ModelName = string.IsNullOrWhiteSpace(app.ModelName) ? app.ModelCode : app.ModelName,
+            DealerCode = dealer,
+            ReminderMaintanceDate = DateTime.Now.AddMonths(6).ToString("yyyy-MM-dd") + " 00:00:00",
+            CheckInDateTime = now,
+            PlanedDeliveryDateTime = DateTime.Now.AddHours(3).ToString("yyyy-MM-dd HH:mm:ss"),
+            StatusCode = "CRE",
+            ProgressPct = 20,
+            FlagPause = "0",
+            CusRequest = reqText,
+            KM = "15000",
+            CreatorCode = string.IsNullOrWhiteSpace(app.CVDVCode) ? "CVDV01" : app.CVDVCode,
+            Creator = string.IsNullOrWhiteSpace(app.CVDVName) ? "Trần Minh Tuấn" : app.CVDVName,
+            IsReRepair = "0",
+            ROType = "BDD",
+            ExpenseType = "ROREPAIR",
+            Price = 1850000,
+            Quantity = 1,
+            Factor = 1,
+            VAT = 10,
+            CreateDateTime = now,
+            LogLUDateTime = now,
+            DeletionStatus = "0"
+        };
+
+        app.AppStatus = "3";
+        app.ConvertedRONo = roNo;
+        app.CheckedInAt = now;
+        app.LogLUDTime = now;
+
+        db.SerRos.Add(ro);
+        await db.SaveChangesAsync();
+        return Ok(new { message = $"Đã tiếp nhận xe & chuyển lịch hẹn {app.AppNo} → RO {roNo}", appointment = app, item = MapRepairOrderSummary(ro), recallAlert = recall?.Title });
+    }
+
+    /// <summary>Chuyển tiếp quy trình RO chặt chẽ (CRE → INGA → RPRD → CEND → FNS → PAID) + Tự động tích điểm Loyalty &amp; cập nhật Garage.</summary>
+    [HttpPut("repair-orders/{roid}/advance")]
+    public async Task<IActionResult> AdvanceRepairOrder(string roid, [FromBody] StatusUpdateDto? dto = null)
+    {
+        var row = await db.SerRos.FirstOrDefaultAsync(x => x.ROID == roid);
+        if (row == null) return NotFound(new { error = $"Không tìm thấy ROID={roid}" });
+
+        var current = (row.StatusCode ?? "CRE").ToUpperInvariant();
+        if (current == "PAID")
+            return BadRequest(new { error = $"Lệnh {row.RONo} đã thanh toán & khóa sổ (PAID)." });
+
+        var next = dto?.StatusCode?.Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(next))
+        {
+            next = current switch
+            {
+                "CRE" or "PRT" or "HRO" => "INGA",
+                "INGA" => "RPRD",
+                "RPRD" => "CEND",
+                "CEND" => "FNS",
+                "FNS" => "PAID",
+                _ => "PAID"
+            };
+        }
+
+        int StageOrder(string s) => s switch
+        {
+            "CRE" or "PRT" or "HRO" => 1,
+            "INGA" => 2,
+            "RPRD" => 3,
+            "CEND" => 4,
+            "FNS" => 5,
+            "PAID" => 6,
+            _ => 0
+        };
+        if (StageOrder(next) <= StageOrder(current))
+            return BadRequest(new { error = $"Không thể nhảy lùi trạng thái từ {current} sang {next}." });
+
+        var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        row.StatusCode = next;
+        row.ProgressPct = next switch
+        {
+            "INGA" => 45,
+            "RPRD" => 68,
+            "CEND" => 85,
+            "FNS" => 95,
+            "PAID" => 100,
+            _ => 20
+        };
+        if (next is "FNS" or "PAID")
+        {
+            row.CompletedAt ??= now;
+            if (string.IsNullOrWhiteSpace(row.ActualDeliveryDate)) row.ActualDeliveryDate = now;
+            if (next == "PAID") row.PaidAt = now;
+
+            // Cập nhật nhắc bảo dưỡng cho Garage khách hàng
+            var vehicle = await db.CustomerVehicles.FirstOrDefaultAsync(v =>
+                (!string.IsNullOrWhiteSpace(row.VIN) && v.VIN == row.VIN)
+                || (!string.IsNullOrWhiteSpace(row.PlateNo) && v.PlateNo == row.PlateNo));
+            if (vehicle != null)
+            {
+                vehicle.NextMaintenanceDate = DateTime.Today.AddMonths(6).ToString("yyyy-MM-dd");
+                if (int.TryParse(row.KM, out var km) && km > vehicle.OdometerKm)
+                {
+                    vehicle.OdometerKm = km;
+                    vehicle.NextMaintenanceKm = km + 5000;
+                }
+                vehicle.LogLUDateTime = now;
+            }
+
+            // Tự động tích điểm Loyalty nếu khách có thẻ ACTIVE và chưa cộng điểm cho RO này
+            if (row.LoyaltyPointsEarned == 0)
+            {
+                var card = await db.CrdCards.FirstOrDefaultAsync(c =>
+                    c.CardStatus == "ACTIVE"
+                    && ((!string.IsNullOrWhiteSpace(row.PlateNo) && c.PlateNo == row.PlateNo)
+                        || (!string.IsNullOrWhiteSpace(row.CustomerMobile) && c.CustomerMobile == row.CustomerMobile)));
+                if (card != null && !await db.CrdCardTransactions.AnyAsync(t => t.RefCode == row.RONo && t.DealPointType == "SERVICE"))
+                {
+                    var fee = HtcMobileGuards.CalcCustomerServiceFee(row);
+                    var earned = Math.Max(25L, (long)Math.Floor(fee / 100000.0) * 10L);
+                    row.LoyaltyPointsEarned = earned;
+                    card.PointAvail += earned;
+                    card.PointTotal += earned;
+                    card.PointsInThePeriod += earned;
+                    card.LogLUDateTime = now;
+
+                    var txSeq = await db.CrdCardTransactions.CountAsync() + 1;
+                    db.CrdCardTransactions.Add(new CrdCardTransactionEntity
+                    {
+                        AutoId = $"ROPT{DateTime.Now:yyMMdd}{txSeq:D3}",
+                        RefCode = row.RONo,
+                        DealPointType = "SERVICE",
+                        CardNo = card.CardNo,
+                        CardType = card.CardType,
+                        CardTypeName = card.CardTypeName,
+                        PointChTotal = earned,
+                        AmountChTotal = earned * 1000,
+                        CustomerCode = card.CustomerCode,
+                        CustomerName = card.CustomerName,
+                        PlateNo = row.PlateNo,
+                        VIN = row.VIN,
+                        TradeMarkCode = "HYUNDAI",
+                        ModelCode = row.ModelCode,
+                        ModelName = row.ModelName,
+                        CreateDateTime = now,
+                        LogLUDateTime = now,
+                        DeletionStatus = "0",
+                        DealerCode = row.DealerCode,
+                        MemberNo = card.MemberNo,
+                        AmountChAfter = card.Balance,
+                        PointChRankTotal = earned,
+                        PointExpiryDTime = DateTime.Now.AddYears(1).ToString("yyyy-MM-dd 23:59:59"),
+                        AmountRef = Math.Round(fee, 0)
+                    });
+                }
+            }
+        }
+
+        row.LogLUDateTime = now;
+        await db.SaveChangesAsync();
+        return Ok(new
+        {
+            message = $"Đã chuyển RO {row.RONo} → {HtcMobileGuards.MapSerRoStatusName(next)} ({row.ProgressPct}%)"
+                      + (row.LoyaltyPointsEarned > 0 ? $" · +{row.LoyaltyPointsEarned} điểm Loyalty" : ""),
+            item = MapRepairOrderSummary(row)
+        });
+    }
+
+    /// <summary>Theo dõi tiến độ sửa chữa trực tiếp theo Số RO, Biển số hoặc ROID cho Mobile Customer.</summary>
+    [HttpGet("ro-tracker/{key}")]
+    public async Task<IActionResult> TrackRepairOrder(string key)
+    {
+        var term = (key ?? "").Trim();
+        if (string.IsNullOrEmpty(term)) return BadRequest(new { error = "Cần nhập Số RO hoặc Biển số xe." });
+        var upper = term.ToUpperInvariant();
+        var ro = await db.SerRos.AsNoTracking()
+            .OrderByDescending(x => x.RoNumericId)
+            .FirstOrDefaultAsync(x => x.ROID.ToUpper() == upper || x.RONo.ToUpper() == upper || (x.PlateNo != null && x.PlateNo.ToUpper() == upper));
+        if (ro == null) return NotFound(new { error = $"Không tìm thấy lệnh sửa chữa khớp '{term}'." });
+
+        var dealer = await db.MstDealers.AsNoTracking().FirstOrDefaultAsync(d => d.DealerCode == ro.DealerCode);
+        var card = await db.CrdCards.AsNoTracking().FirstOrDefaultAsync(c => c.PlateNo == ro.PlateNo || c.CustomerMobile == ro.CustomerMobile);
+        var claims = await db.SerWarrantyClaims.AsNoTracking().Where(w => w.ROID == ro.ROID || w.RONo == ro.RONo).ToListAsync();
+        var st = (ro.StatusCode ?? "CRE").ToUpperInvariant();
+        var stageIdx = st switch { "PAID" => 5, "FNS" => 4, "CEND" => 3, "RPRD" => 2, "INGA" => 1, _ => 0 };
+
+        return Ok(new
+        {
+            ro = MapRepairOrderSummary(ro),
+            dealer,
+            cardSummary = card == null ? null : new { card.CardNo, card.CardType, card.PointAvail },
+            claims,
+            stages = new[]
+            {
+                new { code = "CRE", label = "Tiếp nhận xe", done = stageIdx >= 0, active = stageIdx == 0, time = ro.CheckInDateTime },
+                new { code = "INGA", label = "Đang sửa chữa", done = stageIdx >= 1, active = stageIdx == 1, time = stageIdx >= 1 ? ro.LogLUDateTime : null },
+                new { code = "RPRD", label = "Hoàn tất kỹ thuật", done = stageIdx >= 2, active = stageIdx == 2, time = stageIdx >= 2 ? ro.LogLUDateTime : null },
+                new { code = "CEND", label = "Kiểm tra cuối (QC)", done = stageIdx >= 3, active = stageIdx == 3, time = stageIdx >= 3 ? ro.CompletedAt : null },
+                new { code = "FNS", label = "Sẵn sàng giao xe", done = stageIdx >= 4, active = stageIdx == 4, time = ro.ActualDeliveryDate },
+                new { code = "PAID", label = "Thanh toán & Tích điểm", done = stageIdx >= 5, active = stageIdx == 5, time = ro.PaidAt }
+            }
+        });
+    }
+
     /// <summary>Chuyển trạng thái workflow lệnh sửa chữa (<c>CRE → INGA → RPRD → CEND → FNS</c>).</summary>
     [HttpPut("repair-orders/{roid}/status")]
     public async Task<IActionResult> UpdateRepairOrderStatus(string roid, [FromBody] StatusUpdateDto? dto)
@@ -490,6 +793,10 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         var card = await db.CrdCards.FirstOrDefaultAsync(x => x.CardNo.ToUpper() == cardUpper);
         if (card == null) return NotFound(new { error = $"Không tìm thấy thẻ {cardNo}" });
 
+        if (!string.Equals(card.CardStatus, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { error = $"Thẻ {card.CardNo} đang ở trạng thái {card.CardStatus}, không thể tiêu điểm." });
+        if (!string.IsNullOrWhiteSpace(card.EffDateEnd) && DateTime.TryParse(card.EffDateEnd, out var expDt) && expDt.Date < DateTime.Today)
+            return BadRequest(new { error = $"Thẻ {card.CardNo} đã hết hạn ngày {card.EffDateEnd}." });
         if (card.PointAvail < dto.Points)
             return BadRequest(new { error = $"Số điểm khả dụng ({card.PointAvail:N0}) không đủ để tiêu {dto.Points:N0} điểm." });
 
@@ -556,9 +863,37 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
 
         var card = await db.CrdCards.FirstOrDefaultAsync(x => x.CardNo.ToUpper() == cardUpper);
         if (card == null) return NotFound(new { error = $"Không tìm thấy thẻ {dto.CardNo}" });
+        if (!string.Equals(card.CardStatus, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { error = $"Thẻ {card.CardNo} không ở trạng thái ACTIVE." });
 
         var prog = await db.MstPrograms.FirstOrDefaultAsync(x => x.ProgramCode.ToUpper() == progUpper);
         if (prog == null) return NotFound(new { error = $"Không tìm thấy chương trình {dto.ProgramCode}" });
+        if (prog.FlagActive != "1")
+            return BadRequest(new { error = $"Chương trình {prog.ProgramCode} hiện đang tạm ngưng." });
+
+        var todayStr = DateTime.Today.ToString("yyyy-MM-dd");
+        if (!string.IsNullOrWhiteSpace(prog.EffDateStart) && string.Compare(todayStr, prog.EffDateStart[..Math.Min(10, prog.EffDateStart.Length)], StringComparison.Ordinal) < 0)
+            return BadRequest(new { error = $"Chương trình {prog.ProgramCode} chưa tới ngày hiệu lực ({prog.EffDateStart})." });
+        if (!string.IsNullOrWhiteSpace(prog.EffDateEnd) && string.Compare(todayStr, prog.EffDateEnd[..Math.Min(10, prog.EffDateEnd.Length)], StringComparison.Ordinal) > 0)
+            return BadRequest(new { error = $"Chương trình {prog.ProgramCode} đã hết hạn ({prog.EffDateEnd})." });
+
+        int TierWeight(string? t) => (t ?? "").ToUpperInvariant() switch { "PLATINUM" => 3, "GOLD" => 2, "SILVER" => 1, _ => 1 };
+        if (!string.IsNullOrWhiteSpace(prog.CardType) && !string.Equals(prog.CardType, "ALL", StringComparison.OrdinalIgnoreCase)
+            && TierWeight(card.CardType) < TierWeight(prog.CardType))
+            return BadRequest(new { error = $"Thẻ hạng {card.CardType} chưa đạt chuẩn hạng {prog.CardType} của chương trình {prog.ProgramCode}." });
+
+        if (!string.IsNullOrWhiteSpace(prog.ModelCode) && !string.Equals(prog.ModelCode, "ALL", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(card.ModelCode, prog.ModelCode, StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { error = $"Chương trình {prog.ProgramCode} chỉ áp dụng cho dòng xe {prog.ModelCode}." });
+
+        if (prog.Qty > 0)
+        {
+            var usedByCard = await db.CrdCardTransactions
+                .Where(t => t.CardNo == card.CardNo && t.PrProgramCode == prog.ProgramCode && t.DeletionStatus != "1")
+                .SumAsync(t => (long?)t.QtyPrUsed) ?? 0L;
+            if (usedByCard + qty > prog.Qty)
+                return BadRequest(new { error = $"Thẻ {card.CardNo} đã dùng {usedByCard}/{prog.Qty} suất ưu đãi '{prog.ProgramName}'." });
+        }
 
         var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
         var txCount = await db.CrdCardTransactions.CountAsync() + 1;
@@ -890,9 +1225,350 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         r.VAT,
         r.InsurancePrice,
         CustomerFee = Math.Round(HtcMobileGuards.CalcCustomerServiceFee(r), 0),
+        r.AppNo,
+        ProgressPct = r.ProgressPct > 0 ? r.ProgressPct : (r.StatusCode switch { "PAID" => 100, "FNS" => 95, "CEND" => 85, "RPRD" => 68, "INGA" => 45, _ => 20 }),
+        r.CompletedAt,
+        r.PaidAt,
+        r.LoyaltyPointsEarned,
         r.CreateDateTime,
         r.LogLUDateTime
     };
+
+    // ==================== 8. Customer Multi-Vehicle VIN Garage ====================
+
+    [HttpGet("garage")]
+    public async Task<IActionResult> ListGarage([FromQuery] string? q = null, [FromQuery] string? customerCode = null)
+    {
+        var vehicles = await db.CustomerVehicles.AsNoTracking().OrderBy(v => v.CustomerName).ThenBy(v => v.Id).ToListAsync();
+        if (!string.IsNullOrWhiteSpace(customerCode))
+            vehicles = vehicles.Where(v => string.Equals(v.CustomerCode, customerCode.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var term = q.Trim();
+            vehicles = vehicles.Where(v =>
+                v.VIN.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || v.PlateNo.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || v.CustomerName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || (v.CustomerMobile?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+                || v.ModelCode.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+        var ros = await db.SerRos.AsNoTracking().ToListAsync();
+        var apps = await db.SerApps.AsNoTracking().ToListAsync();
+        var enriched = vehicles.Select(v =>
+        {
+            var roCount = ros.Count(r => string.Equals(r.VIN, v.VIN, StringComparison.OrdinalIgnoreCase) || string.Equals(r.PlateNo, v.PlateNo, StringComparison.OrdinalIgnoreCase));
+            var appCount = apps.Count(a => string.Equals(a.VIN, v.VIN, StringComparison.OrdinalIgnoreCase) || string.Equals(a.PlateNo, v.PlateNo, StringComparison.OrdinalIgnoreCase));
+            var ownerVehicleCount = vehicles.Count(x => x.CustomerMobile == v.CustomerMobile);
+            return new
+            {
+                v.Id, v.CustomerCode, v.CustomerName, v.CustomerMobile, v.PlateNo, v.VIN,
+                v.TradeMarkCode, v.ModelCode, v.ModelName, v.YearModel, v.ColorName, v.OdometerKm,
+                v.NextMaintenanceDate, v.NextMaintenanceKm, v.RecallFlag, v.RecallNote,
+                v.DealerCode, v.IsPrimary, roCount, appCount, ownerVehicleCount
+            };
+        }).ToList();
+        return Ok(new { itemCount = enriched.Count, items = enriched });
+    }
+
+    [HttpGet("garage/{vin}/timeline")]
+    public async Task<IActionResult> GarageTimeline(string vin)
+    {
+        var key = vin.Trim().ToUpperInvariant();
+        var v = await db.CustomerVehicles.AsNoTracking().FirstOrDefaultAsync(x => x.VIN.ToUpper() == key || x.PlateNo.ToUpper() == key);
+        if (v == null) return NotFound(new { error = $"Không tìm thấy xe VIN/Biển số {vin}" });
+        var apps = await db.SerApps.AsNoTracking().Where(a => a.PlateNo == v.PlateNo || a.VIN == v.VIN).OrderByDescending(a => a.Id).ToListAsync();
+        var rawRos = await db.SerRos.AsNoTracking().Where(r => r.PlateNo == v.PlateNo || r.VIN == v.VIN).OrderByDescending(r => r.RoNumericId).ToListAsync();
+        var ros = rawRos.Select(MapRepairOrderSummary).ToList();
+        var claims = await db.SerWarrantyClaims.AsNoTracking().Where(w => w.PlateNo == v.PlateNo || w.VIN == v.VIN).OrderByDescending(w => w.Id).ToListAsync();
+        var card = await db.CrdCards.AsNoTracking().FirstOrDefaultAsync(c => c.PlateNo == v.PlateNo || c.CustomerMobile == v.CustomerMobile);
+        var siblingVehicles = await db.CustomerVehicles.AsNoTracking().Where(x => x.CustomerMobile == v.CustomerMobile && x.Id != v.Id).ToListAsync();
+        return Ok(new { vehicle = v, siblingVehicles, appointments = apps, repairOrders = ros, warrantyClaims = claims, card });
+    }
+
+    [HttpPost("garage")]
+    public async Task<IActionResult> CreateGarageVehicle([FromBody] CustomerVehicleEntity? input)
+    {
+        if (input == null || string.IsNullOrWhiteSpace(input.VIN) || string.IsNullOrWhiteSpace(input.PlateNo) || string.IsNullOrWhiteSpace(input.CustomerName))
+            return BadRequest(new { error = "Cần nhập Tên chủ xe, Biển số và Số khung VIN." });
+        var vin = input.VIN.Trim().ToUpperInvariant();
+        if (await db.CustomerVehicles.AnyAsync(v => v.VIN.ToUpper() == vin))
+            return BadRequest(new { error = $"Số khung VIN '{vin}' đã có trong Garage." });
+
+        var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        var model = string.IsNullOrWhiteSpace(input.ModelCode) ? "TUCSON" : input.ModelCode.Trim().ToUpperInvariant();
+        var recall = await db.MstRecallCampaigns.AsNoTracking().FirstOrDefaultAsync(r => r.FlagActive == "1" && r.ModelCode == model);
+        var entity = new CustomerVehicleEntity
+        {
+            CustomerCode = string.IsNullOrWhiteSpace(input.CustomerCode) ? $"CUS{DateTime.Now:HHmmss}" : input.CustomerCode.Trim(),
+            CustomerName = input.CustomerName.Trim(),
+            CustomerMobile = input.CustomerMobile?.Trim(),
+            PlateNo = input.PlateNo.Trim().ToUpperInvariant(),
+            VIN = vin,
+            TradeMarkCode = "HYUNDAI",
+            ModelCode = model,
+            ModelName = string.IsNullOrWhiteSpace(input.ModelName) ? model : input.ModelName.Trim(),
+            YearModel = input.YearModel > 2000 ? input.YearModel : DateTime.Today.Year,
+            ColorName = input.ColorName?.Trim() ?? "Trắng Ngà",
+            OdometerKm = input.OdometerKm,
+            NextMaintenanceDate = string.IsNullOrWhiteSpace(input.NextMaintenanceDate) ? DateTime.Today.AddMonths(6).ToString("yyyy-MM-dd") : input.NextMaintenanceDate,
+            NextMaintenanceKm = input.NextMaintenanceKm > 0 ? input.NextMaintenanceKm : input.OdometerKm + 5000,
+            RecallFlag = recall != null,
+            RecallNote = recall != null ? $"{recall.CampaignCode}: {recall.Title}" : null,
+            DealerCode = string.IsNullOrWhiteSpace(input.DealerCode) ? "HTC.HN01" : input.DealerCode.Trim(),
+            IsPrimary = input.IsPrimary,
+            CreatedAt = now,
+            LogLUDateTime = now
+        };
+        db.CustomerVehicles.Add(entity);
+        await db.SaveChangesAsync();
+        return Ok(new { message = $"Đã thêm xe {entity.PlateNo} ({entity.VIN}) vào Garage khách hàng", item = entity });
+    }
+
+    [HttpPut("garage/{id:int}")]
+    public async Task<IActionResult> UpdateGarageVehicle(int id, [FromBody] CustomerVehicleEntity input)
+    {
+        var row = await db.CustomerVehicles.FirstOrDefaultAsync(x => x.Id == id);
+        if (row == null) return NotFound(new { error = $"Không tìm thấy xe #{id}" });
+        row.CustomerName = input.CustomerName?.Trim() ?? row.CustomerName;
+        row.CustomerMobile = input.CustomerMobile?.Trim() ?? row.CustomerMobile;
+        row.PlateNo = string.IsNullOrWhiteSpace(input.PlateNo) ? row.PlateNo : input.PlateNo.Trim().ToUpperInvariant();
+        row.ColorName = input.ColorName?.Trim() ?? row.ColorName;
+        row.OdometerKm = input.OdometerKm;
+        row.NextMaintenanceDate = input.NextMaintenanceDate ?? row.NextMaintenanceDate;
+        row.NextMaintenanceKm = input.NextMaintenanceKm;
+        row.DealerCode = string.IsNullOrWhiteSpace(input.DealerCode) ? row.DealerCode : input.DealerCode.Trim();
+        row.LogLUDateTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        await db.SaveChangesAsync();
+        return Ok(new { message = "Đã cập nhật hồ sơ xe Garage", item = row });
+    }
+
+    [HttpDelete("garage/{id:int}")]
+    public async Task<IActionResult> DeleteGarageVehicle(int id)
+    {
+        var row = await db.CustomerVehicles.FirstOrDefaultAsync(x => x.Id == id);
+        if (row == null) return NotFound(new { error = $"Không tìm thấy xe #{id}" });
+        db.CustomerVehicles.Remove(row);
+        await db.SaveChangesAsync();
+        return Ok(new { message = "Đã xóa xe khỏi Garage", id });
+    }
+
+    // ==================== 9. Push Campaign & Conversion Analytics ====================
+
+    [HttpGet("campaigns")]
+    public async Task<IActionResult> ListPushCampaigns()
+    {
+        var items = await db.PushCampaigns.AsNoTracking().OrderByDescending(x => x.Id).ToListAsync();
+        var totalSent = items.Sum(x => x.SentCount);
+        var totalOpened = items.Sum(x => x.OpenedCount);
+        var totalBooked = items.Sum(x => x.BookedCount);
+        var openRate = totalSent > 0 ? Math.Round(totalOpened * 100.0 / totalSent, 1) : 0;
+        var convRate = totalSent > 0 ? Math.Round(totalBooked * 100.0 / totalSent, 1) : 0;
+        return Ok(new
+        {
+            summary = new { totalCampaigns = items.Count, totalSent, totalOpened, totalBooked, openRate, convRate },
+            items
+        });
+    }
+
+    [HttpPost("campaigns")]
+    public async Task<IActionResult> CreatePushCampaign([FromBody] PushCampaignEntity? input)
+    {
+        if (input == null || string.IsNullOrWhiteSpace(input.Title))
+            return BadRequest(new { error = "Cần nhập Tiêu đề chiến dịch Push/ZNS." });
+        var seq = await db.PushCampaigns.CountAsync() + 1;
+        var code = string.IsNullOrWhiteSpace(input.CampaignCode) ? $"CMP-{DateTime.Now:yyyyMM}-{seq:D3}" : input.CampaignCode.Trim().ToUpperInvariant();
+        if (await db.PushCampaigns.AnyAsync(c => c.CampaignCode == code))
+            return BadRequest(new { error = $"Mã chiến dịch '{code}' đã tồn tại." });
+        var entity = new PushCampaignEntity
+        {
+            CampaignCode = code,
+            Title = input.Title.Trim(),
+            Channel = string.IsNullOrWhiteSpace(input.Channel) ? "PUSH" : input.Channel.Trim().ToUpperInvariant(),
+            TargetSegment = string.IsNullOrWhiteSpace(input.TargetSegment) ? "ALL" : input.TargetSegment.Trim().ToUpperInvariant(),
+            BodyPreview = input.BodyPreview?.Trim(),
+            Status = "DRAFT",
+            CreatedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")
+        };
+        db.PushCampaigns.Add(entity);
+        await db.SaveChangesAsync();
+        return Ok(new { message = $"Đã tạo chiến dịch {entity.CampaignCode}", item = entity });
+    }
+
+    [HttpPost("campaigns/{id:int}/send")]
+    public async Task<IActionResult> SendPushCampaign(int id)
+    {
+        var cmp = await db.PushCampaigns.FirstOrDefaultAsync(x => x.Id == id);
+        if (cmp == null) return NotFound(new { error = $"Không tìm thấy chiến dịch #{id}" });
+
+        var cards = await db.CrdCards.AsNoTracking().CountAsync(c => c.CardStatus == "ACTIVE");
+        var garage = await db.CustomerVehicles.AsNoTracking().CountAsync();
+        var audienceBase = cmp.TargetSegment switch
+        {
+            "PLATINUM" => Math.Max(45, cards * 18),
+            "RECALL" => Math.Max(30, garage * 12),
+            "DUE_MAINTENANCE" => Math.Max(80, garage * 35),
+            _ => Math.Max(150, (cards + garage) * 40)
+        };
+        var delivered = (int)Math.Round(audienceBase * 0.96);
+        var opened = (int)Math.Round(delivered * 0.62);
+        var booked = (int)Math.Round(opened * 0.24);
+        cmp.SentCount = audienceBase;
+        cmp.DeliveredCount = delivered;
+        cmp.OpenedCount = opened;
+        cmp.BookedCount = booked;
+        cmp.ConversionRatePct = Math.Round(booked * 100.0 / Math.Max(1, audienceBase), 1);
+        cmp.Status = "SENT";
+        cmp.SentAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        await db.SaveChangesAsync();
+        return Ok(new { message = $"Đã phát chiến dịch {cmp.CampaignCode} tới {audienceBase:N0} thuê bao ({booked} đặt hẹn)", item = cmp });
+    }
+
+    [HttpDelete("campaigns/{id:int}")]
+    public async Task<IActionResult> DeletePushCampaign(int id)
+    {
+        var row = await db.PushCampaigns.FirstOrDefaultAsync(x => x.Id == id);
+        if (row == null) return NotFound(new { error = $"Không tìm thấy chiến dịch #{id}" });
+        db.PushCampaigns.Remove(row);
+        await db.SaveChangesAsync();
+        return Ok(new { message = "Đã xóa chiến dịch Push", id });
+    }
+
+    // ==================== 10. Master Data CRUD (Dealers, Advisors, CardTypes, Programs Edit) ====================
+
+    [HttpGet("masters/dealers")]
+    public async Task<IActionResult> ListDealers() =>
+        Ok(new { items = await db.MstDealers.AsNoTracking().OrderBy(d => d.DealerCode).ToListAsync() });
+
+    [HttpPost("masters/dealers")]
+    public async Task<IActionResult> SaveDealer([FromBody] MstDealerEntity input)
+    {
+        if (string.IsNullOrWhiteSpace(input.DealerCode) || string.IsNullOrWhiteSpace(input.DealerName))
+            return BadRequest(new { error = "Cần nhập Mã đại lý và Tên đại lý." });
+        var code = input.DealerCode.Trim().ToUpperInvariant();
+        if (input.Id > 0)
+        {
+            var row = await db.MstDealers.FirstOrDefaultAsync(x => x.Id == input.Id);
+            if (row == null) return NotFound(new { error = $"Không tìm thấy đại lý #{input.Id}" });
+            row.DealerName = input.DealerName.Trim();
+            row.DealerType = input.DealerType;
+            row.ProvinceName = input.ProvinceName?.Trim();
+            row.Address = input.Address?.Trim();
+            row.Phone = input.Phone?.Trim();
+            row.DirectorName = input.DirectorName?.Trim();
+            row.ServiceBaysCount = Math.Max(1, input.ServiceBaysCount);
+            row.SlotsPerHour = Math.Max(1, input.SlotsPerHour);
+            row.FlagActive = input.FlagActive;
+            await db.SaveChangesAsync();
+            return Ok(new { message = "Đã cập nhật đại lý", item = row });
+        }
+        if (await db.MstDealers.AnyAsync(d => d.DealerCode == code))
+            return BadRequest(new { error = $"Mã đại lý '{code}' đã tồn tại." });
+        input.DealerCode = code;
+        input.CreatedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        db.MstDealers.Add(input);
+        await db.SaveChangesAsync();
+        return Ok(new { message = $"Đã thêm đại lý {code}", item = input });
+    }
+
+    [HttpDelete("masters/dealers/{id:int}")]
+    public async Task<IActionResult> DeleteDealer(int id)
+    {
+        var row = await db.MstDealers.FirstOrDefaultAsync(x => x.Id == id);
+        if (row == null) return NotFound(new { error = $"Không tìm thấy đại lý #{id}" });
+        db.MstDealers.Remove(row);
+        await db.SaveChangesAsync();
+        return Ok(new { message = "Đã xóa đại lý", id });
+    }
+
+    [HttpGet("masters/advisors")]
+    public async Task<IActionResult> ListAdvisors() =>
+        Ok(new { items = await db.MstServiceAdvisors.AsNoTracking().OrderBy(a => a.AdvisorCode).ToListAsync() });
+
+    [HttpPost("masters/advisors")]
+    public async Task<IActionResult> SaveAdvisor([FromBody] MstServiceAdvisorEntity input)
+    {
+        if (string.IsNullOrWhiteSpace(input.AdvisorCode) || string.IsNullOrWhiteSpace(input.FullName))
+            return BadRequest(new { error = "Cần nhập Mã CVDV và Họ tên." });
+        var code = input.AdvisorCode.Trim().ToUpperInvariant();
+        if (input.Id > 0)
+        {
+            var row = await db.MstServiceAdvisors.FirstOrDefaultAsync(x => x.Id == input.Id);
+            if (row == null) return NotFound(new { error = $"Không tìm thấy CVDV #{input.Id}" });
+            row.FullName = input.FullName.Trim();
+            row.DealerCode = input.DealerCode;
+            row.RoleType = input.RoleType;
+            row.Specialty = input.Specialty?.Trim();
+            row.Phone = input.Phone?.Trim();
+            row.CertificationLevel = input.CertificationLevel?.Trim();
+            row.MaxDailyAppointments = Math.Max(1, input.MaxDailyAppointments);
+            row.FlagActive = input.FlagActive;
+            await db.SaveChangesAsync();
+            return Ok(new { message = "Đã cập nhật CVDV", item = row });
+        }
+        if (await db.MstServiceAdvisors.AnyAsync(a => a.AdvisorCode == code))
+            return BadRequest(new { error = $"Mã CVDV '{code}' đã tồn tại." });
+        input.AdvisorCode = code;
+        db.MstServiceAdvisors.Add(input);
+        await db.SaveChangesAsync();
+        return Ok(new { message = $"Đã thêm CVDV {code}", item = input });
+    }
+
+    [HttpDelete("masters/advisors/{id:int}")]
+    public async Task<IActionResult> DeleteAdvisor(int id)
+    {
+        var row = await db.MstServiceAdvisors.FirstOrDefaultAsync(x => x.Id == id);
+        if (row == null) return NotFound(new { error = $"Không tìm thấy CVDV #{id}" });
+        db.MstServiceAdvisors.Remove(row);
+        await db.SaveChangesAsync();
+        return Ok(new { message = "Đã xóa CVDV", id });
+    }
+
+    [HttpGet("masters/card-types")]
+    public async Task<IActionResult> ListCardTypes() =>
+        Ok(new { items = await db.MstCardTypes.AsNoTracking().OrderBy(x => x.CardType).ToListAsync() });
+
+    [HttpPost("masters/card-types")]
+    public async Task<IActionResult> SaveCardType([FromBody] MstCardTypeEntity input)
+    {
+        if (string.IsNullOrWhiteSpace(input.CardType) || string.IsNullOrWhiteSpace(input.CardTypeName))
+            return BadRequest(new { error = "Cần nhập Mã hạng thẻ và Tên hạng thẻ." });
+        var code = input.CardType.Trim().ToUpperInvariant();
+        if (input.Id > 0)
+        {
+            var row = await db.MstCardTypes.FirstOrDefaultAsync(x => x.Id == input.Id);
+            if (row == null) return NotFound(new { error = $"Không tìm thấy hạng thẻ #{input.Id}" });
+            row.CardTypeName = input.CardTypeName.Trim();
+            row.LogLUDateTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+            await db.SaveChangesAsync();
+            return Ok(new { message = "Đã cập nhật hạng thẻ", item = row });
+        }
+        if (await db.MstCardTypes.AnyAsync(x => x.CardType == code))
+            return BadRequest(new { error = $"Hạng thẻ '{code}' đã tồn tại." });
+        input.CardType = code;
+        input.LogLUDateTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        db.MstCardTypes.Add(input);
+        await db.SaveChangesAsync();
+        return Ok(new { message = $"Đã thêm hạng thẻ {code}", item = input });
+    }
+
+    [HttpPut("programs/{programCode}")]
+    public async Task<IActionResult> UpdateProgram(string programCode, [FromBody] MstProgramEntity input)
+    {
+        var codeUpper = programCode.Trim().ToUpperInvariant();
+        var row = await db.MstPrograms.FirstOrDefaultAsync(x => x.ProgramCode.ToUpper() == codeUpper);
+        if (row == null) return NotFound(new { error = $"Không tìm thấy chương trình {programCode}" });
+        row.ProgramName = string.IsNullOrWhiteSpace(input.ProgramName) ? row.ProgramName : input.ProgramName.Trim();
+        row.ProgramDesc = input.ProgramDesc?.Trim() ?? row.ProgramDesc;
+        row.Qty = input.Qty;
+        row.Point = input.Point;
+        row.DiscountRate = input.DiscountRate;
+        row.CardType = string.IsNullOrWhiteSpace(input.CardType) ? row.CardType : input.CardType.Trim().ToUpperInvariant();
+        row.ModelCode = string.IsNullOrWhiteSpace(input.ModelCode) ? row.ModelCode : input.ModelCode.Trim().ToUpperInvariant();
+        row.FlagActive = string.IsNullOrWhiteSpace(input.FlagActive) ? row.FlagActive : input.FlagActive;
+        row.LogLUDateTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        await db.SaveChangesAsync();
+        return Ok(new { message = $"Đã cập nhật chương trình {row.ProgramCode}", item = row });
+    }
 
     private static string ResolveCardTypeName(string cardType) => cardType switch
     {
@@ -957,3 +1633,6 @@ public record UseBenefitDto(string? CardNo, string? ProgramCode, long QtyUsed, s
 
 /// <summary>DTO cập nhật trạng thái hồ sơ bảo hành / bảo hiểm (<c>Ser_WarrantyClaim</c>).</summary>
 public record WarrantyStatusDto(string? Status, double? ApprovedAmount);
+
+/// <summary>DTO chuyển tiếp Gateway API nội bộ.</summary>
+public record GatewayProxyDto(string? Path, JsonElement? Payload);

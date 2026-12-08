@@ -3,7 +3,7 @@ using MiniMobile.Models;
 
 namespace MiniMobile.Data;
 
-/// <summary>DbContext SQLite cho toàn bộ 4 Controller (23 actions) của MiniMobile.</summary>
+/// <summary>DbContext SQLite/PostgreSQL cho toàn bộ các phân hệ của MiniMobile.</summary>
 public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
     // 1. AppointmentServiceController
@@ -41,6 +41,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<SerWarrantyClaimEntity> SerWarrantyClaims => Set<SerWarrantyClaimEntity>();
     public DbSet<SerCsatReviewEntity> SerCsatReviews => Set<SerCsatReviewEntity>();
 
+    // 6. Enterprise Masters, Garage Đa xe (VIN), Triệu hồi & Push Analytics
+    public DbSet<MstDealerEntity> MstDealers => Set<MstDealerEntity>();
+    public DbSet<MstServiceAdvisorEntity> MstServiceAdvisors => Set<MstServiceAdvisorEntity>();
+    public DbSet<CustomerVehicleEntity> CustomerVehicles => Set<CustomerVehicleEntity>();
+    public DbSet<MstRecallCampaignEntity> MstRecallCampaigns => Set<MstRecallCampaignEntity>();
+    public DbSet<PushCampaignEntity> PushCampaigns => Set<PushCampaignEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -51,5 +58,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<ReqMemberRegisterAttachFileEntity>().HasIndex(x => x.ReqMemberRegisterCodeSys);
         modelBuilder.Entity<SerWarrantyClaimEntity>().HasIndex(x => x.ClaimNo);
         modelBuilder.Entity<SerCsatReviewEntity>().HasIndex(x => x.ReviewNo);
+        modelBuilder.Entity<MstDealerEntity>().HasIndex(x => x.DealerCode);
+        modelBuilder.Entity<MstServiceAdvisorEntity>().HasIndex(x => x.AdvisorCode);
+        modelBuilder.Entity<CustomerVehicleEntity>().HasIndex(x => x.VIN);
+        modelBuilder.Entity<CustomerVehicleEntity>().HasIndex(x => x.PlateNo);
+        modelBuilder.Entity<MstRecallCampaignEntity>().HasIndex(x => x.CampaignCode);
+        modelBuilder.Entity<PushCampaignEntity>().HasIndex(x => x.CampaignCode);
     }
 }

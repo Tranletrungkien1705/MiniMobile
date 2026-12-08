@@ -7,10 +7,12 @@ export function getGatewayCreds() {
     const raw = localStorage.getItem(GW_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed?.GwUserCode && parsed?.GwPassword) return parsed;
+      if (parsed?.GwUserCode) return { GwUserCode: parsed.GwUserCode, GwPassword: parsed.GwPassword || '' };
     }
-  } catch {}
-  return { GwUserCode: 'HTC.TV.MobileApp.API', GwPassword: 'HTC.TV.MobileApp.API' };
+  } catch (e) {
+    console.debug('Gateway prefs unavailable:', e);
+  }
+  return { GwUserCode: 'HTC.TV.MobileApp.API', GwPassword: '' };
 }
 
 export function saveGatewayCreds(GwUserCode, GwPassword) {
@@ -76,8 +78,10 @@ export async function apiDelete(url) {
 
 export async function callGateway(url, payload = {}) {
   const gw = getGatewayCreds();
-  const data = await apiPost(url, { ...gw, ...payload });
-  return data;
+  if (gw.GwUserCode && gw.GwPassword) {
+    return apiPost(url, { ...gw, ...payload });
+  }
+  return apiPost('/api/ops/gw-proxy', { path: url, payload });
 }
 
 export async function ssoLogin(email, password) {
