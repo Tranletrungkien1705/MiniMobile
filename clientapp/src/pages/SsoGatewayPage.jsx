@@ -1,29 +1,21 @@
 /**
- * @fileoverview Màn hình Cấu hình Kết nối DMS, Đăng nhập SSO và Nhật ký Trạng thái Dịch vụ.
+ * @fileoverview Màn hình Cấu hình Kết nối DMS, Phiên MiniSSO OIDC Tập trung và Nhật ký Trạng thái Dịch vụ.
  */
 import React, { useEffect, useState } from 'react';
-import { apiGet, getGatewayCreds, getSsoToken, saveGatewayCreds, setSsoToken, ssoLogin } from '../api';
+import { apiGet, exportTable, getGatewayCreds, saveGatewayCreds } from '../api';
 import DataTable from '../components/DataTable';
 import DetailDrawer from '../components/DetailDrawer';
 import { Icon } from '../components/EnterprisePrimitives';
-import { VinaConsentCheckbox, submitVinaConsent } from '../vinacore-ui/components/VinaConsentCheckbox.jsx';
+import { useVinaPageExport } from '../vinacore-ui/index.js';
 
-/**
- * Trang cấu hình thông tin xác thực kết nối DMS, đăng nhập SSO và theo dõi nhật ký dịch vụ.
- */
-export default function SsoGatewayPage({ onSsoChange }) {
+export default function SsoGatewayPage({ session, onLogout }) {
   const [gw, setGw] = useState(getGatewayCreds);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [me, setMe] = useState(null);
   const [health, setHealth] = useState(null);
   const [logs, setLogs] = useState([]);
   const [drawerLog, setDrawerLog] = useState(null);
   const [probing, setProbing] = useState(false);
   const [flash, setFlash] = useState(null);
-  const [consentTier1, setConsentTier1] = useState(false);
-  const [consentTier2, setConsentTier2] = useState(true);
-  const [consentErr, setConsentErr] = useState(false);
 
   const probeGatewayLogs = async () => {
     setProbing(true);
@@ -38,7 +30,7 @@ export default function SsoGatewayPage({ onSsoChange }) {
     for (const t of targets) {
       const started = performance.now();
       try {
-        const res = await fetch(t.Endpoint);
+        const res = await fetch(t.Endpoint, { credentials: 'include' });
         const ms = Math.round(performance.now() - started);
         results.push({
           ...t,
@@ -47,9 +39,7 @@ export default function SsoGatewayPage({ onSsoChange }) {
           LatencyMs: ms,
           CheckedAt: new Date().toLocaleTimeString('vi-VN')
         });
-        if (t.Endpoint === '/healthz') {
-          setHealth(res.ok ? 'ok' : 'err');
-        }
+        if (t.Endpoint === '/healthz') setHealth(res.ok ? 'ok' : 'err');
       } catch (err) {
         results.push({
           ...t,
@@ -65,19 +55,43 @@ export default function SsoGatewayPage({ onSsoChange }) {
     setProbing(false);
   };
 
-  const loadStatus = async () => {
-    await probeGatewayLogs();
-    if (getSsoToken()) {
-      try {
-        const m = await apiGet('/api/me', true);
-        setMe(m);
-      } catch {
-        setMe(null);
-      }
+  useEffect(() => {
+    probeGatewayLogs();
+    if (session?.authenticated) {
+      apiGet('/api/me').then(setMe).catch(() => setMe(null));
+    } else {
+      setMe(null);
     }
-  };
+  }, [session?.authenticated]);
 
-  useEffect(() => { loadStatus(); }, []);
+  const exportCols = [
+    { key: 'Id', label: 'Mã log' },
+    { key: 'Service', label: 'Dịch vụ' },
+    { key: 'Method', label: 'Phương thức' },
+    { key: 'Endpoint', label: 'Đường dẫn' },
+    { key: 'StatusCode', label: 'Mã HTTP', align: 'right' },
+    { key: 'Status', label: 'Tình trạng' },
+    { key: 'LatencyMs', label: 'Độ trễ (ms)', align: 'right' },
+    { key: 'CheckedAt', label: 'Thời điểm' }
+  ];
+
+  useVinaPageExport({
+    title: 'Cấu hình Kết nối DMS & Nhật ký Dịch vụ SSO',
+    onExportExcel: () => exportTable('xlsx', {
+      title: 'Nhật ký Kết nối & Trạng thái Dịch vụ DMS / MiniSSO',
+      subtitle: `Tổng ${logs.length} điểm kiểm tra · Trạng thái: ${health === 'ok' ? 'Ổn định' : 'Đang kiểm tra'}`,
+      fileName: 'cau-hinh-ket-noi-sso-gateway',
+      columns: exportCols,
+      rows: logs
+    }),
+    onExportPdf: () => exportTable('pdf', {
+      title: 'NHẬT KÝ KẾT NỐI DMS & PHIÊN MINISSO OIDC',
+      subtitle: `Tổng ${logs.length} dịch vụ kiểm tra`,
+      fileName: 'cau-hinh-ket-noi-sso-gateway',
+      columns: exportCols,
+      rows: logs
+    })
+  }, [logs, health]);
 
   const saveGw = (e) => {
     e.preventDefault();
@@ -85,50 +99,17 @@ export default function SsoGatewayPage({ onSsoChange }) {
     setFlash({ ok: true, msg: 'Đã lưu cấu hình tài khoản kết nối DMS' });
   };
 
-  const doSsoLogin = async (e) => {
-    e.preventDefault();
-    if (!consentTier1) {
-      setConsentErr(true);
-      setFlash({ ok: false, msg: 'Cần xác nhận đồng ý Mức 1 (NĐ 13/2023/NĐ-CP) trước khi đăng nhập SSO.' });
-      return;
-    }
-    try {
-      await ssoLogin(email.trim(), password);
-      const m = await apiGet('/api/me', true);
-      await submitVinaConsent('', {
-        userId: m.sub || email.trim(),
-        email: m.email || email.trim(),
-        fullName: m.name || email.trim(),
-        role: (m.roles && m.roles[0]) || 'CSKH Mobile',
-        systemCode: 'MiniMobile',
-        consentProfileAndLogin: consentTier1,
-        consentPreferencesAndAiHistory: consentTier2
-      }).catch(() => {});
-      setMe(m);
-      onSsoChange?.(m);
-      setFlash({ ok: true, msg: `Đăng nhập SSO thành công (${m.name || m.sub})` });
-    } catch (err) {
-      setFlash({ ok: false, msg: `Đăng nhập SSO: ${err.message}` });
-    }
-  };
-
-  const logoutSso = () => {
-    setSsoToken('');
-    setMe(null);
-    onSsoChange?.(null);
-    setFlash({ ok: true, msg: 'Đã đăng xuất phiên SSO' });
-  };
+  const ssoAuthority = (session?.ssoAuthority || 'https://minisso.onrender.com').replace(/\/$/, '');
+  const returnTo = typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : '/';
+  const ssoLoginUrl = `/api/auth/sso/login?returnTo=${encodeURIComponent(returnTo)}`;
+  const activeUser = me || (session?.authenticated ? session : null);
 
   return (
     <div>
       <div className="page-header">
         <div>
-          <h1>Cấu hình Kết nối &amp; Đăng nhập SSO</h1>
-          <div className="provenance">Quản lý thông tin xác thực đồng bộ DMS, phiên đăng nhập tập trung SSO và nhật ký kết nối dịch vụ</div>
-        </div>
-        <div className="toolbar-group">
-          <a className="btn ghost sm" href="/api/v1/export/mobile.xlsx">Xuất Excel (.xlsx)</a>
-          <a className="btn ghost sm" href="/api/v1/export/mobile.pdf" target="_blank" rel="noreferrer">In / Tải PDF</a>
+          <h1>Cấu hình Kết nối &amp; Đăng nhập MiniSSO</h1>
+          <div className="provenance">Quản lý thông tin xác thực đồng bộ DMS, phiên đăng nhập tập trung OAuth2 / OIDC PKCE và nhật ký dịch vụ</div>
         </div>
       </div>
 
@@ -159,34 +140,34 @@ export default function SsoGatewayPage({ onSsoChange }) {
         </form>
 
         <div className="card">
-          <h2>Phiên đăng nhập SSO Tập trung</h2>
-          {me ? (
-            <div>
-              <p>Đang đăng nhập: <b>{me.name}</b> ({me.email || me.sub})</p>
-              <p>Tổ chức: <b>{me.tenant || '—'}</b> · Quyền: {(me.roles || []).join(', ') || 'user'}</p>
-              <button type="button" className="danger" onClick={logoutSso}>Đăng xuất SSO</button>
+          <h2>Phiên Đăng nhập Tập trung MiniSSO (OAuth2 / OIDC PKCE)</h2>
+          {activeUser ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div>Đang đăng nhập: <b>{activeUser.name || activeUser.email}</b> ({activeUser.email || activeUser.sub})</div>
+              <div>Tổ chức (Tenant): <span className="badge info">{activeUser.tenant || 'vinacore-fleet'}</span></div>
+              <div>Vai trò: <b>{(activeUser.roles || []).join(', ') || 'User'}</b></div>
+              <div className="toolbar-group" style={{ marginTop: 6 }}>
+                <button type="button" className="danger" onClick={onLogout}>Đăng xuất SSO</button>
+                <a className="btn ghost sm" href={`${ssoAuthority}/privacy-consent`} target="_blank" rel="noreferrer">
+                  Quản lý Đồng thuận NĐ 13/2023 →
+                </a>
+              </div>
             </div>
           ) : (
-            <form onSubmit={doSsoLogin}>
-              <div className="field" style={{ marginBottom: 10 }}>
-                <label>Email đăng nhập</label>
-                <input value={email} onChange={e => setEmail(e.target.value)} placeholder="ten.nhanvien@hyundai.vn" />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <p className="muted" style={{ margin: 0 }}>
+                Đăng nhập một lần qua cổng <b>MiniSSO</b> chuẩn OAuth2 Authorization Code + PKCE cho toàn bộ hệ sinh thái VinaCore.
+              </p>
+              <div className="toolbar-group" style={{ marginTop: 4 }}>
+                <a className="btn" href={ssoLoginUrl}>
+                  <Icon name="shield" size={14} />
+                  <span>Đăng nhập tập trung qua MiniSSO</span>
+                </a>
+                <a className="btn ghost sm" href={`${ssoAuthority}/register`} target="_blank" rel="noreferrer">
+                  Đăng ký tài khoản mới (Lần đầu)
+                </a>
               </div>
-              <div className="field" style={{ marginBottom: 12 }}>
-                <label>Mật khẩu</label>
-                <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Nhập mật khẩu SSO" />
-              </div>
-              <div style={{ marginBottom: 12 }}>
-                <VinaConsentCheckbox
-                  consentProfileAndLogin={consentTier1}
-                  consentPreferencesAndAiHistory={consentTier2}
-                  onChangeTier1={(v) => { setConsentTier1(v); if (v) setConsentErr(false); }}
-                  onChangeTier2={setConsentTier2}
-                  showError={consentErr}
-                />
-              </div>
-              <button type="submit" disabled={!consentTier1}>Đăng nhập SSO</button>
-            </form>
+            </div>
           )}
         </div>
       </div>

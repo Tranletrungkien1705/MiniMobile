@@ -2,12 +2,13 @@
  * @fileoverview Màn hình Quản lý & Phê duyệt Đăng ký Hội viên HyundaiMe.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { apiDelete, apiGet, apiPost, callGateway, stripHtmlErr } from '../api';
+import { apiDelete, apiGet, apiPost, callGateway, exportTable, stripHtmlErr } from '../api';
 import DataTable from '../components/DataTable';
 import DetailDrawer from '../components/DetailDrawer';
 import { Icon } from '../components/EnterprisePrimitives';
 import PickerModal from '../components/PickerModal';
 import { VinaConsentCheckbox, submitVinaConsent } from '../vinacore-ui/components/VinaConsentCheckbox.jsx';
+import { useVinaPageExport } from '../vinacore-ui/index.js';
 
 const MEMBER_STEPS = ['Chờ duyệt', 'Đã duyệt', 'Hoàn tất', 'Đã đồng bộ DMS'];
 
@@ -81,6 +82,45 @@ export default function MembershipRegisterPage({ pickers, globalSearch, onNaviga
   };
 
   useEffect(() => { loadList(); }, [statusFilter, globalSearch]);
+
+  useVinaPageExport({
+    title: 'Duyệt Đăng ký Hội viên Hyundai Me',
+    onExportExcel: () => exportTable('xlsx', {
+      title: 'Danh sách Hồ sơ Đăng ký Hội viên',
+      subtitle: `Tổng ${items.length} hồ sơ`,
+      fileName: 'duyet-dang-ky-hoi-vien',
+      columns: [
+        { key: 'ReqMemberRegisterCodeSys', label: 'Mã hồ sơ' },
+        { key: 'ReqMemberRegisterStatus', label: 'Trạng thái' },
+        { key: 'SyncStatus', label: 'Đồng bộ DMS' },
+        { key: 'CustomerName', label: 'Khách hàng' },
+        { key: 'CustomerPhoneNo', label: 'SĐT' },
+        { key: 'CarNo', label: 'Biển số' },
+        { key: 'VIN', label: 'Số khung VIN' },
+        { key: 'ModelName', label: 'Dòng xe' },
+        { key: 'DLCodeRegis', label: 'Đại lý' }
+      ],
+      rows: items.map(r => ({
+        ...r,
+        SyncStatus: r.FlagIsSyncDMS === '1' ? `Đã sync${r.MemberNo ? ` (${r.MemberNo})` : ''}` : 'Chưa sync'
+      }))
+    }),
+    onExportPdf: () => exportTable('pdf', {
+      title: 'DANH SÁCH HỒ SƠ ĐĂNG KÝ HỘI VIÊN',
+      subtitle: `Tổng ${items.length} hồ sơ`,
+      fileName: 'duyet-dang-ky-hoi-vien',
+      columns: [
+        { key: 'ReqMemberRegisterCodeSys', label: 'Mã hồ sơ' },
+        { key: 'ReqMemberRegisterStatus', label: 'Trạng thái' },
+        { key: 'CustomerName', label: 'Khách hàng' },
+        { key: 'CustomerPhoneNo', label: 'SĐT' },
+        { key: 'CarNo', label: 'Biển số' },
+        { key: 'ModelName', label: 'Dòng xe' },
+        { key: 'DLCodeRegis', label: 'Đại lý' }
+      ],
+      rows: items
+    })
+  }, [items]);
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -344,10 +384,6 @@ export default function MembershipRegisterPage({ pickers, globalSearch, onNaviga
         <div>
           <h1>Quản lý &amp; Phê duyệt Đăng ký Hội viên</h1>
           <div className="provenance">Tiếp nhận hồ sơ đăng ký Hyundai Me · Thẩm định giấy tờ · Phê duyệt &amp; Đồng bộ sang hệ thống DMS</div>
-        </div>
-        <div className="toolbar-group">
-          <a className="btn ghost sm" href="/api/v1/export/mobile.xlsx">Xuất Excel (.xlsx)</a>
-          <a className="btn ghost sm" href="/api/v1/export/mobile.pdf" target="_blank" rel="noreferrer">In / Tải PDF</a>
         </div>
       </div>
 

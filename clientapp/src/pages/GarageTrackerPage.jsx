@@ -2,10 +2,11 @@
  * @fileoverview Màn hình Garage Đa xe theo Số khung VIN & Theo dõi Tiến độ Lệnh Sửa chữa Trực tiếp (Live RO Tracker).
  */
 import React, { useEffect, useState } from 'react';
-import { apiDelete, apiGet, apiPost, apiPut, fmtNum, fmtVnd } from '../api';
+import { apiDelete, apiGet, apiPost, apiPut, exportTable, fmtNum, fmtVnd } from '../api';
 import DataTable from '../components/DataTable';
 import DetailDrawer from '../components/DetailDrawer';
 import { Icon } from '../components/EnterprisePrimitives';
+import { useVinaPageExport } from '../vinacore-ui/index.js';
 
 const EMPTY_VEH = {
   CustomerName: '',
@@ -81,6 +82,80 @@ export default function GarageTrackerPage({ pickers, globalSearch, activeTab, on
     if (tab === 'tracker') loadRosForTracker();
   }, [tab, globalSearch]);
 
+  useVinaPageExport({
+    title: tab === 'tracker' ? 'Tiến độ RO Trực tiếp (Live)' : 'Garage Đa xe (VIN)',
+    onExportExcel: () => {
+      if (tab === 'tracker') {
+        const list = tracked?.ro ? [tracked.ro] : ros;
+        return exportTable('xlsx', {
+          title: 'Tiến độ Lệnh sửa chữa RO Trực tiếp (Live Tracker)',
+          subtitle: `Tổng ${list.length} lệnh RO`,
+          fileName: 'tien-do-ro-truc-tiep',
+          columns: [
+            { key: 'RONo', label: 'Số RO' },
+            { key: 'CustomerName', label: 'Khách hàng' },
+            { key: 'PlateNo', label: 'Biển số' },
+            { key: 'ModelName', label: 'Dòng xe' },
+            { key: 'StatusCode', label: 'Mã TT' },
+            { key: 'StatusName', label: 'Trạng thái' },
+            { key: 'DealerCode', label: 'Đại lý' },
+            { key: 'FeeStr', label: 'Phí KH', align: 'right' }
+          ],
+          rows: list.map(r => ({ ...r, FeeStr: fmtVnd(r.CustomerFee ?? r.Fee ?? 0) }))
+        });
+      }
+      return exportTable('xlsx', {
+        title: 'Danh sách Xe trong Garage Đa xe (VIN)',
+        subtitle: `Tổng ${vehicles.length} xe`,
+        fileName: 'garage-da-xe-vin',
+        columns: [
+          { key: 'CustomerName', label: 'Chủ xe' },
+          { key: 'CustomerMobile', label: 'SĐT' },
+          { key: 'PlateNo', label: 'Biển số' },
+          { key: 'VIN', label: 'Số khung VIN' },
+          { key: 'ModelName', label: 'Dòng xe' },
+          { key: 'OdometerKm', label: 'Số KM', align: 'right' },
+          { key: 'RecallText', label: 'Recall' },
+          { key: 'DealerCode', label: 'Đại lý' }
+        ],
+        rows: vehicles.map(v => ({ ...v, RecallText: v.RecallFlag ? 'Cảnh báo Recall' : 'An toàn' }))
+      });
+    },
+    onExportPdf: () => {
+      if (tab === 'tracker') {
+        const list = tracked?.ro ? [tracked.ro] : ros;
+        return exportTable('pdf', {
+          title: 'TIẾN ĐỘ LỆNH SỬA CHỮA RO TRỰC TIẾP',
+          subtitle: `Tổng ${list.length} lệnh sửa chữa`,
+          fileName: 'tien-do-ro-truc-tiep',
+          columns: [
+            { key: 'RONo', label: 'Số RO' },
+            { key: 'CustomerName', label: 'Khách hàng' },
+            { key: 'PlateNo', label: 'Biển số' },
+            { key: 'StatusName', label: 'Trạng thái' },
+            { key: 'DealerCode', label: 'Đại lý' },
+            { key: 'FeeStr', label: 'Phí KH', align: 'right' }
+          ],
+          rows: list.map(r => ({ ...r, FeeStr: fmtVnd(r.CustomerFee ?? r.Fee ?? 0) }))
+        });
+      }
+      return exportTable('pdf', {
+        title: 'DANH SÁCH GARAGE ĐA XE (VIN)',
+        subtitle: `Tổng ${vehicles.length} xe khách hàng`,
+        fileName: 'garage-da-xe-vin',
+        columns: [
+          { key: 'CustomerName', label: 'Chủ xe' },
+          { key: 'PlateNo', label: 'Biển số' },
+          { key: 'VIN', label: 'Số khung VIN' },
+          { key: 'ModelName', label: 'Dòng xe' },
+          { key: 'OdometerKm', label: 'KM', align: 'right' },
+          { key: 'RecallText', label: 'Recall' }
+        ],
+        rows: vehicles.map(v => ({ ...v, RecallText: v.RecallFlag ? 'Cảnh báo' : 'An toàn' }))
+      });
+    }
+  }, [tab, vehicles, ros, tracked]);
+
   const saveVehicle = async (e) => {
     e.preventDefault();
     setBusy(true); setFlash(null);
@@ -148,8 +223,6 @@ export default function GarageTrackerPage({ pickers, globalSearch, activeTab, on
           </div>
         </div>
         <div className="toolbar-group">
-          <a className="btn ghost sm" href="/api/v1/export/mobile.xlsx">Xuất Excel (.xlsx)</a>
-          <a className="btn ghost sm" href="/api/v1/export/mobile.pdf" target="_blank" rel="noreferrer">In / Tải PDF</a>
           <button type="button" className="btn sm" onClick={() => onNavigate('appointments')}>+ Đặt hẹn dịch vụ</button>
         </div>
       </div>

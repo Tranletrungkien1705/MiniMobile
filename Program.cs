@@ -8,6 +8,7 @@ using MiniMobile.Data;
 using MiniMobile.Services;
 using Serilog;
 using VinaCore.Core;
+using VinaCore.Core.Auth;
 using VinaCore.Core.Copilot;
 
 // Bật chế độ tương thích DateTime cho Npgsql (Neon/Postgres) & giữ nguyên claim type gốc của MiniSSO
@@ -34,6 +35,20 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateLifetime = true,
             NameClaimType = "name",
             RoleClaimType = "role"
+        };
+        o.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = ctx =>
+            {
+                var auth = ctx.Request.Headers.Authorization.ToString();
+                if (string.IsNullOrWhiteSpace(auth) && string.IsNullOrEmpty(ctx.Token)
+                    && ctx.Request.Cookies.TryGetValue("vc_access_token", out var cookieToken)
+                    && !string.IsNullOrWhiteSpace(cookieToken))
+                {
+                    ctx.Token = cookieToken;
+                }
+                return Task.CompletedTask;
+            }
         };
     });
 builder.Services.AddAuthorization();
@@ -150,22 +165,12 @@ app.UseAuthorization();
 /// <summary>Endpoint kiểm tra tình trạng sống (health check) cho hạ tầng Render/Docker.</summary>
 app.MapGet("/healthz", () => "ok");
 
-/// <summary>Đăng nhập BFF: đổi email/mật khẩu lấy access token từ MiniSSO (Resource Owner Password).</summary>
-app.MapPost("/api/auth/login", async (LoginDto dto, IHttpClientFactory hf) =>
+app.MapGet("/api/auth/config", () => Results.Ok(new { app = "minimobile", ssoAuthority })).AllowAnonymous();
+
+app.MapVinaSsoAuthEndpoints(o =>
 {
-    var http = hf.CreateClient();
-    var form = new FormUrlEncodedContent(new Dictionary<string, string>
-    {
-        ["grant_type"] = "password",
-        ["client_id"] = "fleet-service",
-        ["client_secret"] = "service-secret-demo",
-        ["username"] = dto.Email ?? "",
-        ["password"] = dto.Password ?? "",
-        ["scope"] = "openid profile email roles"
-    });
-    var resp = await http.PostAsync($"{ssoAuthority}/oauth/token", form);
-    var body = await resp.Content.ReadAsStringAsync();
-    return Results.Content(body, "application/json", null, (int)resp.StatusCode);
+    o.Authority = ssoAuthority;
+    o.LegacyPasswordClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? "service-secret-demo";
 });
 
 /// <summary>Trả hồ sơ người dùng hiện tại từ JWT claims đã xác thực qua MiniSSO.</summary>
@@ -225,8 +230,3 @@ app.MapFallbackToFile("index.html");
 app.Run();
 
 public partial class Program { }
-
-/// <summary>DTO thông tin đăng nhập qua BFF MiniSSO.</summary>
-/// <param name="Email">Email tài khoản MiniSSO.</param>
-/// <param name="Password">Mật khẩu tài khoản.</param>
-record LoginDto(string? Email, string? Password);

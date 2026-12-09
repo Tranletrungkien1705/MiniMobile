@@ -2,6 +2,7 @@
  * @fileoverview Bộ thành phần UI doanh nghiệp dùng chung cho Hyundai Me · Mobile Ops.
  */
 import React, { useEffect, useMemo, useState } from 'react';
+import { ModalBackdrop } from './BackdropOverlay';
 
 /**
  * Biểu tượng vector nét mảnh theo chuẩn SaaS doanh nghiệp.
@@ -217,8 +218,8 @@ export function CommandPalette({ open, onClose, items = [], onNavigate }) {
 
   if (!open) return null;
   return (
-    <div className="modal-bg top" role="dialog" aria-modal="true" aria-label="Tìm nhanh phân hệ" onClick={onClose}>
-      <div className="modal cmd-modal" onClick={e => e.stopPropagation()}>
+    <ModalBackdrop className="modal-bg top" onClose={onClose} ariaLabel="Tìm nhanh phân hệ">
+      <div className="modal cmd-modal">
         <input
           autoFocus
           className="cmd-input"
@@ -248,7 +249,7 @@ export function CommandPalette({ open, onClose, items = [], onNavigate }) {
           ))}
         </div>
       </div>
-    </div>
+    </ModalBackdrop>
   );
 }
 

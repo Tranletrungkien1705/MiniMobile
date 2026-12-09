@@ -2,9 +2,10 @@
  * @fileoverview Màn hình Phân tích Chiến dịch Push/Zalo ZNS & Danh mục Master Data (Đại lý 3S, CVDV, Hạng thẻ).
  */
 import React, { useEffect, useState } from 'react';
-import { apiDelete, apiGet, apiPost, fmtNum, fmtVnd } from '../api';
+import { apiDelete, apiGet, apiPost, exportTable, fmtNum, fmtVnd } from '../api';
 import DataTable from '../components/DataTable';
 import { EnterpriseBarChart } from '../components/EnterprisePrimitives';
+import { useVinaPageExport } from '../vinacore-ui/index.js';
 
 export default function MastersPushPage({ activeTab, onTabChange }) {
   const [tab, setLocalTab] = useState(activeTab || 'campaigns');
@@ -118,6 +119,51 @@ export default function MastersPushPage({ activeTab, onTabChange }) {
   };
 
   const s = campData.summary || {};
+
+  useVinaPageExport({
+    title: tab === 'dealers' ? 'Master Đại lý 3S & Xưởng'
+      : tab === 'advisors' ? 'Master Cố vấn Dịch vụ (CVDV)'
+      : tab === 'card-types' ? 'Master Hạng thẻ Loyalty'
+      : tab === 'provinces' ? 'Master Tỉnh/TP & LPTB'
+      : tab === 'services' ? 'Master Dịch vụ Chuẩn'
+      : tab === 'parts' ? 'Master Phụ tùng Chuẩn'
+      : tab === 'params' ? 'Master Tham số Hệ thống'
+      : tab === 'recalls' ? 'Master Chiến dịch Recall VIN'
+      : tab === 'audit' ? 'Nhật ký Kiểm toán Hệ thống'
+      : 'Chiến dịch Push & Zalo ZNS',
+    onExportExcel: () => {
+      const specs = {
+        dealers: { title: 'Master Đại lý 3S & Xưởng Dịch vụ', fileName: 'master-dai-ly-3s', rows: dealers, columns: [{ key: 'DealerCode', label: 'Mã ĐL' }, { key: 'DealerName', label: 'Tên Đại lý' }, { key: 'DealerType', label: 'Loại' }, { key: 'ProvinceName', label: 'Tỉnh/TP' }, { key: 'Phone', label: 'SĐT' }, { key: 'ServiceBaysCount', label: 'Khoang sửa', align: 'right' }] },
+        advisors: { title: 'Master Cố vấn Dịch vụ (CVDV)', fileName: 'master-co-van-dich-vu', rows: advisors, columns: [{ key: 'AdvisorCode', label: 'Mã CVDV' }, { key: 'FullName', label: 'Họ và tên' }, { key: 'DealerCode', label: 'Đại lý' }, { key: 'RoleType', label: 'Vai trò' }, { key: 'Specialty', label: 'Chuyên môn' }, { key: 'CertificationLevel', label: 'Chứng chỉ' }] },
+        'card-types': { title: 'Master Hạng thẻ Loyalty', fileName: 'master-hang-the-loyalty', rows: cardTypes, columns: [{ key: 'CardType', label: 'Mã hạng thẻ' }, { key: 'CardTypeName', label: 'Tên hạng thẻ' }, { key: 'LogLUDateTime', label: 'Cập nhật cuối' }] },
+        provinces: { title: 'Master Tỉnh/TP & Lệ phí Trước bạ', fileName: 'master-tinh-thanh-lptb', rows: provinces, columns: [{ key: 'ProvinceCode', label: 'Mã' }, { key: 'ProvinceName', label: 'Tên Tỉnh/TP' }, { key: 'RegionCode', label: 'Miền' }, { key: 'StampDutyRate', label: 'Trước bạ (%)', align: 'right' }, { key: 'RegistrationFee', label: 'Phí biển số', align: 'right' }] },
+        services: { title: 'Master Danh mục Công việc Dịch vụ', fileName: 'master-dich-vu-chuan', rows: services, columns: [{ key: 'SerID', label: 'Mã DV' }, { key: 'ServiceName', label: 'Tên dịch vụ' }, { key: 'ROType', label: 'Loại RO' }, { key: 'ModelCode', label: 'Dòng xe' }, { key: 'StandardHours', label: 'Giờ chuẩn', align: 'right' }, { key: 'LaborUnitPrice', label: 'Đơn giá', align: 'right' }] },
+        parts: { title: 'Master Danh mục Phụ tùng Chuẩn', fileName: 'master-phu-tung-chuan', rows: parts, columns: [{ key: 'PartID', label: 'Mã PT' }, { key: 'PartName', label: 'Tên phụ tùng' }, { key: 'PartGroup', label: 'Nhóm' }, { key: 'Unit', label: 'ĐVT' }, { key: 'UnitPrice', label: 'Đơn giá', align: 'right' }, { key: 'MinStockThreshold', label: 'Min Stock', align: 'right' }] },
+        params: { title: 'Master Tham số Hệ thống', fileName: 'master-tham-so-he-thong', rows: paramsList, columns: [{ key: 'ParamCode', label: 'Mã tham số' }, { key: 'ParamGroup', label: 'Nhóm' }, { key: 'ParamValue', label: 'Giá trị' }, { key: 'Description', label: 'Mô tả' }] },
+        recalls: { title: 'Master Chiến dịch Triệu hồi VIN (Recall)', fileName: 'master-chien-dich-recall', rows: recalls, columns: [{ key: 'CampaignCode', label: 'Mã Recall' }, { key: 'ModelCode', label: 'Dòng xe' }, { key: 'Title', label: 'Tiêu đề' }, { key: 'FixDescription', label: 'Phương án xử lý' }, { key: 'StartDate', label: 'Ngày bắt đầu' }] },
+        audit: { title: 'Nhật ký Kiểm toán Hệ thống (Audit Log)', fileName: 'nhat-ky-kiem-toan-audit', rows: auditLogs, columns: [{ key: 'CreatedAt', label: 'Thời điểm' }, { key: 'Actor', label: 'Người thực hiện' }, { key: 'Action', label: 'Hành động' }, { key: 'EntityType', label: 'Bảng' }, { key: 'EntityKey', label: 'Khóa' }, { key: 'Summary', label: 'Chi tiết' }] },
+        campaigns: { title: 'Chiến dịch Push Marketing & Zalo ZNS', fileName: 'chien-dich-push-zalo-zns', rows: campData.items || [], columns: [{ key: 'CampaignCode', label: 'Mã CD' }, { key: 'Title', label: 'Tiêu đề' }, { key: 'Channel', label: 'Kênh' }, { key: 'TargetSegment', label: 'Phân khúc' }, { key: 'SentCount', label: 'Đã gửi', align: 'right' }, { key: 'OpenedCount', label: 'Đã mở', align: 'right' }, { key: 'BookedCount', label: 'Đặt hẹn', align: 'right' }, { key: 'Status', label: 'Trạng thái' }] }
+      };
+      const cur = specs[tab] || specs.campaigns;
+      return exportTable('xlsx', { ...cur, subtitle: `Tổng ${(cur.rows || []).length} bản ghi` });
+    },
+    onExportPdf: () => {
+      const specs = {
+        dealers: { title: 'MASTER ĐẠI LÝ 3S & XƯỞNG', fileName: 'master-dai-ly-3s', rows: dealers, columns: [{ key: 'DealerCode', label: 'Mã ĐL' }, { key: 'DealerName', label: 'Tên Đại lý' }, { key: 'ProvinceName', label: 'Tỉnh/TP' }, { key: 'Phone', label: 'SĐT' }, { key: 'ServiceBaysCount', label: 'Khoang', align: 'right' }] },
+        advisors: { title: 'MASTER CỐ VẤN DỊCH VỤ (CVDV)', fileName: 'master-co-van-dich-vu', rows: advisors, columns: [{ key: 'AdvisorCode', label: 'Mã CVDV' }, { key: 'FullName', label: 'Họ và tên' }, { key: 'DealerCode', label: 'Đại lý' }, { key: 'Specialty', label: 'Chuyên môn' }, { key: 'CertificationLevel', label: 'Chứng chỉ' }] },
+        'card-types': { title: 'MASTER HẠNG THẺ LOYALTY', fileName: 'master-hang-the-loyalty', rows: cardTypes, columns: [{ key: 'CardType', label: 'Mã hạng thẻ' }, { key: 'CardTypeName', label: 'Tên hạng thẻ' }, { key: 'LogLUDateTime', label: 'Cập nhật cuối' }] },
+        provinces: { title: 'MASTER TỈNH/TP & LỆ PHÍ TRƯỚC BẠ', fileName: 'master-tinh-thanh-lptb', rows: provinces.map(p => ({ ...p, FeeStr: fmtVnd(p.RegistrationFee) })), columns: [{ key: 'ProvinceCode', label: 'Mã' }, { key: 'ProvinceName', label: 'Tên Tỉnh/TP' }, { key: 'RegionCode', label: 'Miền' }, { key: 'StampDutyRate', label: 'LPTB %', align: 'right' }, { key: 'FeeStr', label: 'Phí biển số', align: 'right' }] },
+        services: { title: 'MASTER DỊCH VỤ CHUẨN', fileName: 'master-dich-vu-chuan', rows: services.map(x => ({ ...x, PriceStr: fmtVnd(x.LaborUnitPrice) })), columns: [{ key: 'SerID', label: 'Mã DV' }, { key: 'ServiceName', label: 'Tên dịch vụ' }, { key: 'ROType', label: 'Loại' }, { key: 'StandardHours', label: 'Giờ', align: 'right' }, { key: 'PriceStr', label: 'Đơn giá', align: 'right' }] },
+        parts: { title: 'MASTER PHỤ TÙNG CHUẨN', fileName: 'master-phu-tung-chuan', rows: parts.map(x => ({ ...x, PriceStr: fmtVnd(x.UnitPrice) })), columns: [{ key: 'PartID', label: 'Mã PT' }, { key: 'PartName', label: 'Tên phụ tùng' }, { key: 'PartGroup', label: 'Nhóm' }, { key: 'Unit', label: 'ĐVT' }, { key: 'PriceStr', label: 'Đơn giá', align: 'right' }] },
+        params: { title: 'MASTER THAM SỐ HỆ THỐNG', fileName: 'master-tham-so-he-thong', rows: paramsList, columns: [{ key: 'ParamCode', label: 'Mã tham số' }, { key: 'ParamGroup', label: 'Nhóm' }, { key: 'ParamValue', label: 'Giá trị' }, { key: 'Description', label: 'Mô tả' }] },
+        recalls: { title: 'MASTER CHIẾN DỊCH RECALL VIN', fileName: 'master-chien-dich-recall', rows: recalls, columns: [{ key: 'CampaignCode', label: 'Mã Recall' }, { key: 'ModelCode', label: 'Dòng xe' }, { key: 'Title', label: 'Tiêu đề' }, { key: 'StartDate', label: 'Bắt đầu' }] },
+        audit: { title: 'NHẬT KÝ KIỂM TOÁN HỆ THỐNG', fileName: 'nhat-ky-kiem-toan-audit', rows: auditLogs, columns: [{ key: 'CreatedAt', label: 'Thời điểm' }, { key: 'Actor', label: 'Người TH' }, { key: 'Action', label: 'Hành động' }, { key: 'EntityKey', label: 'Khóa' }, { key: 'Summary', label: 'Chi tiết' }] },
+        campaigns: { title: 'CHIẾN DỊCH PUSH & ZALO ZNS', fileName: 'chien-dich-push-zalo-zns', rows: campData.items || [], columns: [{ key: 'CampaignCode', label: 'Mã CD' }, { key: 'Title', label: 'Tiêu đề' }, { key: 'Channel', label: 'Kênh' }, { key: 'SentCount', label: 'Đã gửi', align: 'right' }, { key: 'BookedCount', label: 'Đặt hẹn', align: 'right' }, { key: 'Status', label: 'Trạng thái' }] }
+      };
+      const cur = specs[tab] || specs.campaigns;
+      return exportTable('pdf', { ...cur, subtitle: `Tổng ${(cur.rows || []).length} bản ghi` });
+    }
+  }, [tab, campData, dealers, advisors, cardTypes, provinces, services, parts, paramsList, recalls, auditLogs]);
   const chartData = (campData.items || []).map(c => ({ label: c.CampaignCode.replace('CMP-2026-', ''), value: c.BookedCount, color: c.Status === 'SENT' ? '#002c5f' : '#94a3b8' }));
   const filterFn = (list, fields) => {
     const term = q.trim().toLowerCase();
@@ -131,10 +177,6 @@ export default function MastersPushPage({ activeTab, onTabChange }) {
         <div>
           <h1>Push Marketing Analytics &amp; Danh mục Master Cốt lõi</h1>
           <div className="provenance">Phân tích hiệu quả chiến dịch Push/Zalo ZNS và quản trị CRUD trực tiếp danh mục Đại lý 3S, CVDV, Hạng thẻ</div>
-        </div>
-        <div className="toolbar-group">
-          <a className="btn ghost sm" href="/api/v1/export/mobile.xlsx">Xuất Excel (.xlsx)</a>
-          <a className="btn ghost sm" href="/api/v1/export/mobile.pdf" target="_blank" rel="noreferrer">In / Tải PDF</a>
         </div>
       </div>
 

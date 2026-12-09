@@ -2,11 +2,11 @@
  * @fileoverview Màn hình Tổng quan Điều hành Dịch vụ & Hội viên.
  */
 import React, { useEffect, useState } from 'react';
-import { apiGet, apiPost, apiPut, callGateway, fmtNum, fmtVnd, getSsoToken } from '../api';
+import { apiGet, apiPost, apiPut, callGateway, exportTable, fmtNum, fmtVnd } from '../api';
 import DataTable from '../components/DataTable';
 import DetailDrawer from '../components/DetailDrawer';
 import { EnterpriseBarChart, EnterpriseDonutChart, Icon } from '../components/EnterprisePrimitives';
-import { VinaWorkflowMap } from '../vinacore-ui/index.js';
+import { useVinaPageExport, VinaWorkflowMap } from '../vinacore-ui/index.js';
 
 const APP_STEPS = ['Chờ xác nhận', 'Đã xác nhận', 'Hoàn tất'];
 const MEMBER_STEPS = ['Chờ duyệt', 'Đã duyệt', 'Đã đồng bộ DMS'];
@@ -43,7 +43,7 @@ function getRoStepIdx(statusCode) {
  * @param {string} props.globalSearch Từ khóa lọc nhanh từ thanh trên
  * @returns {JSX.Element}
  */
-export default function DashboardPage({ onNavigate, globalSearch }) {
+export default function DashboardPage({ onNavigate, globalSearch, session }) {
   const [data, setData] = useState(null);
   const [platformMeta, setPlatformMeta] = useState({ devices: 0, syncConflicts: 0 });
   const [homeBff, setHomeBff] = useState(null);
@@ -69,13 +69,15 @@ export default function DashboardPage({ onNavigate, globalSearch }) {
         devices: devRes.status === 'fulfilled' ? (devRes.value?.activeCount ?? (devRes.value?.items?.length || 0)) : 0,
         syncConflicts: syncRes.status === 'fulfilled' ? (syncRes.value?.openCount ?? 0) : 0
       });
-      if (getSsoToken()) {
+      if (session?.authenticated) {
         try {
-          const h = await apiGet('/api/home', true);
+          const h = await apiGet('/api/home');
           setHomeBff(h);
         } catch {
           setHomeBff(null);
         }
+      } else {
+        setHomeBff(null);
       }
     } catch (e) {
       setFlash({ ok: false, msg: e.message });
@@ -84,7 +86,7 @@ export default function DashboardPage({ onNavigate, globalSearch }) {
     }
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, [session?.authenticated]);
 
   const confirmApp = async (appNo) => {
     setActionBusy(true);
@@ -217,6 +219,48 @@ export default function DashboardPage({ onNavigate, globalSearch }) {
   const pendingApps = (data?.pendingApps || []).filter(x => !q || JSON.stringify(x).toLowerCase().includes(q));
   const pendingRegs = (data?.pendingRegs || []).filter(x => !q || JSON.stringify(x).toLowerCase().includes(q));
   const recentRos = (data?.recentRos || []).filter(x => !q || JSON.stringify(x).toLowerCase().includes(q));
+
+  useVinaPageExport({
+    title: 'Tổng quan Điều hành Dịch vụ & Hội viên',
+    onExportExcel: () => {
+      const kpiRows = [
+        { Metric: 'Lịch hẹn dịch vụ (Tổng / Chờ XN)', Value: `${fmtNum(k.appTotal)} (${fmtNum(k.appPending)} chờ)` },
+        { Metric: 'Đăng ký hội viên (Tổng / Chờ duyệt)', Value: `${fmtNum(k.regTotal)} (${fmtNum(k.regPending)} chờ)` },
+        { Metric: 'Lệnh sửa chữa RO (Tổng / Đang xử lý)', Value: `${fmtNum(k.roTotal)} (${fmtNum(k.roInProgress)} đang sửa)` },
+        { Metric: 'Doanh thu RO', Value: fmtVnd(k.roRevenue) },
+        { Metric: 'Thẻ hội viên & Điểm khả dụng', Value: `${fmtNum(k.cardCount)} thẻ · ${fmtNum(k.pointsAvailTotal)} điểm` },
+        { Metric: 'Hợp đồng bán xe', Value: `${fmtNum(k.dealCount)} HĐ` }
+      ];
+      return exportTable('xlsx', {
+        title: 'Tổng quan Điều hành Dịch vụ & Hội viên (KPI)',
+        subtitle: `Lịch hẹn chờ: ${pendingApps.length} · Hội viên chờ: ${pendingRegs.length} · RO gần đây: ${recentRos.length}`,
+        fileName: 'tong-quan-dieu-hanh-minimobile',
+        columns: [
+          { key: 'Metric', label: 'Chỉ số điều hành' },
+          { key: 'Value', label: 'Giá trị hiện tại', align: 'right' }
+        ],
+        rows: kpiRows
+      });
+    },
+    onExportPdf: () => {
+      const cols = [
+        { key: 'RONo', label: 'Số RO' },
+        { key: 'CustomerName', label: 'Khách hàng' },
+        { key: 'PlateNo', label: 'Biển số' },
+        { key: 'ModelCode', label: 'Model' },
+        { key: 'DealerCode', label: 'Đại lý' },
+        { key: 'StatusName', label: 'Trạng thái' },
+        { key: 'Fee', label: 'Phí KH', align: 'right' }
+      ];
+      return exportTable('pdf', {
+        title: 'TỔNG QUAN ĐIỀU HÀNH DỊCH VỤ & HỘI VIÊN',
+        subtitle: `Lịch hẹn: ${fmtNum(k.appTotal)} | Hội viên: ${fmtNum(k.regTotal)} | RO: ${fmtNum(k.roTotal)} | Doanh thu RO: ${fmtVnd(k.roRevenue)}`,
+        fileName: 'tong-quan-dieu-hanh-minimobile',
+        columns: cols,
+        rows: recentRos.map(r => ({ ...r, Fee: fmtVnd(r.Fee) }))
+      });
+    }
+  }, [k, pendingApps, pendingRegs, recentRos]);
 
   const barData = data?.opsVolumeSeries || [
     { label: 'Hẹn chờ XN', value: k.appPending || 0, color: '#d97706' },
@@ -533,8 +577,6 @@ export default function DashboardPage({ onNavigate, globalSearch }) {
         <div className="toolbar-group">
           <button type="button" className="btn ghost sm" onClick={() => onNavigate('garage:vehicles')}>Garage Xe (VIN) &amp; RO Live</button>
           <button type="button" className="btn ghost sm" onClick={() => onNavigate('push:campaigns')}>Chiến dịch Push</button>
-          <a className="btn ghost sm" href="/api/v1/export/mobile.xlsx">Xuất Excel (.xlsx)</a>
-          <a className="btn ghost sm" href="/api/v1/export/mobile.pdf" target="_blank" rel="noreferrer">In / Tải PDF</a>
           <button type="button" className="btn ghost sm" onClick={load} disabled={busy}>
             <Icon name="chart" size={15} />
             <span>{busy ? 'Đang làm mới...' : 'Làm mới KPI'}</span>

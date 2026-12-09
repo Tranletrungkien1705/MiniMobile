@@ -2,9 +2,10 @@
  * @fileoverview Màn hình Showroom Xe Hyundai, Dự toán Lăn bánh, Ảnh 360° và Tin tức.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { apiDelete, apiGet, apiPost, callGateway, fmtVnd, stripHtmlErr } from '../api';
+import { apiDelete, apiGet, apiPost, callGateway, exportTable, fmtVnd, stripHtmlErr } from '../api';
 import DataTable from '../components/DataTable';
 import DetailDrawer from '../components/DetailDrawer';
+import { useVinaPageExport } from '../vinacore-ui/index.js';
 
 /**
  * Trang hiển thị danh mục xe Hyundai, phiên bản giá niêm yết, dự toán giá lăn bánh, ảnh 360° và tin tức Web/Tablet.
@@ -190,6 +191,196 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
   const q = (globalSearch || '').trim().toLowerCase();
   const filt = (arr) => !q ? arr : arr.filter(x => JSON.stringify(x).toLowerCase().includes(q));
 
+  useVinaPageExport({
+    title: tab === 'fees'
+      ? 'Biểu phí & Giá lăn bánh EV 0% LPTB'
+      : tab === '360'
+        ? 'Thư viện Ảnh 360° Showroom'
+        : tab === 'test-drive'
+          ? 'Lái thử & Báo giá Lăn bánh'
+          : tab === 'web-news'
+            ? 'Tin tức Website Hyundai'
+            : tab === 'tablet-news'
+              ? 'Tin tức Showroom Tablet'
+              : 'Danh sách Xe & Thông số Showroom',
+    onExportExcel: () => {
+      if (tab === 'fees') {
+        return exportTable('xlsx', {
+          title: 'Biểu phí Trước bạ & Lăn bánh theo Khu vực',
+          subtitle: `Khu vực: ${areaFees.length} · Phí khác: ${otherFees.length}`,
+          fileName: 'bieu-phi-lan-banh-khu-vuc',
+          columns: [
+            { key: 'Name', label: 'Khu vực' },
+            { key: 'StampDuty', label: 'Trước bạ (%)', align: 'right' },
+            { key: 'RegistrationFee', label: 'Phí biển số (VNĐ)', align: 'right' }
+          ],
+          rows: areaFees
+        });
+      }
+      if (tab === '360') {
+        return exportTable('xlsx', {
+          title: 'Thư viện Màu xe & Ảnh 360 độ Showroom',
+          subtitle: `Tổng ${imgs360.length} cấu hình màu`,
+          fileName: 'thu-vien-anh-360-showroom',
+          columns: [
+            { key: 'CarId', label: 'CarId' },
+            { key: 'Color', label: 'Mã màu' },
+            { key: 'ColorName', label: 'Tên màu xe' },
+            { key: 'Image', label: 'Ảnh chính' },
+            { key: 'FrameCount', label: 'Số góc 360', align: 'right' }
+          ],
+          rows: imgs360.map(r => ({ ...r, FrameCount: (r.Image360List || []).length }))
+        });
+      }
+      if (tab === 'test-drive') {
+        return exportTable('xlsx', {
+          title: 'Danh sách Lịch Lái thử & Báo giá Showroom',
+          subtitle: `Lái thử: ${testDrives.length} · Báo giá: ${quotations.length}`,
+          fileName: 'lai-thu-va-bao-gia-showroom',
+          columns: [
+            { key: 'BookingNo', label: 'Mã phiếu' },
+            { key: 'CustomerName', label: 'Khách hàng' },
+            { key: 'ModelCode', label: 'Dòng xe' },
+            { key: 'PreferredDate', label: 'Ngày hẹn' },
+            { key: 'DealerCode', label: 'Đại lý' },
+            { key: 'Status', label: 'Trạng thái' }
+          ],
+          rows: testDrives
+        });
+      }
+      if (tab === 'web-news') {
+        return exportTable('xlsx', {
+          title: 'Tin tức Website Hyundai',
+          subtitle: `Tổng ${webNews.length} bài viết`,
+          fileName: 'tin-tuc-website-hyundai',
+          columns: [
+            { key: 'Id', label: 'ID' },
+            { key: 'Title', label: 'Tiêu đề' },
+            { key: 'Type', label: 'Nhóm tin' },
+            { key: 'DealerName', label: 'Đại lý' },
+            { key: 'PublishDateTime', label: 'Ngày đăng' }
+          ],
+          rows: webNews
+        });
+      }
+      if (tab === 'tablet-news') {
+        return exportTable('xlsx', {
+          title: 'Tin tức Showroom Tablet',
+          subtitle: `Tổng ${tabletNews.length} bài viết`,
+          fileName: 'tin-tuc-showroom-tablet',
+          columns: [
+            { key: 'Id', label: 'ID' },
+            { key: 'Title', label: 'Tiêu đề' },
+            { key: 'Type', label: 'Loại' },
+            { key: 'Description', label: 'Mô tả' },
+            { key: 'LogLUDateTime', label: 'Cập nhật' }
+          ],
+          rows: tabletNews
+        });
+      }
+      const cars = carsData?.Cars?.Items || [];
+      return exportTable('xlsx', {
+        title: 'Danh mục Dòng xe & Phiên bản Hyundai Showroom',
+        subtitle: `Tổng ${cars.length} dòng xe · ${carsData?.Versions?.ItemCount || 0} phiên bản`,
+        fileName: 'danh-sach-xe-showroom',
+        columns: [
+          { key: 'Id', label: 'ID' },
+          { key: 'ModelCode', label: 'Mã Model' },
+          { key: 'Name', label: 'Tên xe' },
+          { key: 'FuelType', label: 'Nhiên liệu' },
+          { key: 'CategoryName', label: 'Phân khúc' }
+        ],
+        rows: cars
+      });
+    },
+    onExportPdf: () => {
+      if (tab === 'fees') {
+        return exportTable('pdf', {
+          title: 'BIỂU PHÍ LĂN BÁNH THEO KHU VỰC (EV 0% LPTB)',
+          subtitle: `Tổng ${areaFees.length} khu vực áp dụng`,
+          fileName: 'bieu-phi-lan-banh-khu-vuc',
+          columns: [
+            { key: 'Name', label: 'Khu vực' },
+            { key: 'StampDuty', label: 'Trước bạ (%)', align: 'right' },
+            { key: 'RegFeeStr', label: 'Phí biển số', align: 'right' }
+          ],
+          rows: areaFees.map(a => ({ ...a, RegFeeStr: fmtVnd(a.RegistrationFee) }))
+        });
+      }
+      if (tab === '360') {
+        return exportTable('pdf', {
+          title: 'THƯ VIỆN MÀU XE & ẢNH 360° SHOWROOM',
+          subtitle: `Tổng ${imgs360.length} cấu hình màu`,
+          fileName: 'thu-vien-anh-360-showroom',
+          columns: [
+            { key: 'CarId', label: 'CarId' },
+            { key: 'Color', label: 'Mã màu' },
+            { key: 'ColorName', label: 'Tên màu xe' },
+            { key: 'FrameCount', label: 'Số góc 360', align: 'right' }
+          ],
+          rows: imgs360.map(r => ({ ...r, FrameCount: (r.Image360List || []).length }))
+        });
+      }
+      if (tab === 'test-drive') {
+        return exportTable('pdf', {
+          title: 'LỊCH LÁI THỬ & BÁO GIÁ LĂN BÁNH',
+          subtitle: `Lái thử: ${testDrives.length} · Báo giá: ${quotations.length}`,
+          fileName: 'lai-thu-va-bao-gia-showroom',
+          columns: [
+            { key: 'BookingNo', label: 'Mã phiếu' },
+            { key: 'CustomerName', label: 'Khách hàng' },
+            { key: 'ModelCode', label: 'Dòng xe' },
+            { key: 'PreferredDate', label: 'Ngày hẹn' },
+            { key: 'Status', label: 'Trạng thái' }
+          ],
+          rows: testDrives
+        });
+      }
+      if (tab === 'web-news') {
+        return exportTable('pdf', {
+          title: 'TIN TỨC WEBSITE HYUNDAI',
+          subtitle: `Tổng ${webNews.length} bài viết`,
+          fileName: 'tin-tuc-website-hyundai',
+          columns: [
+            { key: 'Id', label: 'ID' },
+            { key: 'Title', label: 'Tiêu đề' },
+            { key: 'Type', label: 'Nhóm tin' },
+            { key: 'DealerName', label: 'Đại lý' },
+            { key: 'PublishDateTime', label: 'Ngày đăng' }
+          ],
+          rows: webNews
+        });
+      }
+      if (tab === 'tablet-news') {
+        return exportTable('pdf', {
+          title: 'TIN TỨC SHOWROOM TABLET',
+          subtitle: `Tổng ${tabletNews.length} bài viết`,
+          fileName: 'tin-tuc-showroom-tablet',
+          columns: [
+            { key: 'Id', label: 'ID' },
+            { key: 'Title', label: 'Tiêu đề' },
+            { key: 'Type', label: 'Loại' },
+            { key: 'LogLUDateTime', label: 'Cập nhật' }
+          ],
+          rows: tabletNews
+        });
+      }
+      const cars = carsData?.Cars?.Items || [];
+      return exportTable('pdf', {
+        title: 'DANH SÁCH XE & THÔNG SỐ SHOWROOM',
+        subtitle: `Tổng ${cars.length} dòng xe`,
+        fileName: 'danh-sach-xe-showroom',
+        columns: [
+          { key: 'ModelCode', label: 'Mã Model' },
+          { key: 'Name', label: 'Tên xe' },
+          { key: 'FuelType', label: 'Nhiên liệu' },
+          { key: 'CategoryName', label: 'Phân khúc' }
+        ],
+        rows: cars
+      });
+    }
+  }, [tab, carsData, areaFees, otherFees, imgs360, testDrives, quotations, webNews, tabletNews]);
+
   const renderDrawer = () => {
     if (!drawerItem) return null;
     const { kind, data } = drawerItem;
@@ -296,10 +487,6 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
         <div>
           <h1>Showroom Xe Hyundai &amp; Tin tức</h1>
           <div className="provenance">Danh mục dòng xe &amp; thông số · Dự toán lăn bánh (0% LPTB EV) · Trình xoay 360° · Đặt Lái thử &amp; Báo giá</div>
-        </div>
-        <div className="toolbar-group">
-          <a className="btn ghost sm" href="/api/v1/export/mobile.xlsx">Xuất Excel (.xlsx)</a>
-          <a className="btn ghost sm" href="/api/v1/export/mobile.pdf" target="_blank" rel="noreferrer">In / Tải PDF</a>
         </div>
       </div>
 

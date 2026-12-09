@@ -49,12 +49,13 @@ export async function apiGet(url, withAuth = false) {
     const t = getSsoToken();
     if (t) headers.Authorization = `Bearer ${t}`;
   }
-  const res = await fetch(url, { headers });
+  const res = await fetch(url, { credentials: 'include', headers });
   return parseResp(res);
 }
 
 export async function apiPost(url, body) {
   const res = await fetch(url, {
+    credentials: 'include',
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body)
@@ -64,6 +65,7 @@ export async function apiPost(url, body) {
 
 export async function apiPut(url, body) {
   const res = await fetch(url, {
+    credentials: 'include',
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: body !== undefined ? JSON.stringify(body) : undefined
@@ -72,7 +74,7 @@ export async function apiPut(url, body) {
 }
 
 export async function apiDelete(url) {
-  const res = await fetch(url, { method: 'DELETE' });
+  const res = await fetch(url, { credentials: 'include', method: 'DELETE' });
   return parseResp(res);
 }
 
@@ -84,11 +86,13 @@ export async function callGateway(url, payload = {}) {
   return apiPost('/api/ops/gw-proxy', { path: url, payload });
 }
 
-export async function ssoLogin(email, password) {
-  const data = await apiPost('/api/auth/login', { email, password });
-  if (!data?.access_token) throw new Error(data?.error_description || data?.error || 'Không nhận được access_token');
-  setSsoToken(data.access_token);
-  return data.access_token;
+export async function getAuthSession() {
+  return apiGet('/api/auth/session');
+}
+
+export async function authLogout() {
+  setSsoToken('');
+  return apiPost('/api/auth/logout', {});
 }
 
 export function fmtNum(n) {
@@ -108,18 +112,45 @@ export function stripHtmlErr(msg) {
   return String(msg).replace(/<br\s*\/?>/gi, ' | ').replace(/<[^>]+>/g, '');
 }
 
-export const exportMobileExcelUrl = () => '/api/v1/export/mobile.xlsx';
-export const exportMobilePdfUrl = () => '/api/v1/export/mobile.pdf';
+export function slugifyFileName(text) {
+  return String(text || 'minimobile-bao-cao')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'minimobile-bao-cao';
+}
+
+export async function downloadBinaryUrl(url, fallbackName) {
+  const res = await fetch(url, { credentials: 'include' });
+  if (!res.ok) throw new Error(`Tải file thất bại (${res.status})`);
+  const blob = await res.blob();
+  const cd = res.headers.get('content-disposition') || '';
+  const m = cd.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
+  const name = m ? decodeURIComponent(m[1]) : fallbackName;
+  const href = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 10000);
+}
 
 export async function exportTable(format, { title, subtitle, fileName, columns, rows }) {
   const ext = format === 'pdf' ? 'pdf' : 'xlsx';
+  const baseName = slugifyFileName(fileName || title);
   const res = await fetch(`/api/v1/export/table.${ext}`, {
+    credentials: 'include',
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       title,
       subtitle,
-      fileName,
+      fileName: `${baseName}.${ext}`,
       columns: (columns || []).map(c => ({ key: c.key, label: c.label, align: c.align || '' })),
       rows: rows || []
     })
@@ -127,16 +158,11 @@ export async function exportTable(format, { title, subtitle, fileName, columns, 
   if (!res.ok) throw new Error(`Xuất ${ext.toUpperCase()} thất bại (${res.status})`);
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
-  if (ext === 'pdf') {
-    window.open(url, '_blank', 'noopener,noreferrer');
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  } else {
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${fileName || 'MiniMobile-Bang'}.${ext}`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-  }
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${baseName}.${ext}`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 }

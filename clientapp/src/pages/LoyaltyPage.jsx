@@ -2,11 +2,13 @@
  * @fileoverview Màn hình Quản lý Thẻ hội viên, Điểm thưởng, Chương trình ưu đãi và Hạng thẻ.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { apiDelete, apiGet, apiPost, apiPut, callGateway, fmtNum, fmtVnd, stripHtmlErr } from '../api';
+import { apiDelete, apiGet, apiPost, apiPut, callGateway, exportTable, fmtNum, fmtVnd, stripHtmlErr } from '../api';
+import { ModalBackdrop } from '../components/BackdropOverlay';
 import DataTable from '../components/DataTable';
 import DetailDrawer from '../components/DetailDrawer';
 import { Icon } from '../components/EnterprisePrimitives';
 import PickerModal from '../components/PickerModal';
+import { useVinaPageExport } from '../vinacore-ui/index.js';
 
 const EMPTY_CARD = {
   CustomerName: '',
@@ -130,6 +132,186 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
   };
 
   useEffect(() => { loadAllForTab(tab); }, [tab]);
+
+  useVinaPageExport({
+    title: tab === 'points'
+      ? 'Lịch sử Điểm, FEFO & Maker-Checker'
+      : tab === 'benefits-used'
+        ? 'Giao dịch & Chiết khấu Loyalty'
+        : tab === 'programs'
+          ? 'Chương trình Ưu đãi Loyalty'
+          : tab === 'ranks'
+            ? 'Hạng thẻ & Xét nâng hạng'
+            : 'Thẻ Hội viên Loyalty',
+    onExportExcel: () => {
+      if (tab === 'points') {
+        return exportTable('xlsx', {
+          title: 'Lịch sử Biến động Điểm Thưởng & Maker-Checker',
+          subtitle: `Giao dịch điểm: ${points.length} · Lô FEFO: ${pointLots.length}`,
+          fileName: 'lich-su-diem-fefo-loyalty',
+          columns: [
+            { key: 'AutoId', label: 'Mã GD' },
+            { key: 'RefCode', label: 'Tham chiếu' },
+            { key: 'DealPointType', label: 'Loại GD' },
+            { key: 'CardNo', label: 'Số thẻ' },
+            { key: 'CustomerName', label: 'Khách hàng' },
+            { key: 'PointChTotal', label: 'Điểm +/-', align: 'right' },
+            { key: 'AmountChTotal', label: 'Tiền +/- (VNĐ)', align: 'right' }
+          ],
+          rows: points
+        });
+      }
+      if (tab === 'benefits-used') {
+        return exportTable('xlsx', {
+          title: 'Lịch sử Sử dụng Ưu đãi & Giao dịch Chiết khấu',
+          subtitle: `Ưu đãi: ${usedBenefits.length} · Chiết khấu: ${discounts.length}`,
+          fileName: 'uu-dai-da-dung-chiet-khau',
+          columns: [
+            { key: 'AutoId', label: 'Mã GD' },
+            { key: 'PrProgramCode', label: 'Mã CT' },
+            { key: 'PrProgramName', label: 'Tên chương trình' },
+            { key: 'CustomerName', label: 'Khách hàng' },
+            { key: 'QtyPrUsed', label: 'Đã dùng', align: 'right' },
+            { key: 'UsePrmDTime', label: 'Thời điểm' }
+          ],
+          rows: usedBenefits
+        });
+      }
+      if (tab === 'programs') {
+        return exportTable('xlsx', {
+          title: 'Danh sách Chương trình Ưu đãi Hội viên',
+          subtitle: `Tổng ${benefits.length} chương trình`,
+          fileName: 'chuong-trinh-uu-dai-loyalty',
+          columns: [
+            { key: 'ProgramCode', label: 'Mã CT' },
+            { key: 'ProgramName', label: 'Tên chương trình' },
+            { key: 'CardType', label: 'Hạng' },
+            { key: 'ProgramType', label: 'Loại' },
+            { key: 'Point', label: 'Điểm tặng', align: 'right' },
+            { key: 'DiscountRate', label: '% CK', align: 'right' }
+          ],
+          rows: benefits
+        });
+      }
+      if (tab === 'ranks') {
+        return exportTable('xlsx', {
+          title: 'Dự báo Hạng thẻ Kỳ tới & Xét hạng',
+          subtitle: `Dự báo: ${rankExpects.length} · Chính sách: ${rankPolicies.length}`,
+          fileName: 'hang-the-va-du-bao-nang-hang',
+          columns: [
+            { key: 'MemberNo', label: 'Mã HV' },
+            { key: 'CardType', label: 'Hạng hiện tại' },
+            { key: 'CardTypeUseExpect', label: 'Hạng dự kiến' },
+            { key: 'RankActionType', label: 'Biến động' },
+            { key: 'PointCardRank', label: 'Điểm kỳ', align: 'right' }
+          ],
+          rows: rankExpects.length > 0 ? rankExpects : ranks
+        });
+      }
+      return exportTable('xlsx', {
+        title: 'Danh sách Thẻ Hội viên Hyundai Me',
+        subtitle: `Tổng ${cards.length} thẻ hội viên`,
+        fileName: 'danh-sach-the-hoi-vien',
+        columns: [
+          { key: 'MemberNo', label: 'Mã HV' },
+          { key: 'CardNo', label: 'Số thẻ' },
+          { key: 'CardType', label: 'Hạng thẻ' },
+          { key: 'CustomerName', label: 'Khách hàng' },
+          { key: 'CustomerMobile', label: 'SĐT' },
+          { key: 'PlateNo', label: 'Biển số' },
+          { key: 'PointsInThePeriod', label: 'Điểm kỳ', align: 'right' },
+          { key: 'Balance', label: 'Số dư (VNĐ)', align: 'right' },
+          { key: 'DealerCode', label: 'Đại lý' },
+          { key: 'CardStatus', label: 'Trạng thái' }
+        ],
+        rows: cards
+      });
+    },
+    onExportPdf: () => {
+      if (tab === 'points') {
+        return exportTable('pdf', {
+          title: 'LỊCH SỬ BIẾN ĐỘNG ĐIỂM THƯỞNG',
+          subtitle: `Tổng ${points.length} giao dịch`,
+          fileName: 'lich-su-diem-fefo-loyalty',
+          columns: [
+            { key: 'AutoId', label: 'Mã GD' },
+            { key: 'DealPointType', label: 'Loại' },
+            { key: 'CardNo', label: 'Số thẻ' },
+            { key: 'CustomerName', label: 'Khách hàng' },
+            { key: 'PointChTotal', label: 'Điểm', align: 'right' },
+            { key: 'AmountStr', label: 'Tiền', align: 'right' }
+          ],
+          rows: points.map(r => ({ ...r, AmountStr: fmtVnd(r.AmountChTotal) }))
+        });
+      }
+      if (tab === 'benefits-used') {
+        return exportTable('pdf', {
+          title: 'LỊCH SỬ SỬ DỤNG ƯU ĐÃI HỘI VIÊN',
+          subtitle: `Tổng ${usedBenefits.length} lượt`,
+          fileName: 'uu-dai-da-dung-chiet-khau',
+          columns: [
+            { key: 'PrProgramCode', label: 'Mã CT' },
+            { key: 'PrProgramName', label: 'Chương trình' },
+            { key: 'CustomerName', label: 'Khách hàng' },
+            { key: 'QtyPrUsed', label: 'SL', align: 'right' },
+            { key: 'UsePrmDTime', label: 'Thời điểm' }
+          ],
+          rows: usedBenefits
+        });
+      }
+      if (tab === 'programs') {
+        return exportTable('pdf', {
+          title: 'CHƯƠNG TRÌNH ƯU ĐÃI LOYALTY',
+          subtitle: `Tổng ${benefits.length} chương trình`,
+          fileName: 'chuong-trinh-uu-dai-loyalty',
+          columns: [
+            { key: 'ProgramCode', label: 'Mã CT' },
+            { key: 'ProgramName', label: 'Tên chương trình' },
+            { key: 'CardType', label: 'Hạng' },
+            { key: 'ProgramType', label: 'Loại' },
+            { key: 'Point', label: 'Điểm', align: 'right' },
+            { key: 'DiscountRate', label: 'CK %', align: 'right' }
+          ],
+          rows: benefits
+        });
+      }
+      if (tab === 'ranks') {
+        return exportTable('pdf', {
+          title: 'XÉT HẠNG THẺ & DỰ BÁO KỲ TỚI',
+          subtitle: `Tổng ${rankExpects.length || ranks.length} bản ghi`,
+          fileName: 'hang-the-va-du-bao-nang-hang',
+          columns: rankExpects.length > 0
+            ? [
+                { key: 'MemberNo', label: 'Mã HV' },
+                { key: 'CardType', label: 'Hiện tại' },
+                { key: 'CardTypeUseExpect', label: 'Dự kiến' },
+                { key: 'RankActionType', label: 'Biến động' },
+                { key: 'PointCardRank', label: 'Điểm kỳ', align: 'right' }
+              ]
+            : [
+                { key: 'CardType', label: 'Mã hạng' },
+                { key: 'CardTypeName', label: 'Tên hạng' }
+              ],
+          rows: rankExpects.length > 0 ? rankExpects : ranks
+        });
+      }
+      return exportTable('pdf', {
+        title: 'DANH SÁCH THẺ HỘI VIÊN LOYALTY',
+        subtitle: `Tổng ${cards.length} thẻ hội viên`,
+        fileName: 'danh-sach-the-hoi-vien',
+        columns: [
+          { key: 'MemberNo', label: 'Mã HV' },
+          { key: 'CardNo', label: 'Số thẻ' },
+          { key: 'CardType', label: 'Hạng' },
+          { key: 'CustomerName', label: 'Khách hàng' },
+          { key: 'PlateNo', label: 'Biển số' },
+          { key: 'PointsInThePeriod', label: 'Điểm kỳ', align: 'right' },
+          { key: 'BalanceStr', label: 'Số dư', align: 'right' }
+        ],
+        rows: cards.map(r => ({ ...r, BalanceStr: fmtVnd(r.Balance) }))
+      });
+    }
+  }, [tab, cards, points, pointLots, usedBenefits, discounts, benefits, ranks, rankPolicies, rankExpects]);
 
   const createCard = async (e) => {
     e.preventDefault();
@@ -587,10 +769,6 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
           <h1>Quản lý Thẻ hội viên, Điểm thưởng &amp; Ưu đãi</h1>
           <div className="provenance">Phát hành thẻ · Tích/đổi điểm · Theo dõi điểm sắp hết hạn · Chính sách ưu đãi &amp; Xét hạng tự động</div>
         </div>
-        <div className="toolbar-group">
-          <a className="btn ghost sm" href="/api/v1/export/mobile.xlsx">Xuất Excel (.xlsx)</a>
-          <a className="btn ghost sm" href="/api/v1/export/mobile.pdf" target="_blank" rel="noreferrer">In / Tải PDF</a>
-        </div>
       </div>
 
       {flash && (
@@ -1007,7 +1185,7 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
       )}
 
       {pointModalCard && (
-        <div className="modal-bg" role="dialog" aria-modal="true" onClick={e => e.target === e.currentTarget && setPointModalCard(null)}>
+        <ModalBackdrop className="modal-bg" onClose={() => setPointModalCard(null)} ariaLabel={`Cộng điểm thẻ ${pointModalCard.CardNo}`}>
           <div className="modal" style={{ maxWidth: 460 }}>
             <div className="modal-head">
               <h3>Cộng điểm thẻ {pointModalCard.CardNo}</h3>
@@ -1025,11 +1203,11 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
               <button type="submit">Xác nhận cộng điểm</button>
             </form>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
 
       {redeemModalCard && (
-        <div className="modal-bg" role="dialog" aria-modal="true" onClick={e => e.target === e.currentTarget && setRedeemModalCard(null)}>
+        <ModalBackdrop className="modal-bg" onClose={() => setRedeemModalCard(null)} ariaLabel={`Tiêu điểm thẻ ${redeemModalCard.CardNo}`}>
           <div className="modal" style={{ maxWidth: 460 }}>
             <div className="modal-head">
               <h3>Tiêu điểm thẻ {redeemModalCard.CardNo}</h3>
@@ -1051,7 +1229,7 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
               <button type="submit">Xác nhận tiêu điểm</button>
             </form>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
 
       {renderDrawer()}

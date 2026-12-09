@@ -2,11 +2,12 @@
  * @fileoverview Màn hình Quản lý Xưởng Dịch vụ, Bảo dưỡng, Bảo hành & Đánh giá Dịch vụ.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { apiDelete, apiGet, apiPost, apiPut, callGateway, fmtNum, fmtVnd, stripHtmlErr } from '../api';
+import { apiDelete, apiGet, apiPost, apiPut, callGateway, exportTable, fmtNum, fmtVnd, stripHtmlErr } from '../api';
 import DataTable from '../components/DataTable';
 import DetailDrawer from '../components/DetailDrawer';
 import { Icon } from '../components/EnterprisePrimitives';
 import PickerModal from '../components/PickerModal';
+import { useVinaPageExport } from '../vinacore-ui/index.js';
 
 const RO_STEPS = ['Tiếp nhận (CRE)', 'Đang sửa (INGA)', 'Sửa xong (RPRD)', 'Kiểm tra (CEND)', 'Giao xe (FNS)', 'Đã thanh toán (PAID)'];
 
@@ -196,6 +197,280 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
     else if (tab === 'reviews') loadCsatReviews();
     else if (tab === 'voc') loadVocAndSupplements();
   }, [tab, globalSearch]);
+
+  useVinaPageExport({
+    title: tab === 'reminders'
+      ? 'Lịch sử & Nhắc bảo dưỡng'
+      : tab === 'warranty'
+        ? 'Bảo hành & Bảo hiểm'
+        : tab === 'reviews'
+          ? 'Đánh giá Dịch vụ CSAT'
+          : tab === 'serro-v1'
+            ? 'Báo giá & Tiến độ RO'
+            : tab === 'used-v1'
+              ? 'Khách hàng đã làm dịch vụ'
+              : tab === 'voc'
+                ? 'Phát sinh & Khiếu nại VOC'
+                : 'Lệnh sửa chữa Xưởng 3S (RO)',
+    onExportExcel: () => {
+      if (tab === 'reminders') {
+        return exportTable('xlsx', {
+          title: 'Danh sách Lịch sử & Nhắc Bảo dưỡng Định kỳ',
+          subtitle: `Tổng ${remData.length} xe đến hạn`,
+          fileName: 'nhac-bao-duong-dinh-ky',
+          columns: [
+            { key: 'ROID', label: 'ROID' },
+            { key: 'RONo', label: 'Số RO' },
+            { key: 'CustomerName', label: 'Khách hàng' },
+            { key: 'CustomerMobile', label: 'SĐT' },
+            { key: 'PlateNo', label: 'Biển số' },
+            { key: 'ModelName', label: 'Dòng xe' },
+            { key: 'ReminderMaintanceDate', label: 'Ngày nhắc BD' },
+            { key: 'DealerCode', label: 'Đại lý' }
+          ],
+          rows: remData
+        });
+      }
+      if (tab === 'warranty') {
+        return exportTable('xlsx', {
+          title: 'Danh sách Hồ sơ Bảo hành & Bồi thường Bảo hiểm',
+          subtitle: `Tổng ${warrantyClaims.length} hồ sơ`,
+          fileName: 'ho-so-bao-hanh-bao-hiem',
+          columns: [
+            { key: 'ClaimNo', label: 'Số hồ sơ' },
+            { key: 'RONo', label: 'Số RO' },
+            { key: 'ClaimType', label: 'Phân loại' },
+            { key: 'Status', label: 'Trạng thái' },
+            { key: 'CustomerName', label: 'Khách hàng' },
+            { key: 'PlateNo', label: 'Biển số' },
+            { key: 'ClaimAmount', label: 'Đề nghị (VNĐ)', align: 'right' },
+            { key: 'ApprovedAmount', label: 'Đã duyệt (VNĐ)', align: 'right' }
+          ],
+          rows: warrantyClaims
+        });
+      }
+      if (tab === 'reviews') {
+        return exportTable('xlsx', {
+          title: 'Danh sách Đánh giá Chất lượng Dịch vụ CSAT',
+          subtitle: `Tổng ${csatReviews.length} phiếu đánh giá`,
+          fileName: 'danh-gia-dich-vu-csat',
+          columns: [
+            { key: 'ReviewNo', label: 'Mã phiếu' },
+            { key: 'RONo', label: 'Số RO' },
+            { key: 'CustomerName', label: 'Khách hàng' },
+            { key: 'PlateNo', label: 'Biển số' },
+            { key: 'ModelName', label: 'Dòng xe' },
+            { key: 'Rating', label: 'Điểm CSAT', align: 'right' },
+            { key: 'ServiceSpeed', label: 'Tiến độ' },
+            { key: 'DealerCode', label: 'Đại lý' }
+          ],
+          rows: csatReviews
+        });
+      }
+      if (tab === 'serro-v1') {
+        return exportTable('xlsx', {
+          title: 'Báo giá & Tiến độ Lệnh sửa chữa RO',
+          subtitle: `Tổng ${roSvcData.length} lệnh RO`,
+          fileName: 'bao-gia-tien-do-ro',
+          columns: [
+            { key: 'RONo', label: 'Số báo giá' },
+            { key: 'StatusName', label: 'Trạng thái' },
+            { key: 'CustomerName', label: 'Khách hàng' },
+            { key: 'PlateNo', label: 'Biển số' },
+            { key: 'ModelName', label: 'Dòng xe' },
+            { key: 'KM', label: 'Số KM', align: 'right' },
+            { key: 'CusRequest', label: 'Yêu cầu' },
+            { key: 'Creator', label: 'Cố vấn' }
+          ],
+          rows: roSvcData
+        });
+      }
+      if (tab === 'used-v1') {
+        return exportTable('xlsx', {
+          title: 'Danh sách Khách hàng Đã hoàn tất Dịch vụ',
+          subtitle: `Tổng ${usedSvcData.length} lượt khách hàng`,
+          fileName: 'khach-hang-da-lam-dich-vu',
+          columns: [
+            { key: 'ROID', label: 'ROID' },
+            { key: 'RONo', label: 'Số RO' },
+            { key: 'CustomerName', label: 'Khách hàng' },
+            { key: 'CustomerMobile', label: 'SĐT' },
+            { key: 'PlateNo', label: 'Biển số' },
+            { key: 'ModelName', label: 'Dòng xe' },
+            { key: 'ActualDeliveryDate', label: 'Ngày giao xe' },
+            { key: 'DealerCode', label: 'Đại lý' }
+          ],
+          rows: usedSvcData
+        });
+      }
+      if (tab === 'voc') {
+        const rows = vocTickets.length > 0 ? vocTickets : supplements;
+        const cols = vocTickets.length > 0
+          ? [
+              { key: 'TicketNo', label: 'Mã VOC' },
+              { key: 'RONo', label: 'Số RO' },
+              { key: 'CustomerName', label: 'Khách hàng' },
+              { key: 'Rating', label: 'Sao', align: 'right' },
+              { key: 'SlaDueAt', label: 'Hạn SLA 4h' },
+              { key: 'Status', label: 'Trạng thái' }
+            ]
+          : [
+              { key: 'SupplementNo', label: 'Số phiếu' },
+              { key: 'RONo', label: 'Số RO' },
+              { key: 'Description', label: 'Nội dung phát sinh' },
+              { key: 'Amount', label: 'Số tiền (VNĐ)', align: 'right' },
+              { key: 'ApprovalStatus', label: 'Trạng thái' }
+            ];
+        return exportTable('xlsx', {
+          title: 'Phát sinh Báo giá & Khiếu nại VOC SLA 4h',
+          subtitle: `VOC: ${vocTickets.length} · Phát sinh: ${supplements.length}`,
+          fileName: 'phat-sinh-bao-gia-va-voc',
+          columns: cols,
+          rows
+        });
+      }
+      return exportTable('xlsx', {
+        title: 'Danh sách Lệnh sửa chữa Xưởng 3S (RO)',
+        subtitle: `Tổng ${ros.length} lệnh sửa chữa`,
+        fileName: 'lenh-sua-chua-ro',
+        columns: [
+          { key: 'ROID', label: 'ROID' },
+          { key: 'RONo', label: 'Số RO' },
+          { key: 'StatusName', label: 'Trạng thái' },
+          { key: 'CustomerName', label: 'Khách hàng' },
+          { key: 'PlateNo', label: 'Biển số' },
+          { key: 'ModelCode', label: 'Dòng xe' },
+          { key: 'DealerCode', label: 'Đại lý' },
+          { key: 'ReminderMaintanceDate', label: 'Ngày nhắc BD' },
+          { key: 'CustomerFee', label: 'Phí KH (sau VAT)', align: 'right' }
+        ],
+        rows: ros
+      });
+    },
+    onExportPdf: () => {
+      if (tab === 'reminders') {
+        return exportTable('pdf', {
+          title: 'LỊCH SỬ & NHẮC BẢO DƯỠNG ĐỊNH KỲ',
+          subtitle: `Tổng ${remData.length} xe đến hạn`,
+          fileName: 'nhac-bao-duong-dinh-ky',
+          columns: [
+            { key: 'RONo', label: 'Số RO' },
+            { key: 'CustomerName', label: 'Khách hàng' },
+            { key: 'CustomerMobile', label: 'SĐT' },
+            { key: 'PlateNo', label: 'Biển số' },
+            { key: 'ModelName', label: 'Dòng xe' },
+            { key: 'ReminderMaintanceDate', label: 'Ngày nhắc' }
+          ],
+          rows: remData
+        });
+      }
+      if (tab === 'warranty') {
+        return exportTable('pdf', {
+          title: 'HỒ SƠ BẢO HÀNH & BỒI THƯỜNG BẢO HIỂM',
+          subtitle: `Tổng ${warrantyClaims.length} hồ sơ`,
+          fileName: 'ho-so-bao-hanh-bao-hiem',
+          columns: [
+            { key: 'ClaimNo', label: 'Số HS' },
+            { key: 'RONo', label: 'Số RO' },
+            { key: 'ClaimType', label: 'Loại' },
+            { key: 'Status', label: 'Trạng thái' },
+            { key: 'CustomerName', label: 'Khách hàng' },
+            { key: 'ApprovedStr', label: 'Đã duyệt', align: 'right' }
+          ],
+          rows: warrantyClaims.map(r => ({ ...r, ApprovedStr: fmtVnd(r.ApprovedAmount) }))
+        });
+      }
+      if (tab === 'reviews') {
+        return exportTable('pdf', {
+          title: 'ĐÁNH GIÁ CHẤT LƯỢNG DỊCH VỤ (CSAT)',
+          subtitle: `Tổng ${csatReviews.length} đánh giá`,
+          fileName: 'danh-gia-dich-vu-csat',
+          columns: [
+            { key: 'ReviewNo', label: 'Mã phiếu' },
+            { key: 'RONo', label: 'Số RO' },
+            { key: 'CustomerName', label: 'Khách hàng' },
+            { key: 'PlateNo', label: 'Biển số' },
+            { key: 'Rating', label: 'Điểm', align: 'right' },
+            { key: 'ServiceSpeed', label: 'Tiến độ' }
+          ],
+          rows: csatReviews
+        });
+      }
+      if (tab === 'serro-v1') {
+        return exportTable('pdf', {
+          title: 'BÁO GIÁ & TIẾN ĐỘ LỆNH SỬA CHỮA RO',
+          subtitle: `Tổng ${roSvcData.length} lệnh RO`,
+          fileName: 'bao-gia-tien-do-ro',
+          columns: [
+            { key: 'RONo', label: 'Số BG' },
+            { key: 'StatusName', label: 'Trạng thái' },
+            { key: 'CustomerName', label: 'Khách hàng' },
+            { key: 'PlateNo', label: 'Biển số' },
+            { key: 'ModelName', label: 'Dòng xe' },
+            { key: 'Creator', label: 'Cố vấn' }
+          ],
+          rows: roSvcData
+        });
+      }
+      if (tab === 'used-v1') {
+        return exportTable('pdf', {
+          title: 'KHÁCH HÀNG ĐÃ HOÀN TẤT DỊCH VỤ',
+          subtitle: `Tổng ${usedSvcData.length} lượt`,
+          fileName: 'khach-hang-da-lam-dich-vu',
+          columns: [
+            { key: 'RONo', label: 'Số RO' },
+            { key: 'CustomerName', label: 'Khách hàng' },
+            { key: 'CustomerMobile', label: 'SĐT' },
+            { key: 'PlateNo', label: 'Biển số' },
+            { key: 'ModelName', label: 'Dòng xe' },
+            { key: 'ActualDeliveryDate', label: 'Ngày giao xe' }
+          ],
+          rows: usedSvcData
+        });
+      }
+      if (tab === 'voc') {
+        const rows = vocTickets.length > 0 ? vocTickets : supplements;
+        const cols = vocTickets.length > 0
+          ? [
+              { key: 'TicketNo', label: 'Mã VOC' },
+              { key: 'RONo', label: 'Số RO' },
+              { key: 'CustomerName', label: 'Khách hàng' },
+              { key: 'Rating', label: 'Sao', align: 'right' },
+              { key: 'SlaDueAt', label: 'Hạn SLA' },
+              { key: 'Status', label: 'Trạng thái' }
+            ]
+          : [
+              { key: 'SupplementNo', label: 'Số phiếu' },
+              { key: 'RONo', label: 'Số RO' },
+              { key: 'Description', label: 'Nội dung' },
+              { key: 'Amount', label: 'Số tiền', align: 'right' },
+              { key: 'ApprovalStatus', label: 'Trạng thái' }
+            ];
+        return exportTable('pdf', {
+          title: 'PHÁT SINH BÁO GIÁ & KHIẾU NẠI VOC',
+          subtitle: `VOC: ${vocTickets.length} · Phát sinh: ${supplements.length}`,
+          fileName: 'phat-sinh-bao-gia-va-voc',
+          columns: cols,
+          rows
+        });
+      }
+      return exportTable('pdf', {
+        title: 'DANH SÁCH LỆNH SỬA CHỮA XƯỞNG 3S (RO)',
+        subtitle: `Tổng ${ros.length} lệnh RO`,
+        fileName: 'lenh-sua-chua-ro',
+        columns: [
+          { key: 'RONo', label: 'Số RO' },
+          { key: 'StatusName', label: 'Trạng thái' },
+          { key: 'CustomerName', label: 'Khách hàng' },
+          { key: 'PlateNo', label: 'Biển số' },
+          { key: 'ModelCode', label: 'Dòng xe' },
+          { key: 'DealerCode', label: 'Đại lý' },
+          { key: 'FeeStr', label: 'Phí KH', align: 'right' }
+        ],
+        rows: ros.map(r => ({ ...r, FeeStr: fmtVnd(r.CustomerFee ?? r.Fee ?? 0) }))
+      });
+    }
+  }, [tab, ros, remData, warrantyClaims, csatReviews, roSvcData, usedSvcData, vocTickets, supplements]);
 
   const createRo = async (e) => {
     e.preventDefault();
@@ -658,10 +933,6 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
         <div>
           <h1>Quản lý Xưởng Dịch vụ &amp; Bảo dưỡng</h1>
           <div className="provenance">Điều phối lệnh sửa chữa (RO) · Nhắc bảo dưỡng định kỳ · Bảo hành bảo hiểm · Đánh giá chất lượng dịch vụ</div>
-        </div>
-        <div className="toolbar-group">
-          <a className="btn ghost sm" href="/api/v1/export/mobile.xlsx">Xuất Excel (.xlsx)</a>
-          <a className="btn ghost sm" href="/api/v1/export/mobile.pdf" target="_blank" rel="noreferrer">In / Tải PDF</a>
         </div>
       </div>
 

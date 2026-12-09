@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ModalBackdrop } from './BackdropOverlay';
 
 /**
  * Popup Picker Modal dùng chung cho chọn mã khóa ngoại (Đại lý, Model, Khách hàng/Xe, CVDV, Hạng thẻ, Hội viên giới thiệu).
@@ -17,7 +18,7 @@ export default function PickerModal({ open, title, rows = [], columns = [], onPi
   if (!open) return null;
 
   return (
-    <div className="modal-bg top" role="dialog" aria-modal="true" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+    <ModalBackdrop className="modal-bg top" onClose={onClose} ariaLabel={title}>
       <div className="modal">
         <div className="modal-head">
           <h3>{title}</h3>
@@ -77,6 +78,6 @@ export default function PickerModal({ open, title, rows = [], columns = [], onPi
           )}
         </div>
       </div>
-    </div>
+    </ModalBackdrop>
   );
 }

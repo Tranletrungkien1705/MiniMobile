@@ -2,10 +2,11 @@
  * @fileoverview Mobile Platform Enterprise: Field Gateway, Device MDM, Offline Sync Conflicts, App Rollout & Crash Telemetry, Dealer Mobile KPI Console.
  */
 import React, { useEffect, useState } from 'react';
-import { apiDelete, apiGet, apiPost, apiPut, fmtNum, fmtVnd } from '../api';
+import { apiDelete, apiGet, apiPost, apiPut, exportTable, fmtNum, fmtVnd } from '../api';
 import DataTable from '../components/DataTable';
 import DetailDrawer from '../components/DetailDrawer';
 import { EnterpriseBarChart } from '../components/EnterprisePrimitives';
+import { useVinaPageExport } from '../vinacore-ui/index.js';
 
 export default function MobilePlatformPage({ activeTab, onTabChange }) {
   const [tab, setLocalTab] = useState(activeTab || 'gateway');
@@ -63,6 +64,183 @@ export default function MobilePlatformPage({ activeTab, onTabChange }) {
   };
 
   useEffect(() => { loadTab(tab); }, [tab]);
+
+  useVinaPageExport({
+    title: tab === 'devices'
+      ? 'Device MDM & Outbox'
+      : tab === 'sync'
+        ? 'Offline Sync Conflict Queue'
+        : tab === 'releases'
+          ? 'App Rollout & Crash Telemetry'
+          : tab === 'dealer-kpi'
+            ? 'Dealer Mobile KPI Console'
+            : 'Field Mobile API Gateway',
+    onExportExcel: () => {
+      if (tab === 'devices') {
+        return exportTable('xlsx', {
+          title: 'Danh bạ Thiết bị MDM & Push Tokens',
+          subtitle: `${devData.activeCount} thiết bị Active · Outbox: ${outboxItems.length}`,
+          fileName: 'thiet-bi-mdm-va-outbox',
+          columns: [
+            { key: 'DeviceId', label: 'Device ID' },
+            { key: 'Platform', label: 'HĐH' },
+            { key: 'DeviceModel', label: 'Thiết bị' },
+            { key: 'UserCode', label: 'Người dùng' },
+            { key: 'DealerCode', label: 'Đại lý' },
+            { key: 'AppVersion', label: 'Phiên bản' },
+            { key: 'MdmStatus', label: 'MDM' },
+            { key: 'LastSeenAt', label: 'Hoạt động cuối' }
+          ],
+          rows: devData.items || []
+        });
+      }
+      if (tab === 'sync') {
+        return exportTable('xlsx', {
+          title: 'Hàng đợi Xung đột Đồng bộ Ngoại tuyến (Offline Sync Queue)',
+          subtitle: `Tổng ${syncData.items?.length || 0} bản ghi · Đang mở: ${syncData.openCount || 0}`,
+          fileName: 'hang-doi-xung-dot-offline-sync',
+          columns: [
+            { key: 'ConflictCode', label: 'Mã XĐ' },
+            { key: 'EntityName', label: 'Bảng dữ liệu' },
+            { key: 'RecordKey', label: 'Khóa bản ghi' },
+            { key: 'DeviceId', label: 'Thiết bị' },
+            { key: 'DealerCode', label: 'Đại lý' },
+            { key: 'ConflictStatus', label: 'Trạng thái' }
+          ],
+          rows: syncData.items || []
+        });
+      }
+      if (tab === 'releases') {
+        return exportTable('xlsx', {
+          title: 'Quản trị Phát hành App & Telemetry',
+          subtitle: `Crash-Free: ${ts.crashFreePct || 99.6}% · Releases: ${releases.length}`,
+          fileName: 'app-rollout-va-telemetry',
+          columns: [
+            { key: 'Platform', label: 'HĐH' },
+            { key: 'VersionName', label: 'Version' },
+            { key: 'BuildNumber', label: 'Build #', align: 'right' },
+            { key: 'RolloutPercent', label: 'Rollout %', align: 'right' },
+            { key: 'ReleaseStage', label: 'Giai đoạn' },
+            { key: 'ReleaseNotes', label: 'Ghi chú' }
+          ],
+          rows: releases
+        });
+      }
+      if (tab === 'dealer-kpi') {
+        return exportTable('xlsx', {
+          title: 'Bảng điều hành KPI Mobile theo Đại lý 3S',
+          subtitle: `Tổng ${dealerKpis.length} đại lý`,
+          fileName: 'dealer-mobile-kpi-console',
+          columns: [
+            { key: 'DealerCode', label: 'Mã ĐL' },
+            { key: 'DealerName', label: 'Đại lý 3S' },
+            { key: 'ActiveDevices', label: 'Thiết bị Active', align: 'right' },
+            { key: 'MobileBookings', label: 'Lịch hẹn', align: 'right' },
+            { key: 'ShowUpPct', label: 'Show-up %', align: 'right' },
+            { key: 'RepairOrders', label: 'Số RO', align: 'right' },
+            { key: 'RoRevenueVnd', label: 'Doanh thu RO (VNĐ)', align: 'right' },
+            { key: 'AvgCsat', label: 'CSAT', align: 'right' }
+          ],
+          rows: dealerKpis
+        });
+      }
+      return exportTable('xlsx', {
+        title: 'Nhật ký Truy vết Field Mobile API Gateway',
+        subtitle: `Tổng giao dịch: ${gs.totalCalls || gwData.items?.length || 0}`,
+        fileName: 'field-mobile-api-gateway',
+        columns: [
+          { key: 'TraceId', label: 'Trace ID' },
+          { key: 'Endpoint', label: 'Endpoint' },
+          { key: 'DealerCode', label: 'Đại lý' },
+          { key: 'DeviceId', label: 'Thiết bị' },
+          { key: 'HttpStatus', label: 'HTTP', align: 'right' },
+          { key: 'LatencyMs', label: 'Độ trễ (ms)', align: 'right' },
+          { key: 'PayloadSummary', label: 'Nội dung' },
+          { key: 'CalledAt', label: 'Thời điểm' }
+        ],
+        rows: gwData.items || []
+      });
+    },
+    onExportPdf: () => {
+      if (tab === 'devices') {
+        return exportTable('pdf', {
+          title: 'DANH BẠ THIẾT BỊ MDM & OUTBOX',
+          subtitle: `Active: ${devData.activeCount} · Outbox: ${outboxItems.length}`,
+          fileName: 'thiet-bi-mdm-va-outbox',
+          columns: [
+            { key: 'DeviceId', label: 'Device ID' },
+            { key: 'Platform', label: 'HĐH' },
+            { key: 'DeviceModel', label: 'Thiết bị' },
+            { key: 'DealerCode', label: 'Đại lý' },
+            { key: 'AppVersion', label: 'Ver' },
+            { key: 'MdmStatus', label: 'MDM' }
+          ],
+          rows: devData.items || []
+        });
+      }
+      if (tab === 'sync') {
+        return exportTable('pdf', {
+          title: 'HÀNG ĐỢI XUNG ĐỘT ĐỒNG BỘ OFFLINE',
+          subtitle: `Đang mở: ${syncData.openCount || 0}`,
+          fileName: 'hang-doi-xung-dot-offline-sync',
+          columns: [
+            { key: 'ConflictCode', label: 'Mã XĐ' },
+            { key: 'EntityName', label: 'Bảng' },
+            { key: 'RecordKey', label: 'Khóa bản ghi' },
+            { key: 'DeviceId', label: 'Thiết bị' },
+            { key: 'ConflictStatus', label: 'Trạng thái' }
+          ],
+          rows: syncData.items || []
+        });
+      }
+      if (tab === 'releases') {
+        return exportTable('pdf', {
+          title: 'PHÁT HÀNH ỨNG DỤNG & TELEMETRY CRASH',
+          subtitle: `Crash-Free: ${ts.crashFreePct || 99.6}% · Releases: ${releases.length}`,
+          fileName: 'app-rollout-va-telemetry',
+          columns: [
+            { key: 'Platform', label: 'HĐH' },
+            { key: 'VersionName', label: 'Version' },
+            { key: 'RolloutPercent', label: 'Rollout %', align: 'right' },
+            { key: 'ReleaseStage', label: 'Giai đoạn' },
+            { key: 'ReleaseNotes', label: 'Ghi chú' }
+          ],
+          rows: releases
+        });
+      }
+      if (tab === 'dealer-kpi') {
+        return exportTable('pdf', {
+          title: 'DEALER MOBILE KPI CONSOLE',
+          subtitle: `Tổng ${dealerKpis.length} đại lý 3S`,
+          fileName: 'dealer-mobile-kpi-console',
+          columns: [
+            { key: 'DealerCode', label: 'Mã ĐL' },
+            { key: 'DealerName', label: 'Đại lý 3S' },
+            { key: 'ActiveDevices', label: 'MDM', align: 'right' },
+            { key: 'MobileBookings', label: 'Hẹn', align: 'right' },
+            { key: 'RepairOrders', label: 'RO', align: 'right' },
+            { key: 'RoRevenueStr', label: 'Doanh thu RO', align: 'right' },
+            { key: 'AvgCsat', label: 'CSAT', align: 'right' }
+          ],
+          rows: dealerKpis.map(d => ({ ...d, RoRevenueStr: fmtVnd(d.RoRevenueVnd) }))
+        });
+      }
+      return exportTable('pdf', {
+        title: 'NHẬT KÝ FIELD MOBILE API GATEWAY',
+        subtitle: `Tổng giao dịch: ${gs.totalCalls || gwData.items?.length || 0}`,
+        fileName: 'field-mobile-api-gateway',
+        columns: [
+          { key: 'TraceId', label: 'Trace ID' },
+          { key: 'Endpoint', label: 'Endpoint' },
+          { key: 'DealerCode', label: 'Đại lý' },
+          { key: 'HttpStatus', label: 'HTTP', align: 'right' },
+          { key: 'LatencyMs', label: 'Latency (ms)', align: 'right' },
+          { key: 'CalledAt', label: 'Thời điểm' }
+        ],
+        rows: gwData.items || []
+      });
+    }
+  }, [tab, gwData, devData, outboxItems, syncData, releases, telemetry, dealerKpis]);
 
   const submitCheckin = async (e) => {
     e.preventDefault();
@@ -160,10 +338,6 @@ export default function MobilePlatformPage({ activeTab, onTabChange }) {
         <div>
           <h1>Nền tảng Di động Hyundai Me · Mobile Platform</h1>
           <div className="provenance">Field Gateway Telemetry · Device MDM &amp; Push Outbox · Offline Sync Queue · App Rollout &amp; Crash · Dealer KPI Console</div>
-        </div>
-        <div className="toolbar-group">
-          <a className="btn ghost sm" href="/api/v1/export/mobile.xlsx">Xuất Excel (.xlsx)</a>
-          <a className="btn ghost sm" href="/api/v1/export/mobile.pdf" target="_blank" rel="noreferrer">In / Tải PDF</a>
         </div>
       </div>
 

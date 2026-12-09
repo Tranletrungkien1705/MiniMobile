@@ -2,11 +2,12 @@
  * @fileoverview Màn hình Quản lý Đặt hẹn Dịch vụ cho Hyundai Me · Mobile Ops.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { apiDelete, apiGet, apiPost, apiPut, callGateway, stripHtmlErr } from '../api';
+import { apiDelete, apiGet, apiPost, apiPut, callGateway, exportTable, stripHtmlErr } from '../api';
 import DataTable from '../components/DataTable';
 import DetailDrawer from '../components/DetailDrawer';
 import { Icon } from '../components/EnterprisePrimitives';
 import PickerModal from '../components/PickerModal';
+import { useVinaPageExport } from '../vinacore-ui/index.js';
 
 const EMPTY_FORM = {
   strCustomerName: '',
@@ -67,6 +68,49 @@ export default function AppointmentsPage({ pickers, globalSearch, onNavigate }) 
   };
 
   useEffect(() => { loadList(); }, [statusFilter, globalSearch]);
+
+  useVinaPageExport({
+    title: 'Đặt hẹn Dịch vụ Khách hàng',
+    onExportExcel: () => exportTable('xlsx', {
+      title: 'Danh sách Lịch hẹn Dịch vụ Khách hàng',
+      subtitle: `Tổng ${items.length} lịch hẹn`,
+      fileName: 'dat-hen-dich-vu-minimobile',
+      columns: [
+        { key: 'AppNo', label: 'Số phiếu' },
+        { key: 'AppStatusLabel', label: 'Trạng thái' },
+        { key: 'CustomerName', label: 'Khách hàng' },
+        { key: 'CustomerMobile', label: 'SĐT' },
+        { key: 'PlateNo', label: 'Biển số' },
+        { key: 'ModelCode', label: 'Dòng xe' },
+        { key: 'AppDateTime', label: 'Ngày hẹn' },
+        { key: 'AppTime', label: 'Giờ' },
+        { key: 'DealerCode', label: 'Đại lý' },
+        { key: 'CusRequest', label: 'Yêu cầu dịch vụ' }
+      ],
+      rows: items.map(r => ({
+        ...r,
+        AppStatusLabel: r.AppStatus === '3' ? 'Đã vào RO' : r.AppStatus === '2' ? 'Đã xác nhận' : r.AppStatus === '1' ? 'Chờ xác nhận' : 'Đã hủy'
+      }))
+    }),
+    onExportPdf: () => exportTable('pdf', {
+      title: 'DANH SÁCH ĐẶT HẸN DỊCH VỤ KHÁCH HÀNG',
+      subtitle: `Tổng ${items.length} phiếu hẹn`,
+      fileName: 'dat-hen-dich-vu-minimobile',
+      columns: [
+        { key: 'AppNo', label: 'Số phiếu' },
+        { key: 'CustomerName', label: 'Khách hàng' },
+        { key: 'PlateNo', label: 'Biển số' },
+        { key: 'ModelCode', label: 'Dòng xe' },
+        { key: 'AppDateTime', label: 'Ngày hẹn' },
+        { key: 'DealerCode', label: 'Đại lý' },
+        { key: 'AppStatusLabel', label: 'Trạng thái' }
+      ],
+      rows: items.map(r => ({
+        ...r,
+        AppStatusLabel: r.AppStatus === '3' ? 'Đã vào RO' : r.AppStatus === '2' ? 'Đã xác nhận' : r.AppStatus === '1' ? 'Chờ xác nhận' : 'Đã hủy'
+      }))
+    })
+  }, [items]);
 
   const submitForm = async (e) => {
     e.preventDefault();
@@ -284,8 +328,6 @@ export default function AppointmentsPage({ pickers, globalSearch, onNavigate }) 
           <div className="provenance">Tiếp nhận lịch hẹn khách hàng · Xác nhận lịch hẹn · Phân công cố vấn dịch vụ &amp; Chuyển sang xưởng RO</div>
         </div>
         <div className="toolbar-group">
-          <a className="btn ghost sm" href="/api/v1/export/mobile.xlsx">Xuất Excel (.xlsx)</a>
-          <a className="btn ghost sm" href="/api/v1/export/mobile.pdf" target="_blank" rel="noreferrer">In / Tải PDF</a>
           <button type="button" className="ghost sm" onClick={() => setShowConfirmedPanel(v => !v)}>
             {showConfirmedPanel ? 'Ẩn tra cứu lịch đã xác nhận' : 'Tra cứu lịch hẹn đã xác nhận'}
           </button>

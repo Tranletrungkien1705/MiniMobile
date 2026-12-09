@@ -2,7 +2,6 @@
  * @fileoverview Bảng dữ liệu phân trang chuẩn 15/25/50 dùng chung với hỗ trợ click-to-detail, Export Excel/PDF và bàn phím.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { exportTable } from '../api';
 
 export default function DataTable({
   rows = [],
@@ -11,13 +10,10 @@ export default function DataTable({
   emptyText = 'Không có dữ liệu phù hợp.',
   renderActions = null,
   onRowClick = null,
-  rowCue = 'Chi tiết →',
-  exportTitle = '',
-  exportable = true
+  rowCue = 'Chi tiết →'
 }) {
   const [page, setPage] = useState(1);
   const [size, setSize] = useState([15, 25, 50].includes(initialPageSize) ? initialPageSize : 15);
-  const [exporting, setExporting] = useState(false);
 
   const totalPages = Math.max(1, Math.ceil(rows.length / size));
 
@@ -49,34 +45,8 @@ export default function DataTable({
     }
   };
 
-  const handleExport = async (fmt) => {
-    if (exporting || !rows.length) return;
-    setExporting(true);
-    try {
-      await exportTable(fmt, {
-        title: exportTitle || 'Dữ liệu Bảng MiniMobile',
-        subtitle: `Tổng số ${rows.length} bản ghi`,
-        fileName: 'MiniMobile-BangDuLieu',
-        columns,
-        rows
-      });
-    } finally {
-      setExporting(false);
-    }
-  };
-
   return (
     <div>
-      {exportable && columns.length > 0 && (
-        <div className="toolbar" style={{ marginBottom: 8, justifyContent: 'flex-end', gap: 6 }}>
-          <button type="button" className="ghost xs" disabled={exporting} onClick={() => handleExport('xlsx')}>
-            Xuất Excel (.xlsx)
-          </button>
-          <button type="button" className="ghost xs" disabled={exporting} onClick={() => handleExport('pdf')}>
-            In / Tải PDF
-          </button>
-        </div>
-      )}
       <div className="table-wrap">
         <table>
           <thead>

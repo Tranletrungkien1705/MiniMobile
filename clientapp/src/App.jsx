@@ -1,11 +1,11 @@
 /**
- * @fileoverview Khung ứng dụng chính 2 cấp cho Hyundai Me · Trung tâm Điều hành Dịch vụ & Hội viên.
+ * @fileoverview Khung ứng dụng chính thống nhất (1 sidebar collapsible + Mobile Slide-Over Drawer + topbar Export) cho Hyundai Me · MiniMobile.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { apiGet, getSsoToken } from './api';
+import { apiGet, authLogout, getAuthSession } from './api';
+import { ModalBackdrop } from './components/BackdropOverlay';
 import { CommandPalette, Icon } from './components/EnterprisePrimitives';
-import { VinaCopilotDrawer } from './vinacore-ui/components/VinaCopilotDrawer.jsx';
-import { VinaConsentCheckbox, submitVinaConsent } from './vinacore-ui/components/VinaConsentCheckbox.jsx';
+import { useVinaPageExportContext, VinaCopilotDrawer, VinaPageExportProvider } from './vinacore-ui/index.js';
 import DashboardPage from './pages/DashboardPage';
 import AppointmentsPage from './pages/AppointmentsPage';
 import MembershipRegisterPage from './pages/MembershipRegisterPage';
@@ -22,7 +22,6 @@ const MODULES = [
   {
     id: 'ops',
     label: 'Vận hành',
-    shortLabel: 'Vận hành',
     icon: 'dashboard',
     items: [
       { route: 'dashboard', page: 'dashboard', subTab: '', icon: 'dashboard', label: 'Tổng quan điều hành' },
@@ -34,7 +33,6 @@ const MODULES = [
   {
     id: 'service',
     label: 'Dịch vụ 3S',
-    shortLabel: 'Dịch vụ',
     icon: 'wrench',
     items: [
       { route: 'service-ops:ro-crud', page: 'service-ops', subTab: 'ro-crud', icon: 'wrench', label: 'Lệnh sửa chữa RO' },
@@ -50,7 +48,6 @@ const MODULES = [
   {
     id: 'loyalty',
     label: 'Loyalty & Push',
-    shortLabel: 'Loyalty',
     icon: 'award',
     items: [
       { route: 'loyalty:cards', page: 'loyalty', subTab: 'cards', icon: 'award', label: 'Thẻ hội viên' },
@@ -64,7 +61,6 @@ const MODULES = [
   {
     id: 'sales',
     label: 'Showroom',
-    shortLabel: 'Showroom',
     icon: 'car',
     items: [
       { route: 'sales-reports:deals', page: 'sales-reports', subTab: 'deals', icon: 'order', label: 'Hợp đồng bán xe' },
@@ -81,7 +77,6 @@ const MODULES = [
   {
     id: 'mobile',
     label: 'Mobile Platform',
-    shortLabel: 'Platform',
     icon: 'qr',
     items: [
       { route: 'mobile:gateway', page: 'mobile-platform', subTab: 'gateway', icon: 'qr', label: 'Field Mobile API Gateway' },
@@ -94,7 +89,6 @@ const MODULES = [
   {
     id: 'admin',
     label: 'Master & HT',
-    shortLabel: 'Hệ thống',
     icon: 'settings',
     items: [
       { route: 'masters:dealers', page: 'masters-push', subTab: 'dealers', icon: 'layers', label: 'Master: Đại lý 3S & Xưởng' },
@@ -154,11 +148,7 @@ function resolveRoute(target) {
   );
 }
 
-/**
- * Component gốc điều phối khung giao diện 2 cấp, định tuyến SPA, phiên SSO và tìm nhanh Ctrl+K.
- * @returns {JSX.Element}
- */
-export default function App() {
+function AppInner() {
   const [activeRoute, setActiveRoute] = useState('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -168,16 +158,13 @@ export default function App() {
   const [pickers, setPickers] = useState({
     dealers: [], models: [], customers: [], cardTypes: [], programs: [], cvdvs: []
   });
-  const [ssoUser, setSsoUser] = useState(null);
-  const [consentOpen, setConsentOpen] = useState(false);
-  const [cName, setCName] = useState('Khách hàng Hyundai Me');
-  const [cEmail, setCEmail] = useState('cskh@hyundaime.vn');
-  const [cTier1, setCTier1] = useState(false);
-  const [cTier2, setCTier2] = useState(true);
-  const [cBusy, setCBusy] = useState(false);
-  const [consentNotice, setConsentNotice] = useState('');
-
+  const [session, setSession] = useState({ authenticated: false, name: null, email: null, tenant: null, roles: [], ssoAuthority: 'https://minisso.onrender.com' });
+  const [ssoError, setSsoError] = useState('');
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportErr, setExportErr] = useState('');
   const [pickerErr, setPickerErr] = useState('');
+  const pageExport = useVinaPageExportContext();
 
   const loadPickers = async () => {
     try {
@@ -189,11 +176,24 @@ export default function App() {
     }
   };
 
+  const refreshSession = async () => {
+    try {
+      const s = await getAuthSession();
+      setSession(s);
+    } catch {}
+  };
+
   useEffect(() => {
-    loadPickers();
-    if (getSsoToken()) {
-      apiGet('/api/me', true).then(setSsoUser).catch(() => setSsoUser(null));
+    const params = new URLSearchParams(window.location.search);
+    const err = params.get('sso_error');
+    if (err) {
+      setSsoError(`Đăng nhập MiniSSO không thành công (${err}). Vui lòng thử lại.`);
+      params.delete('sso_error');
+      const next = params.toString();
+      window.history.replaceState({}, '', `${window.location.pathname}${next ? `?${next}` : ''}`);
     }
+    loadPickers();
+    refreshSession();
   }, []);
 
   useEffect(() => {
@@ -224,19 +224,6 @@ export default function App() {
     loadPickers();
   };
 
-  const selectModule = (moduleId) => {
-    if (moduleId === currentModule.id) {
-      setMobileDrawerOpen(false);
-      return;
-    }
-    const mod = MODULES.find(m => m.id === moduleId);
-    if (mod && mod.items.length > 0) {
-      setActiveRoute(mod.items[0].route);
-      setSidebarFilter('');
-      setMobileDrawerOpen(false);
-    }
-  };
-
   const visibleTiers = useMemo(() => {
     const k = sidebarFilter.trim().toLowerCase();
     return SIDEBAR_TIERS.map(tier => {
@@ -258,8 +245,41 @@ export default function App() {
     { path: 'showroom:fees', label: 'Dự toán giá lăn bánh & Xem ảnh 360°', group: 'Tác vụ nhanh' }
   ], []);
 
+  const handleTopExport = async (kind) => {
+    const handler = kind === 'xlsx' ? pageExport?.onExportExcel : pageExport?.onExportPdf;
+    if (!handler) {
+      setExportErr('Màn hình hiện tại chưa nạp xong dữ liệu để xuất.');
+      return;
+    }
+    setExportBusy(true);
+    setExportErr('');
+    try {
+      await handler();
+    } catch (e) {
+      setExportErr(e?.message || 'Xuất dữ liệu thất bại.');
+    } finally {
+      setExportBusy(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      const res = await authLogout();
+      if (res?.ssoLogoutUrl) {
+        window.location.href = res.ssoLogoutUrl;
+        return;
+      }
+    } catch {}
+    setSession({ authenticated: false, name: null, email: null, tenant: null, roles: [], ssoAuthority: session?.ssoAuthority || 'https://minisso.onrender.com' });
+  };
+
   const page = currentItem.page;
   const subTab = currentItem.subTab;
+  const ssoAuthority = (session?.ssoAuthority || 'https://minisso.onrender.com').replace(/\/$/, '');
+  const returnTo = typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : '/';
+  const ssoLoginUrl = `/api/auth/sso/login?returnTo=${encodeURIComponent(returnTo)}`;
+  const tenantTag = session?.tenant || 'vinacore-fleet';
+  const userLabel = session?.name || session?.email || 'Người dùng SSO';
 
   return (
     <div className="hm-shell">
@@ -275,6 +295,16 @@ export default function App() {
             <Icon name="menu" size={18} />
           </button>
 
+          <button
+            type="button"
+            className="hm-desktop-collapse-btn"
+            onClick={() => setSidebarCollapsed(c => !c)}
+            aria-label={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
+            title={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
+          >
+            <Icon name="menu" size={16} />
+          </button>
+
           <a
             href="#dashboard"
             className="hm-brand"
@@ -286,23 +316,36 @@ export default function App() {
               <div className="hm-brand-sub">Điều hành Dịch vụ &amp; Hội viên</div>
             </div>
           </a>
+
+          <div className="hm-topbar-breadcrumb" aria-label="Vị trí hiện tại">
+            <span>/</span>
+            <span>{currentModule.label}</span>
+            <span>/</span>
+            <strong>{currentItem.label}</strong>
+          </div>
         </div>
 
-        <nav className="hm-top-tabs" aria-label="Phân hệ chính">
-          {MODULES.map(mod => (
-            <button
-              key={mod.id}
-              type="button"
-              className={`hm-top-tab ${currentModule.id === mod.id ? 'active' : ''}`}
-              onClick={() => selectModule(mod.id)}
-            >
-              <Icon name={mod.icon} size={15} />
-              <span>{mod.label}</span>
-            </button>
-          ))}
-        </nav>
-
         <div className="hm-top-right">
+          <button
+            type="button"
+            className="hm-top-btn"
+            disabled={exportBusy || !pageExport?.onExportExcel}
+            title={pageExport?.title ? `Xuất Excel: ${pageExport.title}` : 'Xuất Excel (.xlsx)'}
+            onClick={() => handleTopExport('xlsx')}
+          >
+            <span>Xuất Excel (.xlsx)</span>
+          </button>
+
+          <button
+            type="button"
+            className="hm-top-btn"
+            disabled={exportBusy || !pageExport?.onExportPdf}
+            title={pageExport?.title ? `In PDF: ${pageExport.title}` : 'In / Tải PDF'}
+            onClick={() => handleTopExport('pdf')}
+          >
+            <span>In / Tải PDF</span>
+          </button>
+
           <button
             type="button"
             className="hm-top-btn"
@@ -317,34 +360,45 @@ export default function App() {
 
           <a
             className="hm-top-btn"
-            href="https://minisso.onrender.com/portal"
+            href="https://vinacore-portal.onrender.com"
             target="_blank"
             rel="noreferrer"
-            title="Về cổng dịch vụ Hyundai Thành Công"
+            title="Về Cổng 39 Ứng dụng VinaCore"
           >
             <Icon name="external" size={14} />
-            <span>Portal</span>
+            <span className="hm-top-btn-label">Portal</span>
           </a>
 
-          <button
-            type="button"
-            className="hm-top-btn"
-            onClick={() => setConsentOpen(true)}
-            title="Đồng thuận Dữ liệu Cá nhân NĐ 13/2023"
-          >
-            <Icon name="shield" size={14} />
-            <span>NĐ 13/2023</span>
-          </button>
-
-          <button
-            type="button"
-            className="hm-top-btn"
-            onClick={() => navigate('sso-gateway')}
-            title="Cấu hình Kết nối & Đăng nhập SSO"
-          >
-            <Icon name={ssoUser ? 'shield' : 'settings'} size={14} />
-            <span className="hm-top-btn-label">{ssoUser ? ssoUser.name : 'SSO'}</span>
-          </button>
+          {session?.authenticated ? (
+            <>
+              <button
+                type="button"
+                className="hm-top-btn"
+                onClick={() => setAccountOpen(true)}
+                title="Thông tin tài khoản MiniSSO"
+              >
+                <Icon name="shield" size={14} />
+                <span>[{tenantTag}] {userLabel}</span>
+              </button>
+              <button
+                type="button"
+                className="hm-top-btn"
+                onClick={handleLogout}
+                title="Đăng xuất MiniSSO"
+              >
+                <span>Đăng xuất</span>
+              </button>
+            </>
+          ) : (
+            <a
+              className="hm-top-btn"
+              href={ssoLoginUrl}
+              title="Đăng nhập tập trung qua MiniSSO"
+            >
+              <Icon name="shield" size={14} />
+              <span>Đăng nhập MiniSSO</span>
+            </a>
+          )}
         </div>
       </header>
 
@@ -411,7 +465,7 @@ export default function App() {
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 700, color: 'var(--brand)', fontSize: 11.5 }}>Hyundai Me · Mobile Ops</div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 1 }}>
-                {ssoUser ? `Tài khoản: ${ssoUser.name}` : 'Kết nối DMS trực tuyến'}
+                {session?.authenticated ? `[${tenantTag}] ${userLabel}` : 'Kết nối DMS trực tuyến'}
               </div>
             </div>
           </div>
@@ -435,15 +489,15 @@ export default function App() {
                   aria-label="Tìm kiếm toàn cục"
                 />
               </div>
-              <a className="btn ghost xs" href="/api/v1/export/mobile.xlsx">Xuất Excel (.xlsx)</a>
-              <a className="btn ghost xs" href="/api/v1/export/mobile.pdf" target="_blank" rel="noreferrer">In / Tải PDF</a>
               <span className="badge success hm-gw-badge">Hệ thống sẵn sàng</span>
             </div>
           </div>
 
           <main className="content-body">
+            {ssoError && <div className="flash err"><span>{ssoError}</span><button type="button" className="ghost xs" onClick={() => setSsoError('')}>×</button></div>}
+            {exportErr && <div className="flash err"><span>{exportErr}</span><button type="button" className="ghost xs" onClick={() => setExportErr('')}>×</button></div>}
             {pickerErr && <div className="flash err"><span>{pickerErr}</span><button type="button" className="ghost xs" onClick={() => setPickerErr('')}>×</button></div>}
-            {page === 'dashboard' && <DashboardPage onNavigate={navigate} globalSearch={globalSearch} />}
+            {page === 'dashboard' && <DashboardPage onNavigate={navigate} globalSearch={globalSearch} session={session} />}
             {page === 'appointments' && <AppointmentsPage pickers={pickers} globalSearch={globalSearch} onNavigate={navigate} />}
             {page === 'memberships' && <MembershipRegisterPage pickers={pickers} globalSearch={globalSearch} onNavigate={navigate} />}
             {page === 'garage' && (
@@ -501,24 +555,10 @@ export default function App() {
                 onTabChange={(t) => setActiveRoute(`mobile:${t}`)}
               />
             )}
-            {page === 'sso-gateway' && <SsoGatewayPage onSsoChange={setSsoUser} />}
+            {page === 'sso-gateway' && <SsoGatewayPage session={session} onSessionChange={refreshSession} onLogout={handleLogout} />}
           </main>
         </div>
       </div>
-
-      <nav className="hm-mobile-bottomnav" aria-label="Điều hướng module nhanh">
-        {MODULES.map(mod => (
-          <button
-            key={mod.id}
-            type="button"
-            className={`hm-mob-nav-btn ${currentModule.id === mod.id ? 'active' : ''}`}
-            onClick={() => selectModule(mod.id)}
-          >
-            <Icon name={mod.icon} size={17} />
-            <span>{mod.shortLabel}</span>
-          </button>
-        ))}
-      </nav>
 
       <CommandPalette
         open={cmdOpen}
@@ -527,67 +567,35 @@ export default function App() {
         onNavigate={navigate}
       />
 
-      {consentOpen && (
-        <div className="vc-modal-backdrop" role="dialog" aria-modal="true" onClick={() => setConsentOpen(false)}>
-          <div className="vc-modal" onClick={e => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <h3 style={{ margin: 0, fontSize: 16 }}>Đồng thuận Dữ liệu Cá nhân NĐ 13/2023</h3>
-              <button type="button" className="vc-btn" onClick={() => setConsentOpen(false)}>Đóng</button>
+      {accountOpen && (
+        <ModalBackdrop className="modal-bg" onClose={() => setAccountOpen(false)} ariaLabel="Thông tin phiên MiniSSO">
+          <div className="modal" style={{ maxWidth: 460 }}>
+            <div className="modal-head">
+              <h3>Thông tin Tài khoản MiniSSO</h3>
+              <button type="button" className="ghost sm" onClick={() => setAccountOpen(false)}>Đóng</button>
             </div>
-            <div className="form-grid" style={{ marginBottom: 10 }}>
-              <div className="field"><label>Họ và tên *</label><input value={cName} onChange={e => setCName(e.target.value)} /></div>
-              <div className="field"><label>Email *</label><input type="email" value={cEmail} onChange={e => setCEmail(e.target.value)} /></div>
-            </div>
-            <VinaConsentCheckbox
-              consentProfileAndLogin={cTier1}
-              consentPreferencesAndAiHistory={cTier2}
-              onChangeTier1={setCTier1}
-              onChangeTier2={setCTier2}
-              showError={!cTier1}
-              disabled={cBusy}
-            />
-            {consentNotice && <div className="flash ok" style={{ marginTop: 10, marginBottom: 0 }}>{consentNotice}</div>}
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
-              <a className="vc-btn" href={`/api/v1/consent/export?download=1&email=${encodeURIComponent(cEmail)}`} target="_blank" rel="noreferrer">
-                Tải bản sao JSON
-              </a>
-              <button
-                type="button"
-                className="vc-btn vc-btn-primary"
-                disabled={cBusy || !cTier1}
-                onClick={async () => {
-                  setCBusy(true)
-                  setConsentNotice('')
-                  try {
-                    await submitVinaConsent('', {
-                      email: cEmail,
-                      fullName: cName,
-                      role: 'CSKH Mobile',
-                      systemCode: 'MiniMobile',
-                      consentProfileAndLogin: cTier1,
-                      consentPreferencesAndAiHistory: cTier2
-                    })
-                    setConsentNotice('Đã lưu đồng thuận NĐ 13/2023 thành công.')
-                  } catch (ex) {
-                    setConsentNotice(ex.message)
-                  } finally {
-                    setCBusy(false)
-                  }
-                }}
-              >
-                {cBusy ? 'Đang lưu...' : 'Xác nhận lưu đồng thuận'}
-              </button>
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div><b>Người dùng:</b> {userLabel}</div>
+              <div><b>Email:</b> {session?.email || '—'}</div>
+              <div><b>Tenant:</b> <span className="badge info">{tenantTag}</span></div>
+              <div><b>Vai trò:</b> {(session?.roles || []).join(', ') || 'User'}</div>
+              <div style={{ marginTop: 8, paddingTop: 12, borderTop: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                <a href={`${ssoAuthority}/privacy-consent`} target="_blank" rel="noreferrer" style={{ color: 'var(--brand)', fontWeight: 600 }}>
+                  Quản lý Đồng thuận NĐ 13/2023 tại MiniSSO →
+                </a>
+                <button type="button" className="danger sm" onClick={handleLogout}>Đăng xuất SSO</button>
+              </div>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
 
       <VinaCopilotDrawer
-        key={ssoUser?.sub || getSsoToken() || 'guest'}
+        key={session?.authenticated ? (session.email || 'auth') : 'guest'}
         botName="FieldMobileCopilot"
-        roleLabel={(ssoUser?.roles && ssoUser.roles.length) ? ssoUser.roles.join(', ') : 'QL Vận hành App · CSKH Mobile'}
+        ssoLoginUrl="/api/auth/sso/login"
+        roleLabel={(session?.roles && session.roles.length) ? session.roles.join(', ') : 'QL Vận hành App · CSKH Mobile'}
         providerLabel="Gemini 3.5 Flash · Hybrid AI"
-        authToken={getSsoToken() || null}
         suggestedPrompts={[
           'Kiểm tra trạng thái thiết bị MDM và push token',
           'Danh sách xung đột đồng bộ offline đang mở',
@@ -597,5 +605,13 @@ export default function App() {
         welcomeMessage="Xin chào! Tôi là FieldMobileCopilot của MiniMobile. Tôi có thể kiểm tra thiết bị MDM & Token, xem xung đột đồng bộ offline, KPI đại lý mobile hoặc tạo chiến dịch Push/ZNS (qua Thẻ Xác Nhận)."
       />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <VinaPageExportProvider>
+      <AppInner />
+    </VinaPageExportProvider>
   );
 }

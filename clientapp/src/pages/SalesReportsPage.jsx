@@ -2,10 +2,11 @@
  * @fileoverview Màn hình Quản lý Hợp đồng Bán xe & Báo cáo Vận hành DMS/Loyalty.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { apiDelete, apiGet, apiPost, apiPut, callGateway, fmtNum, fmtVnd, stripHtmlErr } from '../api';
+import { apiDelete, apiGet, apiPost, apiPut, callGateway, downloadBinaryUrl, exportTable, fmtNum, fmtVnd, stripHtmlErr } from '../api';
 import DataTable from '../components/DataTable';
 import DetailDrawer from '../components/DetailDrawer';
 import PickerModal from '../components/PickerModal';
+import { useVinaPageExport } from '../vinacore-ui/index.js';
 
 function fmtDateVi(val) {
   if (!val) return '—';
@@ -292,6 +293,105 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
     }
   }, [tab, selectedEp, biKey]);
 
+  const dynamicCols = useMemo(() => {
+    if (!repRows.length) return [];
+    const available = Object.keys(repRows[0]);
+    const preferred = (REPORT_COLUMN_KEYS[selectedEp.key] || []).filter(k => available.includes(k));
+    const keys = preferred.length ? preferred : available.slice(0, 8);
+    return keys.map(k => {
+      const meta = FIELD_META[k] || { label: k, type: 'text' };
+      const isRight = meta.type === 'currency' || meta.type === 'number' || meta.type === 'percent';
+      return {
+        key: k,
+        label: meta.label,
+        align: isRight ? 'right' : undefined,
+        render: row => {
+          const text = formatReportValue(k, row[k], selectedEp.key);
+          if (meta.type === 'currency') return <b>{text}</b>;
+          if (meta.type === 'code') return <span className="mono">{text}</span>;
+          if (meta.type === 'date' || meta.type === 'number') return <span className="tnum">{text}</span>;
+          return text;
+        }
+      };
+    });
+  }, [repRows, selectedEp.key]);
+
+  useVinaPageExport({
+    title: tab === 'bi10'
+      ? (biData?.Title || `Báo cáo BI Enterprise (${biKey})`)
+      : tab === 'reports14'
+        ? `Báo cáo DMS & Loyalty — ${selectedEp.label}`
+        : 'Hợp đồng Bán xe Khách hàng',
+    onExportExcel: () => {
+      if (tab === 'bi10') {
+        return downloadBinaryUrl(`/api/v1/bi/${biKey}/export.xlsx`, `bao-cao-bi-${biKey}.xlsx`);
+      }
+      if (tab === 'reports14') {
+        return exportTable('xlsx', {
+          title: `Báo cáo DMS & Loyalty: ${selectedEp.label}`,
+          subtitle: `Tổng ${repRows.length} bản ghi`,
+          fileName: `bao-cao-${selectedEp.key}`,
+          columns: dynamicCols.length ? dynamicCols : [{ key: 'Value', label: 'Dữ liệu' }],
+          rows: repRows.map(r => {
+            const out = {};
+            for (const c of dynamicCols) out[c.key] = formatReportValue(c.key, r[c.key], selectedEp.key);
+            return out;
+          })
+        });
+      }
+      return exportTable('xlsx', {
+        title: 'Danh sách Hợp đồng Bán xe Khách hàng',
+        subtitle: `Tổng ${deals.length} hợp đồng`,
+        fileName: 'hop-dong-ban-xe-minimobile',
+        columns: [
+          { key: 'DealNo', label: 'Số HĐ' },
+          { key: 'CustomerCode', label: 'Mã KH' },
+          { key: 'CustomerName', label: 'Khách hàng' },
+          { key: 'CustomerMobile', label: 'SĐT' },
+          { key: 'PlateNo', label: 'Biển số' },
+          { key: 'VIN', label: 'Số khung VIN' },
+          { key: 'ModelName', label: 'Dòng xe' },
+          { key: 'DealDate', label: 'Ngày bán' },
+          { key: 'DealerCode', label: 'Đại lý' }
+        ],
+        rows: deals
+      });
+    },
+    onExportPdf: () => {
+      if (tab === 'bi10') {
+        return downloadBinaryUrl(`/api/v1/bi/${biKey}/export.pdf`, `bao-cao-bi-${biKey}.pdf`);
+      }
+      if (tab === 'reports14') {
+        return exportTable('pdf', {
+          title: `BÁO CÁO DMS & LOYALTY — ${selectedEp.label.toUpperCase()}`,
+          subtitle: `Tổng ${repRows.length} bản ghi`,
+          fileName: `bao-cao-${selectedEp.key}`,
+          columns: dynamicCols.length ? dynamicCols : [{ key: 'Value', label: 'Dữ liệu' }],
+          rows: repRows.map(r => {
+            const out = {};
+            for (const c of dynamicCols) out[c.key] = formatReportValue(c.key, r[c.key], selectedEp.key);
+            return out;
+          })
+        });
+      }
+      return exportTable('pdf', {
+        title: 'DANH SÁCH HỢP ĐỒNG BÁN XE KHÁCH HÀNG',
+        subtitle: `Tổng ${deals.length} hợp đồng`,
+        fileName: 'hop-dong-ban-xe-minimobile',
+        columns: [
+          { key: 'DealNo', label: 'Số HĐ' },
+          { key: 'CustomerName', label: 'Khách hàng' },
+          { key: 'CustomerMobile', label: 'SĐT' },
+          { key: 'PlateNo', label: 'Biển số' },
+          { key: 'ModelName', label: 'Dòng xe' },
+          { key: 'DealDate', label: 'Ngày bán' },
+          { key: 'DealerCode', label: 'Đại lý' }
+        ],
+        rows: deals
+      });
+    }
+  }, [tab, biKey, biData, selectedEp, repRows, dynamicCols, deals]);
+
   const pickerConfig = useMemo(() => {
     if (pickerType === 'model') {
       return {
@@ -318,29 +418,6 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
     }
     return null;
   }, [pickerType, pickers]);
-
-  const dynamicCols = useMemo(() => {
-    if (!repRows.length) return [];
-    const available = Object.keys(repRows[0]);
-    const preferred = (REPORT_COLUMN_KEYS[selectedEp.key] || []).filter(k => available.includes(k));
-    const keys = preferred.length ? preferred : available.slice(0, 8);
-    return keys.map(k => {
-      const meta = FIELD_META[k] || { label: k, type: 'text' };
-      const isRight = meta.type === 'currency' || meta.type === 'number' || meta.type === 'percent';
-      return {
-        key: k,
-        label: meta.label,
-        align: isRight ? 'right' : undefined,
-        render: row => {
-          const text = formatReportValue(k, row[k], selectedEp.key);
-          if (meta.type === 'currency') return <b>{text}</b>;
-          if (meta.type === 'code') return <span className="mono">{text}</span>;
-          if (meta.type === 'date' || meta.type === 'number') return <span className="tnum">{text}</span>;
-          return text;
-        }
-      };
-    });
-  }, [repRows, selectedEp.key]);
 
   const renderDrawer = () => {
     if (!drawerItem) return null;
@@ -436,10 +513,6 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
         <div>
           <h1>Hợp đồng Bán xe &amp; Báo cáo Điều hành</h1>
           <div className="provenance">Quản lý hợp đồng giao xe khách hàng và bộ 14 báo cáo điều hành DMS &amp; Loyalty</div>
-        </div>
-        <div className="toolbar-group">
-          <a className="btn ghost sm" href="/api/v1/export/mobile.xlsx">Xuất Excel (.xlsx)</a>
-          <a className="btn ghost sm" href="/api/v1/export/mobile.pdf" target="_blank" rel="noreferrer">In / Tải PDF</a>
         </div>
       </div>
 
@@ -585,10 +658,6 @@ export default function SalesReportsPage({ pickers, globalSearch, activeTab, onT
               ].map(b => (
                 <button key={b.k} type="button" className={`tab ${biKey === b.k ? 'active' : ''}`} onClick={() => setBiKey(b.k)}>{b.l}</button>
               ))}
-            </div>
-            <div className="toolbar-group">
-              <a className="btn ghost sm" href={`/api/v1/bi/${biKey}/export.xlsx`}>Xuất Excel BI (.xlsx)</a>
-              <a className="btn ghost sm" href={`/api/v1/bi/${biKey}/export.pdf`} target="_blank" rel="noreferrer">In / Tải PDF BI</a>
             </div>
           </div>
           {biData && (

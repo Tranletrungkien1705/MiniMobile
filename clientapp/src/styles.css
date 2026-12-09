@@ -130,50 +130,42 @@ button, a, [role="button"], tr.clickable-row {
 .hm-brand-name { font-size: 15px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.15; }
 .hm-brand-sub { font-size: 10.5px; color: rgba(255, 255, 255, 0.8); font-weight: 500; }
 
-.hm-top-tabs {
+.hm-topbar-breadcrumb {
   display: flex;
-  align-items: stretch;
-  gap: 2px;
-  height: 100%;
-  overflow-x: auto;
-  flex: 1;
-  padding: 0 8px;
-  scrollbar-width: none;
-}
-.hm-top-tabs::-webkit-scrollbar { display: none; }
-
-.hm-top-tab {
-  border: none;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.84);
-  padding: 0 13px;
-  border-radius: 0;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
+  min-width: 0;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 13px;
   white-space: nowrap;
-  position: relative;
-  transition: color .14s, background .14s;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hm-topbar-breadcrumb strong {
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.hm-desktop-collapse-btn {
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
   box-shadow: none;
 }
-.hm-top-tab:hover:not(:disabled) { color: #fff; background: rgba(255, 255, 255, 0.1); box-shadow: none; }
-.hm-top-tab.active { color: #fff; font-weight: 700; background: rgba(255, 255, 255, 0.08); }
-.hm-top-tab.active::after {
-  content: '';
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 0;
-  height: 3px;
-  background: #ffffff;
-  border-radius: 3px 3px 0 0;
+.hm-desktop-collapse-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.22);
+  box-shadow: none;
 }
 
-.hm-top-right { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+.hm-top-right { display: flex; align-items: center; gap: 7px; flex-shrink: 0; flex-wrap: wrap; }
 .hm-top-btn {
   display: inline-flex;
   align-items: center;
@@ -1069,13 +1061,15 @@ tbody tr.clickable-row:focus-visible .row-cue-pill {
 .hm-mobile-bottomnav { display: none; }
 
 @media (max-width: 1024px) {
-  .hm-topbar { padding: 0 12px; gap: 8px; }
+  .hm-topbar { height: auto; min-height: 56px; padding: 8px 12px; gap: 8px; flex-wrap: wrap; }
   .hm-mobile-menu-btn { display: inline-flex; width: 40px; height: 40px; flex: 0 0 40px; }
+  .hm-desktop-collapse-btn { display: none; }
+  .hm-topbar-breadcrumb { display: none; }
   .hm-brand-sub { display: none; }
-  .hm-top-tabs { display: none; }
   .hm-top-btn .hm-top-btn-label,
   .hm-kbd { display: none; }
   .hm-top-btn { padding: 6px 9px; font-size: 12px; }
+  .hm-top-right { width: 100%; justify-content: flex-start; gap: 6px; }
 
   .hm-sidebar {
     position: fixed;
@@ -1108,7 +1102,7 @@ tbody tr.clickable-row:focus-visible .row-cue-pill {
     z-index: 1190;
   }
 
-  .hm-main { padding-bottom: 72px; min-width: 0; max-width: 100%; overflow-x: clip; }
+  .hm-main { padding-bottom: 18px; min-width: 0; max-width: 100%; overflow-x: clip; }
   .hm-subbar { padding: 9px 12px; gap: 8px; }
   .hm-subbar-right { width: 100%; }
   .global-search { width: 100%; flex: 1; }
@@ -1125,53 +1119,9 @@ tbody tr.clickable-row:focus-visible .row-cue-pill {
   .toolbar-group input { min-width: 0 !important; flex: 1; }
 
   .vc-copilot-fab {
-    right: 12px;
-    bottom: 74px;
+    right: 14px;
+    bottom: 18px;
     padding: 10px 14px;
-  }
-
-  .hm-mobile-bottomnav {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 60px;
-    background: #ffffff;
-    border-top: 1px solid var(--border);
-    box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.08);
-    z-index: 45;
-    padding: 4px 2px env(safe-area-inset-bottom, 0px);
-  }
-  .hm-mob-nav-btn {
-    border: none;
-    background: transparent;
-    color: var(--text-muted);
-    padding: 4px 2px;
-    border-radius: 8px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-    font-size: 10px;
-    font-weight: 600;
-    line-height: 1.1;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    box-shadow: none;
-  }
-  .hm-mob-nav-btn:hover:not(:disabled) {
-    background: var(--brand-soft);
-    color: var(--brand);
-    box-shadow: none;
-  }
-  .hm-mob-nav-btn.active {
-    color: var(--brand);
-    background: var(--brand-soft);
-    font-weight: 700;
   }
 }
 

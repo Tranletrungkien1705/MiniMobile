@@ -2,6 +2,7 @@
  * @fileoverview Ngăn kéo chi tiết trượt ngang (Slide-Over Detail Drawer) dùng chung cho toàn hệ thống.
  */
 import React, { useEffect, useRef } from 'react';
+import { ModalBackdrop } from './BackdropOverlay';
 import { Icon, WorkflowStepper } from './EnterprisePrimitives';
 
 /**
@@ -55,12 +56,10 @@ export default function DetailDrawer({
   if (!open) return null;
 
   return (
-    <div
+    <ModalBackdrop
       className="detail-drawer-backdrop"
       role="presentation"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose?.();
-      }}
+      onClose={onClose}
     >
       <aside
         className="detail-drawer"
@@ -146,6 +145,6 @@ export default function DetailDrawer({
           </button>
         </footer>
       </aside>
-    </div>
+    </ModalBackdrop>
   );
 }
