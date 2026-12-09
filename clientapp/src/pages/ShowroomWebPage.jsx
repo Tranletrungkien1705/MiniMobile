@@ -39,6 +39,40 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
   const [autoSpin, setAutoSpin] = useState(false);
   const [drawerItem, setDrawerItem] = useState(null);
   const [flash, setFlash] = useState(null);
+  const [mediaAssets, setMediaAssets] = useState([]);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+
+  const loadMedia = async () => {
+    try {
+      const r = await apiGet('/api/v1/media?entityType=showroom');
+      setMediaAssets(r.items || []);
+    } catch { /* ignore */ }
+  };
+
+  const handleUploadImage = async (e, entityKey = '') => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingMedia(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('entityType', 'showroom');
+      fd.append('entityKey', entityKey || 'GALLERY');
+      fd.append('title', file.name);
+      const res = await fetch('/api/v1/media/upload', { method: 'POST', body: fd, credentials: 'include' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Tải ảnh thất bại.');
+      setFlash({ ok: true, msg: `Đã tải lên & lưu bền vững ảnh "${data.fileName}" vào cơ sở dữ liệu.` });
+      await loadMedia();
+    } catch (err) {
+      setFlash({ ok: false, msg: err.message });
+    } finally {
+      setUploadingMedia(false);
+      e.target.value = '';
+    }
+  };
+
+  useEffect(() => { loadMedia(); }, []);
 
   const range = { FromDate: '2020-01-01 00:00:00', ToDate: '2030-12-31 23:59:59', Count: 0 };
 
@@ -535,8 +569,18 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
               rows={filt(carsData.Cars?.Items || [])}
               onRowClick={r => setDrawerItem({ kind: 'car', data: r })}
               columns={[
-                { key: 'Id', label: 'ID', render: r => <span className="mono">{r.Id}</span> },
-                { key: 'ModelCode', label: 'Mã Model', render: r => <b className="mono">{r.ModelCode}</b> },
+                {
+                  key: 'Thumb',
+                  label: 'Ảnh xe',
+                  render: r => (
+                    <img
+                      src={mediaAssets.find(m => m.entityKey === `CAR-${r.Id}` || m.entityKey === r.ModelCode)?.url || `/api/v1/media/car-svg/${encodeURIComponent(r.ModelCode || 'HYUNDAI')}?angle=30`}
+                      alt={r.Name}
+                      style={{ width: 72, height: 42, objectFit: 'cover', borderRadius: 6, display: 'block', background: '#001d3d' }}
+                    />
+                  )
+                },
+                { key: 'ModelCode', label: 'Mã dòng xe', render: r => <b className="mono">{r.ModelCode}</b> },
                 { key: 'Name', label: 'Tên xe' },
                 { key: 'FuelType', label: 'Nhiên liệu', render: r => <span className={`badge ${r.FuelType === 'BEV' ? 'ok' : r.FuelType === 'HEV' ? 'info' : 'neutral'}`}>{r.FuelType || 'ICE'}</span> },
                 { key: 'CategoryName', label: 'Phân khúc' }
@@ -667,14 +711,24 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
                   </button>
                   <span className="badge info">Góc: {angleDeg}° · Frame {frameIndex + 1}/{Math.max(1, frames.length)}</span>
                 </div>
-                <div style={{ marginTop: 12, padding: 18, borderRadius: 12, background: 'linear-gradient(135deg,#002c5f 0%,#0b4a8b 100%)', color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16 }}>
-                  <div>
-                    <div style={{ fontSize: 12, opacity: 0.8 }}>SHOWROOM 360° VIEWPORT · CAR #{activeColor.CarId}</div>
-                    <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>{activeColor.ColorName} — Góc nhìn {angleDeg}°</div>
-                    <div className="mono" style={{ fontSize: 12, opacity: 0.9, marginTop: 6 }}>Asset Frame: {frames[frameIndex] || activeColor.Image}</div>
+                <div style={{ marginTop: 12, padding: 18, borderRadius: 12, background: 'linear-gradient(135deg,#002c5f 0%,#0b4a8b 100%)', color: '#fff', display: 'grid', gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr)', alignItems: 'center', gap: 16 }}>
+                  <div style={{ textAlign: 'center' }}>
+                    <img
+                      src={mediaAssets.find(m => m.entityKey === `CAR-${activeColor.CarId}`)?.url || `/api/v1/media/car-svg/${encodeURIComponent(activeColor.CarId === 1 ? 'IONIQ5' : activeColor.CarId === 2 ? 'SANTAFE' : activeColor.CarId === 3 ? 'TUCSON' : 'CRETA')}?color=${encodeURIComponent(activeColor.ColorName || '')}&angle=${angleDeg}`}
+                      alt={`${activeColor.ColorName} góc ${angleDeg}°`}
+                      style={{ width: '100%', maxWidth: 460, height: 230, objectFit: 'cover', borderRadius: 12, border: '1px solid rgba(255,255,255,0.22)', background: '#001d3d' }}
+                    />
                   </div>
-                  <div style={{ width: 96, height: 96, borderRadius: '50%', border: '3px dashed rgba(255,255,255,0.45)', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 18, transform: `rotate(${angleDeg}deg)`, transition: 'transform 0.3s ease' }}>
-                    {angleDeg}°
+                  <div>
+                    <div style={{ fontSize: 12, opacity: 0.85 }}>TRÌNH XOAY SHOWROOM 360° · XE #{activeColor.CarId}</div>
+                    <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>{activeColor.ColorName} — Góc nhìn {angleDeg}°</div>
+                    <div style={{ fontSize: 12.5, opacity: 0.9, marginTop: 6 }}>Khung hình {frameIndex + 1}/{Math.max(1, frames.length)} · Ảnh lưu trực tiếp trong cơ sở dữ liệu</div>
+                    <div style={{ marginTop: 12 }}>
+                      <label className="btn secondary sm" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        {uploadingMedia ? 'Đang tải lên...' : '+ Tải ảnh thật cho xe này'}
+                        <input type="file" accept="image/*" style={{ display: 'none' }} disabled={uploadingMedia} onChange={(e) => handleUploadImage(e, `CAR-${activeColor.CarId}`)} />
+                      </label>
+                    </div>
                   </div>
                 </div>
               </div>

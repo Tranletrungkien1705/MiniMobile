@@ -68,6 +68,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<CrmTestDriveEntity> CrmTestDrives => Set<CrmTestDriveEntity>();
     public DbSet<CrmQuotationEntity> CrmQuotations => Set<CrmQuotationEntity>();
     public DbSet<SysAuditLogEntity> SysAuditLogs => Set<SysAuditLogEntity>();
+    public DbSet<MediaAssetEntity> MediaAssets => Set<MediaAssetEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -149,6 +149,40 @@ fwd.KnownNetworks.Clear();
 fwd.KnownProxies.Clear();
 app.UseForwardedHeaders(fwd);
 
+static void EnsureMediaAssetsTable(AppDbContext db, bool isPostgres)
+{
+    var sql = isPostgres
+        ? """
+          CREATE TABLE IF NOT EXISTS "MediaAssets" (
+              "Id" uuid PRIMARY KEY,
+              "FileName" varchar(260) NOT NULL,
+              "ContentType" varchar(100) NOT NULL,
+              "Data" bytea NOT NULL,
+              "SizeBytes" bigint NOT NULL DEFAULT 0,
+              "EntityType" varchar(60) NOT NULL DEFAULT 'showroom',
+              "EntityKey" varchar(100) NOT NULL DEFAULT '',
+              "Title" varchar(200) NOT NULL DEFAULT '',
+              "UploadedBy" varchar(120) NOT NULL DEFAULT 'system',
+              "CreatedAtUtc" timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+          );
+          """
+        : """
+          CREATE TABLE IF NOT EXISTS "MediaAssets" (
+              "Id" TEXT PRIMARY KEY,
+              "FileName" TEXT NOT NULL,
+              "ContentType" TEXT NOT NULL,
+              "Data" BLOB NOT NULL,
+              "SizeBytes" INTEGER NOT NULL DEFAULT 0,
+              "EntityType" TEXT NOT NULL DEFAULT 'showroom',
+              "EntityKey" TEXT NOT NULL DEFAULT '',
+              "Title" TEXT NOT NULL DEFAULT '',
+              "UploadedBy" TEXT NOT NULL DEFAULT 'system',
+              "CreatedAtUtc" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+          );
+          """;
+    db.Database.ExecuteSqlRaw(sql);
+}
+
 // Khởi tạo DB: Postgres chạy nền (không block /healthz cold-start Render), SQLite chạy đồng bộ + MigrateSqliteAuto
 if (DbUtil.IsPostgres(connStr))
 {
@@ -159,6 +193,7 @@ if (DbUtil.IsPostgres(connStr))
             using var scope = app.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             Seeder.Initialize(db);
+            EnsureMediaAssetsTable(db, true);
         }
         catch (Exception ex)
         {
@@ -171,6 +206,7 @@ else
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     Seeder.Initialize(db);
+    EnsureMediaAssetsTable(db, false);
 }
 
 app.UseFleetObs();

@@ -674,6 +674,38 @@ export default function DashboardPage({ onNavigate, globalSearch, session }) {
         </div>
       </div>
 
+      {/* Showroom Visual Gallery Strip */}
+      <div className="card">
+        <div className="card-header">
+          <h2 className="card-title">Trưng bày Dòng xe Showroom (Hình ảnh trực quan &amp; 360°)</h2>
+          <button type="button" className="btn ghost sm" onClick={() => onNavigate('showroom:360')}>Mở Thư viện Ảnh &amp; Tải ảnh lên →</button>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
+          {[
+            { code: 'IONIQ5', name: 'Hyundai IONIQ 5', sub: 'Thuần điện BEV · 0% LPTB' },
+            { code: 'SANTAFE', name: 'Hyundai Santa Fe', sub: 'SUV 7 chỗ · Hybrid / Xăng' },
+            { code: 'TUCSON', name: 'Hyundai Tucson', sub: 'SUV Cỡ C · Smartstream' },
+            { code: 'CRETA', name: 'Hyundai Creta', sub: 'SUV Đô thị B-SUV' }
+          ].map(car => (
+            <div
+              key={car.code}
+              onClick={() => onNavigate('showroom:360')}
+              style={{ cursor: 'pointer', border: '1px solid var(--border)', borderRadius: 12, overflow: 'hidden', background: '#fff', transition: 'transform .14s' }}
+            >
+              <img
+                src={`/api/v1/media/car-svg/${car.code}?angle=30`}
+                alt={car.name}
+                style={{ width: '100%', height: 128, objectFit: 'cover', display: 'block', background: '#001d3d' }}
+              />
+              <div style={{ padding: '10px 12px' }}>
+                <div style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--brand)' }}>{car.name}</div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>{car.sub}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* Charts Section */}
       <div className="charts-grid">
         <div className="card">

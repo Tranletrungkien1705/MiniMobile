@@ -65,14 +65,15 @@ button, a, [role="button"], tr.clickable-row {
 .hm-shell { display: flex; flex-direction: column; min-height: 100vh; width: 100%; max-width: 100%; overflow-x: clip; background: var(--bg); }
 
 .hm-topbar {
-  height: 56px;
+  min-height: 56px;
+  height: auto;
   background: var(--brand);
   color: #fff;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 18px;
+  padding: 6px 18px;
   position: sticky;
   top: 0;
   z-index: 40;
@@ -83,8 +84,9 @@ button, a, [role="button"], tr.clickable-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex-shrink: 0;
+  flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
 }
 
 .hm-mobile-menu-btn {
@@ -165,7 +167,7 @@ button, a, [role="button"], tr.clickable-row {
   box-shadow: none;
 }
 
-.hm-top-right { display: flex; align-items: center; gap: 7px; flex-shrink: 0; flex-wrap: wrap; }
+.hm-top-right { display: flex; align-items: center; gap: 7px; flex-shrink: 0; flex-wrap: nowrap; min-width: 0; }
 .hm-top-btn {
   display: inline-flex;
   align-items: center;
@@ -182,7 +184,15 @@ button, a, [role="button"], tr.clickable-row {
   text-decoration: none;
   transition: background .14s;
   white-space: nowrap;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   box-shadow: none;
+}
+.hm-top-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .hm-top-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.22); color: #fff; box-shadow: none; }
 .hm-kbd {
@@ -308,10 +318,14 @@ button, a, [role="button"], tr.clickable-row {
   color: #334155;
   text-decoration: none;
   font-size: 13px;
+  line-height: 1.35;
+  white-space: normal;
+  word-break: break-word;
   font-weight: 500;
   transition: background .12s, color .12s;
   cursor: pointer;
 }
+.hm-sublink svg { flex-shrink: 0; }
 .hm-sublink:hover { background: #f1f5f9; color: var(--brand); }
 .hm-sublink.active {
   background: var(--brand-soft);
