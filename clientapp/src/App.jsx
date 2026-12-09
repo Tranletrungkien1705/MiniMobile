@@ -158,7 +158,8 @@ function AppInner() {
   const [pickers, setPickers] = useState({
     dealers: [], models: [], customers: [], cardTypes: [], programs: [], cvdvs: []
   });
-  const [session, setSession] = useState({ authenticated: false, name: null, email: null, tenant: null, roles: [], ssoAuthority: 'https://minisso.onrender.com' });
+  const [openGroups, setOpenGroups] = useState(['tier-1']);
+  const [session, setSession] = useState({ checked: false, authenticated: false, name: null, email: null, tenant: null, roles: [], ssoAuthority: 'https://minisso.onrender.com' });
   const [ssoError, setSsoError] = useState('');
   const [accountOpen, setAccountOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
@@ -179,8 +180,10 @@ function AppInner() {
   const refreshSession = async () => {
     try {
       const s = await getAuthSession();
-      setSession(s);
-    } catch {}
+      setSession({ ...s, checked: true });
+    } catch {
+      setSession(prev => ({ ...prev, checked: true, authenticated: false }));
+    }
   };
 
   useEffect(() => {
@@ -209,6 +212,24 @@ function AppInner() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
+
+  const startSsoLogin = () => {
+    const base = session?.ssoLoginUrl || '/api/auth/sso/login';
+    const rt = encodeURIComponent(window.location.pathname + window.location.search);
+    window.location.assign(`${base}${base.includes('?') ? '&' : '?'}returnTo=${rt}`);
+  };
+
+  useEffect(() => {
+    if (session.checked && !session.authenticated && !ssoError) startSsoLogin();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.checked, session.authenticated, ssoError]);
+
+  useEffect(() => {
+    const tier = SIDEBAR_TIERS.find(t => t.routes.includes(activeRoute));
+    if (tier) setOpenGroups(g => (g.includes(tier.key) ? g : [...g, tier.key]));
+  }, [activeRoute]);
+
+  const toggleGroup = (key) => setOpenGroups(g => (g.includes(key) ? g.filter(k => k !== key) : [...g, key]));
 
   const currentItem = useMemo(() => resolveRoute(activeRoute), [activeRoute]);
   const currentModule = useMemo(
@@ -266,20 +287,46 @@ function AppInner() {
     try {
       const res = await authLogout();
       if (res?.ssoLogoutUrl) {
-        window.location.href = res.ssoLogoutUrl;
+        window.location.assign(res.ssoLogoutUrl);
         return;
       }
     } catch {}
-    setSession({ authenticated: false, name: null, email: null, tenant: null, roles: [], ssoAuthority: session?.ssoAuthority || 'https://minisso.onrender.com' });
+    setSession({ checked: true, authenticated: false, name: null, email: null, tenant: null, roles: [], ssoAuthority: session?.ssoAuthority || 'https://minisso.onrender.com' });
   };
 
   const page = currentItem.page;
   const subTab = currentItem.subTab;
   const ssoAuthority = (session?.ssoAuthority || 'https://minisso.onrender.com').replace(/\/$/, '');
-  const returnTo = typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : '/';
-  const ssoLoginUrl = `/api/auth/sso/login?returnTo=${encodeURIComponent(returnTo)}`;
   const tenantTag = session?.tenant || 'vinacore-fleet';
   const userLabel = session?.name || session?.email || 'Người dùng SSO';
+
+  const NON_EXPORT_PAGES = ['sso-gateway', 'mobile-platform', 'dashboard'];
+  const canExport = !NON_EXPORT_PAGES.includes(page);
+  const showExcel = canExport && !!pageExport?.onExportExcel;
+  const showPdf = canExport && !!pageExport?.onExportPdf;
+
+  if (!session.checked || (!session.authenticated && !ssoError)) {
+    return (
+      <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', color: '#e2e8f0', padding: 16, textAlign: 'center' }}>
+        <div>Đang đồng bộ phiên đăng nhập tập trung MiniSSO...</div>
+      </div>
+    );
+  }
+
+  if (!session.authenticated) {
+    return (
+      <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', padding: 16 }}>
+        <div className="card" style={{ maxWidth: 420, width: '100%', textAlign: 'center', marginBottom: 0 }}>
+          <h3 style={{ justifyContent: 'center' }}>Hyundai Me · MiniMobile</h3>
+          <div className="flash err"><span>{ssoError}</span></div>
+          <button type="button" onClick={startSsoLogin}>Đăng nhập tập trung qua MiniSSO</button>
+          <div style={{ marginTop: 12 }}>
+            <a href="https://minisso.onrender.com/register" style={{ color: 'var(--brand)', fontWeight: 600 }}>Đăng ký tài khoản mới</a>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="hm-shell">
@@ -302,7 +349,7 @@ function AppInner() {
             aria-label={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
             title={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
           >
-            <Icon name="menu" size={16} />
+            {sidebarCollapsed ? '☰' : '⇄'}
           </button>
 
           <a
@@ -329,26 +376,6 @@ function AppInner() {
           <button
             type="button"
             className="hm-top-btn"
-            disabled={exportBusy || !pageExport?.onExportExcel}
-            title={pageExport?.title ? `Xuất Excel: ${pageExport.title}` : 'Xuất Excel (.xlsx)'}
-            onClick={() => handleTopExport('xlsx')}
-          >
-            <span>Xuất Excel (.xlsx)</span>
-          </button>
-
-          <button
-            type="button"
-            className="hm-top-btn"
-            disabled={exportBusy || !pageExport?.onExportPdf}
-            title={pageExport?.title ? `In PDF: ${pageExport.title}` : 'In / Tải PDF'}
-            onClick={() => handleTopExport('pdf')}
-          >
-            <span>In / Tải PDF</span>
-          </button>
-
-          <button
-            type="button"
-            className="hm-top-btn"
             onClick={() => setCmdOpen(true)}
             title="Tìm nhanh phân hệ (Ctrl+K)"
             aria-label="Tìm nhanh phân hệ"
@@ -369,36 +396,23 @@ function AppInner() {
             <span className="hm-top-btn-label">Portal</span>
           </a>
 
-          {session?.authenticated ? (
-            <>
-              <button
-                type="button"
-                className="hm-top-btn"
-                onClick={() => setAccountOpen(true)}
-                title="Thông tin tài khoản MiniSSO"
-              >
-                <Icon name="shield" size={14} />
-                <span>[{tenantTag}] {userLabel}</span>
-              </button>
-              <button
-                type="button"
-                className="hm-top-btn"
-                onClick={handleLogout}
-                title="Đăng xuất MiniSSO"
-              >
-                <span>Đăng xuất</span>
-              </button>
-            </>
-          ) : (
-            <a
-              className="hm-top-btn"
-              href={ssoLoginUrl}
-              title="Đăng nhập tập trung qua MiniSSO"
-            >
-              <Icon name="shield" size={14} />
-              <span>Đăng nhập MiniSSO</span>
-            </a>
-          )}
+          <button
+            type="button"
+            className="hm-top-btn"
+            onClick={() => setAccountOpen(true)}
+            title="Thông tin tài khoản MiniSSO"
+          >
+            <Icon name="shield" size={14} />
+            <span>[{tenantTag}] {userLabel}</span>
+          </button>
+          <button
+            type="button"
+            className="hm-top-btn"
+            onClick={handleLogout}
+            title="Đăng xuất MiniSSO"
+          >
+            <span>Đăng xuất</span>
+          </button>
         </div>
       </header>
 
@@ -439,10 +453,20 @@ function AppInner() {
           </div>
 
           <nav className="hm-subnav" aria-label="Màn hình theo 4 tầng quy trình">
-            {visibleTiers.map(tier => (
+            {visibleTiers.map(tier => {
+              const isOpen = sidebarFilter.trim() !== '' || openGroups.includes(tier.key);
+              return (
               <div key={tier.key} style={{ marginBottom: 6 }}>
-                <div className="hm-subnav-group-label">{tier.label}</div>
-                {tier.items.map(item => (
+                <button
+                  type="button"
+                  className="hm-subnav-group-btn"
+                  aria-expanded={isOpen}
+                  onClick={() => toggleGroup(tier.key)}
+                >
+                  <span>{tier.label}</span>
+                  <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+                </button>
+                {isOpen && tier.items.map(item => (
                   <a
                     key={item.route}
                     href={`#${item.route}`}
@@ -455,7 +479,8 @@ function AppInner() {
                   </a>
                 ))}
               </div>
-            ))}
+              );
+            })}
             {visibleTiers.length === 0 && (
               <div className="muted center" style={{ padding: '14px 8px' }}>Không tìm thấy mục phù hợp.</div>
             )}
@@ -480,6 +505,32 @@ function AppInner() {
             </div>
 
             <div className="hm-subbar-right">
+              {(showExcel || showPdf) && (
+                <>
+                  {showExcel && (
+                    <button
+                      type="button"
+                      className="ghost sm"
+                      disabled={exportBusy}
+                      title={pageExport?.title ? `Xuất Excel: ${pageExport.title}` : 'Xuất Excel (.xlsx)'}
+                      onClick={() => handleTopExport('xlsx')}
+                    >
+                      Xuất Excel (.xlsx)
+                    </button>
+                  )}
+                  {showPdf && (
+                    <button
+                      type="button"
+                      className="ghost sm"
+                      disabled={exportBusy}
+                      title={pageExport?.title ? `In PDF: ${pageExport.title}` : 'In / Tải PDF'}
+                      onClick={() => handleTopExport('pdf')}
+                    >
+                      In / Tải PDF
+                    </button>
+                  )}
+                </>
+              )}
               <div className="global-search">
                 <span className="search-ic"><Icon name="search" size={14} /></span>
                 <input
