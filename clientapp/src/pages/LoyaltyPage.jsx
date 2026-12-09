@@ -868,27 +868,27 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
               await loadAllForTab('points');
             } catch (err) { setFlash({ ok: false, msg: err.message }); }
           }}>
-            <h2>Điều chỉnh điểm Maker-Checker &amp; Quản lý Lô điểm FEFO</h2>
+            <h2>Điều chỉnh điểm Duyệt 2 cấp &amp; Quản lý Lô điểm Hết hạn trước xuất trước</h2>
             <div className="form-grid">
               <div className="field"><label>Số thẻ *</label><input required value={adjForm.CardNo} onChange={e => setAdjForm({ ...adjForm, CardNo: e.target.value })} /></div>
               <div className="field"><label>Điểm điều chỉnh (+/-) *</label><input type="number" required value={adjForm.PointsDelta} onChange={e => setAdjForm({ ...adjForm, PointsDelta: e.target.value })} /></div>
               <div className="field"><label>Lý do *</label><input required value={adjForm.Reason} onChange={e => setAdjForm({ ...adjForm, Reason: e.target.value })} /></div>
             </div>
-            <div style={{ marginTop: 10 }}><button type="submit">+ Lập phiếu điều chỉnh chờ Checker</button></div>
+            <div style={{ marginTop: 10 }}><button type="submit">+ Lập phiếu điều chỉnh chờ duyệt</button></div>
           </form>
 
           <div className="grid-2">
             <div className="card">
-              <h2>Phiếu Duyệt Điều chỉnh Điểm (Maker-Checker: {adjustReqs.length})</h2>
+              <h2>Phiếu Duyệt Điều chỉnh Điểm (Duyệt 2 cấp: {adjustReqs.length})</h2>
               <DataTable
                 rows={adjustReqs}
-                exportTitle="Phieu Dieu chinh Diem Maker-Checker"
+                exportTitle="Phieu Dieu chinh Diem Duyet 2 cap"
                 columns={[
                   { key: 'RequestCode', label: 'Mã phiếu', render: r => <b className="mono">{r.RequestCode}</b> },
                   { key: 'CardNo', label: 'Số thẻ', render: r => <span className="mono">{r.CardNo}</span> },
                   { key: 'PointsDelta', label: 'Điểm +/-', align: 'right', render: r => <b>{fmtNum(r.PointsDelta)}</b> },
                   { key: 'Reason', label: 'Lý do' },
-                  { key: 'Status', label: 'Trạng thái', render: r => <span className={`badge ${r.Status === 'APPROVED' ? 'ok' : r.Status === 'REJECTED' ? 'err' : 'warn'}`}>{r.Status}</span> }
+                  { key: 'Status', label: 'Trạng thái', render: r => <span className={`badge ${r.Status === 'APPROVED' ? 'ok' : r.Status === 'REJECTED' ? 'err' : 'warn'}`}>{r.Status === 'APPROVED' ? 'Đã duyệt' : r.Status === 'REJECTED' ? 'Từ chối' : r.Status === 'PENDING_APPROVAL' ? 'Chờ duyệt' : r.Status}</span> }
                 ]}
                 renderActions={r => r.Status === 'PENDING_APPROVAL' && (
                   <div className="toolbar-group">
@@ -899,7 +899,7 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
               />
             </div>
             <div className="card">
-              <h2>Lô điểm theo Hạn sử dụng (FEFO Point Lots: {pointLots.length})</h2>
+              <h2>Lô điểm theo Hạn sử dụng (Hết hạn trước xuất trước: {pointLots.length})</h2>
               <DataTable
                 rows={pointLots}
                 exportTitle="Lo diem theo Han su dung FEFO"

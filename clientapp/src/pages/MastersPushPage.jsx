@@ -218,7 +218,7 @@ export default function MastersPushPage({ activeTab, onTabChange }) {
               </div>
               <div className="field" style={{ marginTop: 10 }}><label>Tiêu đề thông báo *</label><input required value={campForm.Title} onChange={e => setCampForm({ ...campForm, Title: e.target.value })} placeholder="VD: Nhắc bảo dưỡng định kỳ tháng & tặng voucher..." /></div>
               <div className="field" style={{ marginTop: 10 }}><label>Nội dung tin nhắn</label><input value={campForm.BodyPreview} onChange={e => setCampForm({ ...campForm, BodyPreview: e.target.value })} placeholder="Kính mời Quý khách đặt hẹn..." /></div>
-              <div className="toolbar" style={{ marginTop: 12 }}><button type="submit">+ Lưu chiến dịch (Draft)</button></div>
+              <div className="toolbar" style={{ marginTop: 12 }}><button type="submit">+ Lưu chiến dịch (Nháp)</button></div>
             </form>
 
             <div className="card">

@@ -1264,7 +1264,7 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
                 { key: 'RONo', label: 'Số RO', render: s => <span className="mono">{s.RONo}</span> },
                 { key: 'Description', label: 'Nội dung phát sinh' },
                 { key: 'Amount', label: 'Số tiền', align: 'right', render: s => fmtVnd(s.Amount) },
-                { key: 'ApprovalStatus', label: 'Trạng thái', render: s => <span className={`badge ${s.ApprovalStatus === 'APPROVED' ? 'ok' : s.ApprovalStatus === 'REJECTED' ? 'err' : 'warn'}`}>{s.ApprovalStatus}</span> }
+                { key: 'ApprovalStatus', label: 'Trạng thái', render: s => <span className={`badge ${s.ApprovalStatus === 'APPROVED' ? 'ok' : s.ApprovalStatus === 'REJECTED' ? 'err' : 'warn'}`}>{s.ApprovalStatus === 'APPROVED' ? 'Đã duyệt' : s.ApprovalStatus === 'REJECTED' ? 'Từ chối' : s.ApprovalStatus === 'PENDING' ? 'Chờ xử lý' : s.ApprovalStatus}</span> }
               ]}
               renderActions={s => s.ApprovalStatus === 'PENDING' && (
                 <div className="toolbar-group">

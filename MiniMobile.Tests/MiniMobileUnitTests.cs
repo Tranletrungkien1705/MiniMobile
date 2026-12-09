@@ -12,6 +12,12 @@ namespace MiniMobile.Tests;
 
 public class MiniMobileUnitTests
 {
+    static MiniMobileUnitTests()
+    {
+        Environment.SetEnvironmentVariable("HTC_GW_USER", "test-gw-user");
+        Environment.SetEnvironmentVariable("HTC_GW_PASS", "test-gw-pass");
+    }
+
     private sealed class TestDbScope : IDisposable
     {
         public SqliteConnection Connection { get; }

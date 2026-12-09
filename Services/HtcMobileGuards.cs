@@ -32,10 +32,10 @@ public static class HtcMobileGuards
     public const string ErrGatewayAuthFailed = "ErrERP.HTCMobile.CmSys_GatewayAuthenticateFailed";
     public const string ErrDateTimeOutOfRange = "MyBiz.DateTimeOutOfRange";
 
-    public static readonly string DefaultGwUserCode =
-        Environment.GetEnvironmentVariable("HTC_GW_USER") ?? "HTC.TV.MobileApp.API";
-    public static readonly string DefaultGwPassword =
-        Environment.GetEnvironmentVariable("HTC_GW_PASS") ?? "HTC.TV.MobileApp.API";
+    public static string DefaultGwUserCode =>
+        Environment.GetEnvironmentVariable("HTC_GW_USER") ?? string.Empty;
+    public static string DefaultGwPassword =>
+        Environment.GetEnvironmentVariable("HTC_GW_PASS") ?? string.Empty;
 
     public static readonly HashSet<string> ValidMemberRegisterStatuses = new(StringComparer.Ordinal)
     {
@@ -64,8 +64,16 @@ public static class HtcMobileGuards
     /// </summary>
     public static void CheckGatewayAuthentication_OS(string? gwUserCode, string? gwPassword, List<(string, string)> errParams)
     {
-        var userOk = string.Equals(gwUserCode?.Trim(), DefaultGwUserCode, StringComparison.OrdinalIgnoreCase);
-        var passOk = string.Equals(gwPassword, DefaultGwPassword, StringComparison.Ordinal);
+        var configuredUser = DefaultGwUserCode;
+        var configuredPass = DefaultGwPassword;
+        if (string.IsNullOrWhiteSpace(configuredUser) || string.IsNullOrWhiteSpace(configuredPass))
+        {
+            errParams.Add(("Check.strGwUserCode", gwUserCode ?? ""));
+            errParams.Add(("Check.GatewayConfig", "MISSING_ENV_HTC_GW_USER_OR_PASS"));
+            throw new HtcMobileException(ErrGatewayAuthFailed, errParams);
+        }
+        var userOk = string.Equals(gwUserCode?.Trim(), configuredUser, StringComparison.OrdinalIgnoreCase);
+        var passOk = string.Equals(gwPassword, configuredPass, StringComparison.Ordinal);
         if (!userOk || !passOk)
         {
             errParams.Add(("Check.strGwUserCode", gwUserCode ?? ""));

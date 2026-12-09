@@ -357,7 +357,7 @@ export default function DashboardPage({ onNavigate, globalSearch, session }) {
           title={reg.CustomerName || 'Hồ sơ đăng ký hội viên'}
           subtitle={`${reg.CarNo || '—'} · ${reg.ModelName || 'Hyundai'} · Đại lý ${reg.DLCodeRegis || '—'}`}
           badges={[
-            { label: st, tone: st === 'FINISH' ? 'ok' : st === 'APPROVE' ? 'info' : st === 'PENDING' ? 'warn' : 'err' },
+            { label: st === 'FINISH' ? 'Hoàn tất' : st === 'APPROVE' ? 'Đã duyệt' : st === 'PENDING' ? 'Chờ duyệt' : st === 'CANCEL' ? 'Đã hủy' : st === 'REJECT' ? 'Từ chối' : st, tone: st === 'FINISH' ? 'ok' : st === 'APPROVE' ? 'info' : st === 'PENDING' ? 'warn' : 'err' },
             { label: synced ? 'Đã đồng bộ DMS' : 'Chưa đồng bộ DMS', tone: synced ? 'ok' : 'neutral' }
           ]}
           stepper={{
@@ -531,8 +531,8 @@ export default function DashboardPage({ onNavigate, globalSearch, session }) {
       id: 'mob-b5',
       stepNo: 5,
       phase: 'approve',
-      title: 'Gửi Yêu cầu Đặt cọc & Duyệt Online',
-      subtitle: 'Lập hợp đồng đặt cọc trên tablet & duyệt hồ sơ hội viên trực tuyến',
+      title: 'Gửi Yêu cầu Đặt cọc & Duyệt Trực tuyến',
+      subtitle: 'Lập hợp đồng đặt cọc trên máy tính bảng & duyệt hồ sơ hội viên trực tuyến',
       role: 'TPKD',
       count: k.regPending || 0,
       countLabel: 'chờ duyệt',
@@ -544,10 +544,10 @@ export default function DashboardPage({ onNavigate, globalSearch, session }) {
       stepNo: 6,
       phase: 'finance',
       title: 'Đồng bộ Đơn về DMS/Showroom',
-      subtitle: 'Giải quyết xung đột hàng đợi offline & đồng bộ đơn hàng về DMS 3S',
+      subtitle: 'Giải quyết xung đột hàng đợi ngoại tuyến & đồng bộ đơn hàng về DMS 3S',
       role: 'Điều phối',
       count: (platformMeta.syncConflicts || 0) + (k.regUnsynced || 0),
-      countLabel: 'chờ sync',
+      countLabel: 'chờ đồng bộ',
       status: ((platformMeta.syncConflicts || 0) + (k.regUnsynced || 0)) > 0 ? 'warn' : 'ok',
       route: 'mobile:sync'
     },
@@ -555,8 +555,8 @@ export default function DashboardPage({ onNavigate, globalSearch, session }) {
       id: 'mob-b7',
       stepNo: 7,
       phase: 'done',
-      title: 'Hiệu suất Field Sales & Telemetry',
-      subtitle: 'Theo dõi KPI đại lý mobile, Crash Telemetry & 14 báo cáo điều hành',
+      title: 'Hiệu suất Bán hàng Hiện trường & Giám sát',
+      subtitle: 'Theo dõi chỉ số di động đại lý, nhật ký sự cố & 14 báo cáo điều hành',
       role: 'Quản lý',
       count: k.dealCount || 0,
       countLabel: 'HĐ bán xe',
@@ -762,7 +762,7 @@ export default function DashboardPage({ onNavigate, globalSearch, session }) {
                 label: 'DMS',
                 render: r => (
                   <span className={`badge ${r.FlagIsSyncDMS === '1' ? 'success' : 'secondary'}`}>
-                    {r.FlagIsSyncDMS === '1' ? 'Đã sync' : 'Chưa sync'}
+                    {r.FlagIsSyncDMS === '1' ? 'Đã đồng bộ' : 'Chưa đồng bộ'}
                   </span>
                 )
               }
@@ -773,7 +773,7 @@ export default function DashboardPage({ onNavigate, globalSearch, session }) {
                   <button type="button" className="btn secondary sm" onClick={() => approveReg(r.ReqMemberRegisterCodeSys)}>Duyệt</button>
                 )}
                 {r.FlagIsSyncDMS !== '1' && (
-                  <button type="button" className="btn ok sm" onClick={() => syncDms(r.ReqMemberRegisterCodeSys)}>Sync DMS</button>
+                  <button type="button" className="btn ok sm" onClick={() => syncDms(r.ReqMemberRegisterCodeSys)}>Đồng bộ DMS</button>
                 )}
               </div>
             )}

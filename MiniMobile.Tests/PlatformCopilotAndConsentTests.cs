@@ -95,14 +95,14 @@ public sealed class PlatformCopilotAndConsentTests : IClassFixture<MobilePlatfor
     [Fact]
     public async Task ConsentEndpoints_EnforceTier1_AndPersist()
     {
-        using var client = _factory.CreateClient();
+        using var client = _factory.CreateRoleClient("Member");
 
         var policyResp = await client.GetAsync("/api/v1/consent/policy");
         Assert.Equal(HttpStatusCode.OK, policyResp.StatusCode);
 
         var badResp = await client.PostAsJsonAsync("/api/v1/consent/accept", new
         {
-            email = "member@hyundaime.vn",
+            email = "ops@hyundaime.vn",
             fullName = "Hội viên Hyundai Me",
             consentProfileAndLogin = false
         });
@@ -110,7 +110,7 @@ public sealed class PlatformCopilotAndConsentTests : IClassFixture<MobilePlatfor
 
         var okResp = await client.PostAsJsonAsync("/api/v1/consent/accept", new
         {
-            email = "member@hyundaime.vn",
+            email = "ops@hyundaime.vn",
             fullName = "Hội viên Hyundai Me",
             role = "Member",
             systemCode = "MiniMobile",
@@ -178,5 +178,24 @@ public sealed class PlatformCopilotAndConsentTests : IClassFixture<MobilePlatfor
         {
             Assert.Equal(pushBefore + 1, await scope.ServiceProvider.GetRequiredService<AppDbContext>().PushCampaigns.CountAsync());
         }
+    }
+
+    [Fact]
+    public async Task AnonymousRequests_AreBlockedWith401_OnMobileApiAndExport_WhileHealthAndAuthAllowAnonymous()
+    {
+        using var anonClient = _factory.CreateClient();
+        using var authClient = _factory.CreateRoleClient("Admin");
+
+        Assert.Equal(HttpStatusCode.OK, (await anonClient.GetAsync("/healthz")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await anonClient.GetAsync("/health")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await anonClient.GetAsync("/api/auth/config")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonClient.GetAsync("/api/AppointmentService/ServiceApps")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonClient.DeleteAsync("/api/Membership/ReqMemberRegister/TEST-001")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonClient.GetAsync("/api/v1/export/mobile.xlsx")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonClient.GetAsync("/api/ops/dashboard")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonClient.GetAsync("/api/v1/mobile/devices")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await authClient.GetAsync("/api/AppointmentService/ServiceApps")).StatusCode);
     }
 }

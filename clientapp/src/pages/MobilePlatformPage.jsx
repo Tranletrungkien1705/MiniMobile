@@ -336,18 +336,18 @@ export default function MobilePlatformPage({ activeTab, onTabChange }) {
     <div>
       <div className="page-header">
         <div>
-          <h1>Nền tảng Di động Hyundai Me · Mobile Platform</h1>
-          <div className="provenance">Field Gateway Telemetry · Device MDM &amp; Push Outbox · Offline Sync Queue · App Rollout &amp; Crash · Dealer KPI Console</div>
+          <h1>Nền tảng Di động Hyundai Me</h1>
+          <div className="provenance">Cổng kết nối hiện trường · Quản lý thiết bị &amp; Hộp thư gửi · Hàng đợi đồng bộ ngoại tuyến · Phát hành &amp; Nhật ký sự cố · Chỉ số di động đại lý</div>
         </div>
       </div>
 
       <div className="tabs">
         {[
-          { k: 'gateway', l: '1. Field Mobile Gateway' },
-          { k: 'devices', l: '2. Device MDM & Outbox' },
-          { k: 'sync', l: `3. Offline Sync Queue (${syncData.openCount || 0})` },
-          { k: 'releases', l: '4. App Rollout & Crash Analytics' },
-          { k: 'dealer-kpi', l: '5. Dealer Mobile KPI Console' }
+          { k: 'gateway', l: '1. Cổng kết nối di động' },
+          { k: 'devices', l: '2. Quản lý thiết bị & Hộp thư gửi' },
+          { k: 'sync', l: `3. Hàng đợi đồng bộ ngoại tuyến (${syncData.openCount || 0})` },
+          { k: 'releases', l: '4. Phát hành ứng dụng & Sự cố' },
+          { k: 'dealer-kpi', l: '5. Bảng chỉ số di động đại lý' }
         ].map(t => (
           <button key={t.k} type="button" className={`tab ${tab === t.k ? 'active' : ''}`} onClick={() => setTab(t.k)}>{t.l}</button>
         ))}

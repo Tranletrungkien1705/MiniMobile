@@ -1,7 +1,9 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Mvc.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using MiniMobile.Data;
@@ -51,7 +53,29 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             }
         };
     });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.FallbackPolicy = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build();
+});
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("VinaCoreCors", policy =>
+    {
+        policy.SetIsOriginAllowed(origin =>
+        {
+            if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri)) return false;
+            var host = uri.Host;
+            return host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                || host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase)
+                || (uri.Scheme == Uri.UriSchemeHttps && host.EndsWith(".onrender.com", StringComparison.OrdinalIgnoreCase));
+        })
+        .AllowAnyHeader()
+        .AllowAnyMethod()
+        .AllowCredentials();
+    });
+});
 builder.Services.AddHttpClient();
 // Hỗ trợ cả PostgreSQL (Neon/Render qua CONNECTION_STRING) và SQLite fallback
 var connStr = Environment.GetEnvironmentVariable("CONNECTION_STRING")
@@ -104,8 +128,11 @@ builder.Services.AddDbContext<AppDbContext>(o =>
     else o.UseSqlite(connStr);
 });
 
-// MVC Controllers giữ nguyên PascalCase cho hợp đồng JSON 1:1 của HTC Mobile WebAPI
-builder.Services.AddControllers()
+// MVC Controllers giữ nguyên PascalCase cho hợp đồng JSON 1:1 của HTC Mobile WebAPI + khóa AuthorizeFilter toàn cục
+builder.Services.AddControllers(options =>
+{
+    options.Filters.Add(new AuthorizeFilter());
+})
     .AddJsonOptions(o =>
     {
         o.JsonSerializerOptions.PropertyNamingPolicy = null;
@@ -159,18 +186,20 @@ app.Use(async (ctx, next) =>
 });
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.UseCors("VinaCoreCors");
 app.UseAuthentication();
 app.UseAuthorization();
 
 /// <summary>Endpoint kiểm tra tình trạng sống (health check) cho hạ tầng Render/Docker.</summary>
-app.MapGet("/healthz", () => "ok");
+app.MapGet("/healthz", () => "ok").AllowAnonymous();
+app.MapGet("/health", () => Results.Ok(new { status = "ok", app = "minimobile" })).AllowAnonymous();
 
 app.MapGet("/api/auth/config", () => Results.Ok(new { app = "minimobile", ssoAuthority })).AllowAnonymous();
 
 app.MapVinaSsoAuthEndpoints(o =>
 {
     o.Authority = ssoAuthority;
-    o.LegacyPasswordClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? "service-secret-demo";
+    o.LegacyPasswordClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? string.Empty;
 });
 
 /// <summary>Trả hồ sơ người dùng hiện tại từ JWT claims đã xác thực qua MiniSSO.</summary>
@@ -184,22 +213,26 @@ app.MapGet("/api/me", (ClaimsPrincipal u) => Results.Ok(new
 })).RequireAuthorization();
 
 /// <summary>Màn hình chính mobile (BFF): tổng hợp chỉ số trực tiếp từ hệ sinh thái fleet và các module điều hướng.</summary>
-app.MapGet("/api/home", async (ClaimsPrincipal u, IHttpClientFactory hf) =>
+app.MapGet("/api/home", async (ClaimsPrincipal u, AppDbContext db, IHttpClientFactory hf, CancellationToken ct) =>
 {
     var http = hf.CreateClient();
     http.Timeout = TimeSpan.FromSeconds(12);
+    var wmsBaseUrl = (Environment.GetEnvironmentVariable("MINIWMS_URL") ?? "https://miniwms.onrender.com").TrimEnd('/');
     // Widget "live" thật: tổng tồn kho từ MiniWMS (fallback nếu dịch vụ đang ngủ).
     int? stock = null;
     try
     {
-        using var r = await http.GetAsync("https://miniwms.onrender.com/api/balance");
+        using var r = await http.GetAsync($"{wmsBaseUrl}/api/balance", ct);
         if (r.IsSuccessStatusCode)
         {
-            using var doc = System.Text.Json.JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+            using var doc = System.Text.Json.JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct));
             stock = doc.RootElement.EnumerateArray().Sum(x => x.GetProperty("qty").GetInt32());
         }
     }
     catch { }
+
+    var pendingAppointments = await db.SerApps.AsNoTracking().CountAsync(x => x.AppStatus == "1", ct);
+    var pendingMemberships = await db.ReqMemberRegisters.AsNoTracking().CountAsync(x => x.ReqMemberRegisterStatus == "PENDING", ct);
 
     return Results.Ok(new
     {
@@ -208,13 +241,13 @@ app.MapGet("/api/home", async (ClaimsPrincipal u, IHttpClientFactory hf) =>
         widgets = new object[]
         {
             new { title = "Tồn kho (MiniWMS)", value = stock?.ToString("N0") ?? "—", unit = "sản phẩm", icon = "box-seam", live = stock != null },
-            new { title = "Đơn hàng chờ xử lý", value = "3", unit = "đơn", icon = "cart", live = false },
-            new { title = "Thông báo mới", value = "2", unit = "", icon = "bell", live = false }
+            new { title = "Lịch hẹn chờ xác nhận", value = pendingAppointments.ToString("N0"), unit = "lịch hẹn", icon = "cart", live = true },
+            new { title = "Hồ sơ hội viên chờ duyệt", value = pendingMemberships.ToString("N0"), unit = "hồ sơ", icon = "bell", live = true }
         },
         modules = new object[]
         {
             new { name = "Đơn hàng", icon = "cart", url = "https://minidms.onrender.com" },
-            new { name = "Kho", icon = "hdd-stack", url = "https://miniwms.onrender.com" },
+            new { name = "Kho", icon = "hdd-stack", url = wmsBaseUrl },
             new { name = "Bán xe", icon = "car-front", url = "https://minishowroom.onrender.com" },
             new { name = "Dịch vụ", icon = "tools", url = "https://miniservice-hytf.onrender.com" },
             new { name = "Bảo hiểm", icon = "shield-shaded", url = "https://miniinsurance.onrender.com" },
@@ -225,7 +258,7 @@ app.MapGet("/api/home", async (ClaimsPrincipal u, IHttpClientFactory hf) =>
 
 app.MapControllers();
 app.UseVinaCorePlatform();
-app.MapFallbackToFile("index.html");
+app.MapFallbackToFile("index.html").AllowAnonymous();
 
 app.Run();
 
