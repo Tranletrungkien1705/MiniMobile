@@ -204,6 +204,21 @@ button, a, [role="button"], tr.clickable-row {
   color: #fff;
 }
 
+/* ── Topbar chuẩn SkyCS: nền trắng, chữ #0e223d, viền dưới #e2e8f0, nhấn #00703c ── */
+.hm-topbar { background: #ffffff; color: #0e223d; border-bottom: 1px solid #e2e8f0; box-shadow: none; }
+.hm-brand, .hm-brand-name { color: #0e223d; }
+.hm-brand-sub { color: #64748b; }
+.hm-brand-mark { background: #00703c; border-color: #00703c; color: #fff; }
+.hm-topbar-breadcrumb { color: #475569; }
+.hm-topbar-breadcrumb strong { color: #0e223d; }
+.hm-mobile-menu-btn, .hm-desktop-collapse-btn, .hm-top-btn {
+  border-color: #e2e8f0; background: #ffffff; color: #0e223d;
+}
+.hm-mobile-menu-btn:hover:not(:disabled),
+.hm-desktop-collapse-btn:hover:not(:disabled),
+.hm-top-btn:hover:not(:disabled) { background: #e6f2ec; color: #00703c; border-color: #00703c; }
+.hm-kbd { background: #e6f2ec; color: #00703c; }
+
 .hm-body { display: flex; flex: 1; min-height: calc(100vh - 56px); min-width: 0; }
 .hm-sidebar-backdrop { display: none; }
 

@@ -16,6 +16,7 @@ export default function SsoGatewayPage({ session, onLogout }) {
   const [drawerLog, setDrawerLog] = useState(null);
   const [probing, setProbing] = useState(false);
   const [flash, setFlash] = useState(null);
+  const [showPw, setShowPw] = useState(false);
 
   const probeGatewayLogs = async () => {
     setProbing(true);
@@ -129,7 +130,10 @@ export default function SsoGatewayPage({ session, onLogout }) {
           </div>
           <div className="field" style={{ marginBottom: 12 }}>
             <label>Mật khẩu kết nối (để trống nếu dùng cấu hình máy chủ)</label>
-            <input type="password" value={gw.GwPassword} placeholder="Tùy chọn ghi đè cấu hình máy chủ" onChange={e => setGw({ ...gw, GwPassword: e.target.value })} />
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <input style={{ flex: 1, minWidth: 0 }} type={showPw ? 'text' : 'password'} value={gw.GwPassword} placeholder="Tùy chọn ghi đè cấu hình máy chủ" onChange={e => setGw({ ...gw, GwPassword: e.target.value })} />
+              <button type="button" className="ghost sm" onClick={() => setShowPw(v => !v)} aria-label={showPw ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} title={showPw ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}>{showPw ? '🙈 Ẩn' : '👁 Hiện'}</button>
+            </div>
           </div>
           <div className="toolbar">
             <button type="submit">Lưu cấu hình kết nối</button>

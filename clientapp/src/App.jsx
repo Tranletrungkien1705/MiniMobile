@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { apiGet, authLogout, getAuthSession } from './api';
 import { ModalBackdrop } from './components/BackdropOverlay';
 import { CommandPalette, Icon } from './components/EnterprisePrimitives';
-import { useVinaPageExportContext, VinaCopilotDrawer, VinaPageExportProvider } from './vinacore-ui/index.js';
+import { useVinaPageExportContext, VinaAppRail, VinaCopilotDrawer, VinaPageExportProvider } from './vinacore-ui/index.js';
 import DashboardPage from './pages/DashboardPage';
 import AppointmentsPage from './pages/AppointmentsPage';
 import MembershipRegisterPage from './pages/MembershipRegisterPage';
@@ -329,7 +329,9 @@ function AppInner() {
   }
 
   return (
-    <div className="hm-shell">
+    <div style={{ display: 'flex', flexDirection: 'row', width: '100%', minHeight: '100vh' }}>
+    <VinaAppRail activeKey="SERVICE" />
+    <div className="hm-shell" style={{ flex: 1, minWidth: 0 }}>
       <header className="hm-topbar">
         <div className="hm-topbar-left">
           <button
@@ -655,6 +657,7 @@ function AppInner() {
         ]}
         welcomeMessage="Xin chào! Tôi là FieldMobileCopilot của MiniMobile. Tôi có thể kiểm tra thiết bị MDM & Token, xem xung đột đồng bộ offline, KPI đại lý mobile hoặc tạo chiến dịch Push/ZNS (qua Thẻ Xác Nhận)."
       />
+    </div>
     </div>
   );
 }
