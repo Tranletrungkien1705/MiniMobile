@@ -3,4 +3,10 @@ import { createRoot } from 'react-dom/client'
 import './vinacore-ui/styles/vinacore-responsive.css'
 import App from './App.jsx'
 import './styles.css'
-createRoot(document.getElementById('root')).render(<App />)
+import { VinaI18nProvider } from './vinacore-ui/index.js'
+
+createRoot(document.getElementById('root')).render(
+  <VinaI18nProvider>
+    <App />
+  </VinaI18nProvider>
+)

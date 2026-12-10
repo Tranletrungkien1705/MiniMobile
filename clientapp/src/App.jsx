@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { apiGet, authLogout, getAuthSession } from './api';
 import { ModalBackdrop } from './components/BackdropOverlay';
 import { CommandPalette, Icon } from './components/EnterprisePrimitives';
-import { useVinaPageExportContext, VinaAppRail, VinaCopilotDrawer, VinaPageExportProvider } from './vinacore-ui/index.js';
+import { useVinaPageExportContext, VinaAppRail, VinaCopilotDrawer, VinaPageExportProvider, VinaLanguageSwitcher } from './vinacore-ui/index.js';
 import DashboardPage from './pages/DashboardPage';
 import AppointmentsPage from './pages/AppointmentsPage';
 import MembershipRegisterPage from './pages/MembershipRegisterPage';
@@ -370,6 +370,7 @@ function AppInner() {
         </div>
 
         <div className="hm-top-right">
+          <VinaLanguageSwitcher />
           <button
             type="button"
             className="hm-top-btn"
