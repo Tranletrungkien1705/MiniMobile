@@ -27,7 +27,7 @@ const MODULES = [
       { route: 'dashboard', page: 'dashboard', subTab: '', icon: 'dashboard', label: 'Tổng quan điều hành' },
       { route: 'appointments', page: 'appointments', subTab: '', icon: 'calendar', label: 'Đặt hẹn dịch vụ' },
       { route: 'memberships', page: 'memberships', subTab: '', icon: 'users', label: 'Duyệt đăng ký hội viên' },
-      { route: 'garage:vehicles', page: 'garage', subTab: 'vehicles', icon: 'car', label: 'Garage Đa xe (VIN)' }
+      { route: 'garage:vehicles', page: 'garage', subTab: 'vehicles', icon: 'car', label: 'Gara nhiều xe (theo số khung)' }
     ]
   },
   {
@@ -65,9 +65,9 @@ const MODULES = [
     items: [
       { route: 'sales-reports:deals', page: 'sales-reports', subTab: 'deals', icon: 'order', label: 'Hợp đồng bán xe' },
       { route: 'sales-reports:bi10', page: 'sales-reports', subTab: 'bi10', icon: 'chart', label: '10 Báo cáo phân tích doanh nghiệp' },
-      { route: 'sales-reports:reports14', page: 'sales-reports', subTab: 'reports14', icon: 'chart', label: '14 Báo cáo DMS & Hội viên' },
+      { route: 'sales-reports:reports14', page: 'sales-reports', subTab: 'reports14', icon: 'chart', label: '14 Báo cáo Hội viên & Dịch vụ' },
       { route: 'showroom:cars', page: 'showroom', subTab: 'cars', icon: 'car', label: 'Danh sách Xe & Thông số' },
-      { route: 'showroom:fees', page: 'showroom', subTab: 'fees', icon: 'finance', label: 'Biểu phí & Xe điện 0% LPTB' },
+      { route: 'showroom:fees', page: 'showroom', subTab: 'fees', icon: 'finance', label: 'Biểu phí & Xe điện miễn lệ phí trước bạ' },
       { route: 'showroom:test-drive', page: 'showroom', subTab: 'test-drive', icon: 'calendar', label: 'Lái thử & Báo giá' },
       { route: 'showroom:360', page: 'showroom', subTab: '360', icon: 'qr', label: 'Trình xoay 360°' },
       { route: 'showroom:web-news', page: 'showroom', subTab: 'web-news', icon: 'news', label: 'Tin tức Website' },
@@ -91,10 +91,10 @@ const MODULES = [
     label: 'Danh mục & Hệ thống',
     icon: 'settings',
     items: [
-      { route: 'masters:dealers', page: 'masters-push', subTab: 'dealers', icon: 'layers', label: 'Danh mục: Đại lý 3S & Xưởng' },
-      { route: 'masters:advisors', page: 'masters-push', subTab: 'advisors', icon: 'users', label: 'Danh mục: Cố vấn Dịch vụ (CVDV)' },
+      { route: 'masters:dealers', page: 'masters-push', subTab: 'dealers', icon: 'layers', label: 'Danh mục: Đại lý & Xưởng' },
+      { route: 'masters:advisors', page: 'masters-push', subTab: 'advisors', icon: 'users', label: 'Danh mục: Cố vấn Dịch vụ' },
       { route: 'masters:card-types', page: 'masters-push', subTab: 'card-types', icon: 'award', label: 'Danh mục: Hạng thẻ hội viên' },
-      { route: 'masters:provinces', page: 'masters-push', subTab: 'provinces', icon: 'layers', label: 'Danh mục: Tỉnh/TP & LPTB' },
+      { route: 'masters:provinces', page: 'masters-push', subTab: 'provinces', icon: 'layers', label: 'Danh mục: Tỉnh/TP & Lệ phí trước bạ' },
       { route: 'masters:services', page: 'masters-push', subTab: 'services', icon: 'wrench', label: 'Danh mục: Dịch vụ chuẩn' },
       { route: 'masters:parts', page: 'masters-push', subTab: 'parts', icon: 'layers', label: 'Danh mục: Phụ tùng chuẩn' },
       { route: 'masters:params', page: 'masters-push', subTab: 'params', icon: 'settings', label: 'Danh mục: Tham số Hệ thống' },
@@ -111,17 +111,17 @@ const ROUTE_LOOKUP = Object.fromEntries(ALL_SUBITEMS.map(it => [it.route, it]));
 const SIDEBAR_TIERS = [
   {
     key: 'tier-1',
-    label: '1. MDM & Bảng giá EV (B1–B2)',
+    label: 'Dữ liệu xe & Bảng giá',
     routes: ['dashboard', 'mobile:devices', 'showroom:cars', 'showroom:fees', 'showroom:360', 'sso-gateway']
   },
   {
     key: 'tier-2',
-    label: '2. Hiện trường, Lái thử & Cọc (B3–B5)',
+    label: 'Showroom, Lái thử & Đặt cọc',
     routes: ['mobile:gateway', 'showroom:test-drive', 'appointments', 'memberships', 'showroom:web-news', 'showroom:tablet-news']
   },
   {
     key: 'tier-3',
-    label: '3. Đồng bộ DMS, 3S & Loyalty (B6)',
+    label: 'Dịch vụ, Sửa chữa & Hội viên',
     routes: [
       'mobile:sync', 'sales-reports:deals', 'garage:vehicles', 'service-ops:ro-crud', 'garage:tracker',
       'service-ops:voc', 'service-ops:reminders', 'service-ops:warranty', 'service-ops:reviews',
@@ -130,7 +130,7 @@ const SIDEBAR_TIERS = [
   },
   {
     key: 'tier-4',
-    label: '4. Telemetry, BI & Master (B7)',
+    label: 'Báo cáo & Danh mục hệ thống',
     routes: [
       'mobile:releases', 'mobile:dealer-kpi', 'sales-reports:bi10', 'sales-reports:reports14',
       'masters:dealers', 'masters:advisors', 'masters:provinces', 'masters:card-types',
@@ -158,7 +158,7 @@ function AppInner() {
   const [pickers, setPickers] = useState({
     dealers: [], models: [], customers: [], cardTypes: [], programs: [], cvdvs: []
   });
-  const [openGroups, setOpenGroups] = useState(['tier-1']);
+  const [openGroups, setOpenGroups] = useState([]);
   const [session, setSession] = useState({ checked: false, authenticated: false, name: null, email: null, tenant: null, roles: [], ssoAuthority: 'https://minisso.onrender.com' });
   const [ssoError, setSsoError] = useState('');
   const [accountOpen, setAccountOpen] = useState(false);
@@ -224,11 +224,6 @@ function AppInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.checked, session.authenticated, ssoError]);
 
-  useEffect(() => {
-    const tier = SIDEBAR_TIERS.find(t => t.routes.includes(activeRoute));
-    if (tier) setOpenGroups(g => (g.includes(tier.key) ? g : [...g, tier.key]));
-  }, [activeRoute]);
-
   const toggleGroup = (key) => setOpenGroups(g => (g.includes(key) ? g.filter(k => k !== key) : [...g, key]));
 
   const currentItem = useMemo(() => resolveRoute(activeRoute), [activeRoute]);
@@ -259,10 +254,10 @@ function AppInner() {
   const paletteItems = useMemo(() => [
     ...ALL_SUBITEMS.map(n => ({ path: n.route, label: n.label, group: n.moduleLabel })),
     { path: 'appointments', label: 'Tạo lịch hẹn bảo dưỡng mới', group: 'Tác vụ nhanh' },
-    { path: 'memberships', label: 'Duyệt & Đồng bộ DMS hồ sơ hội viên', group: 'Tác vụ nhanh' },
+    { path: 'memberships', label: 'Duyệt & Đồng bộ hồ sơ hội viên', group: 'Tác vụ nhanh' },
     { path: 'service-ops:ro-crud', label: 'Tiếp nhận Lệnh sửa chữa mới', group: 'Tác vụ nhanh' },
     { path: 'loyalty:cards', label: 'Phát hành thẻ & Cộng điểm hội viên', group: 'Tác vụ nhanh' },
-    { path: 'sales-reports:reports14', label: 'Tra cứu Báo cáo DMS & Loyalty', group: 'Tác vụ nhanh' },
+    { path: 'sales-reports:reports14', label: 'Tra cứu Báo cáo & Hội viên', group: 'Tác vụ nhanh' },
     { path: 'showroom:fees', label: 'Dự toán giá lăn bánh & Xem ảnh 360°', group: 'Tác vụ nhanh' }
   ], []);
 
@@ -429,7 +424,7 @@ function AppInner() {
           aria-label="Danh mục màn hình con"
         >
           <div className="hm-sidebar-head">
-            <span className="hm-sidebar-title">Luồng 4 Tầng Nghiệp vụ</span>
+            <span className="hm-sidebar-title">Danh sách chức năng</span>
             <button
               type="button"
               className="hm-collapse-btn"
@@ -454,7 +449,7 @@ function AppInner() {
             />
           </div>
 
-          <nav className="hm-subnav" aria-label="Màn hình theo 4 tầng quy trình">
+          <nav className="hm-subnav" aria-label="Danh sách chức năng">
             {visibleTiers.map(tier => {
               const isOpen = sidebarFilter.trim() !== '' || openGroups.includes(tier.key);
               return (

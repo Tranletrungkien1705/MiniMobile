@@ -258,7 +258,8 @@ button, a, [role="button"], tr.clickable-row {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  padding: 10px 10px 4px;
+  padding: 8px 10px;
+  min-height: 38px;
   text-align: left;
   white-space: normal;
   box-shadow: none;
