@@ -1106,7 +1106,7 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
         <>
           <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
-              <h2 style={{ margin: 0 }}>Động cơ Xét hạng Tự động (Mst_RankPolicy)</h2>
+              <h2 style={{ margin: 0 }}>Động cơ Xét hạng Tự động</h2>
               <div className="provenance">Tính toán nâng/giữ/giáng hạng đồng loạt cho toàn bộ thẻ hội viên ACTIVE</div>
             </div>
             <button type="button" className="ok" onClick={async () => {

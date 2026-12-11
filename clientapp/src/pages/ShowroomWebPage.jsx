@@ -658,7 +658,7 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
               <form className="toolbar" onSubmit={saveQuotation} style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }}>
                 <input placeholder="Tên khách hàng nhận báo giá *" value={quoteCust.CustomerName} onChange={e => setQuoteCust({ ...quoteCust, CustomerName: e.target.value })} style={{ maxWidth: 240 }} />
                 <input placeholder="Số điện thoại" value={quoteCust.CustomerMobile} onChange={e => setQuoteCust({ ...quoteCust, CustomerMobile: e.target.value })} style={{ maxWidth: 160 }} />
-                <button type="submit">+ Lưu Báo giá (Crm_Quotation)</button>
+                <button type="submit">+ Lưu Báo giá</button>
               </form>
             </div>
           )}
@@ -754,7 +754,7 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
       {tab === 'test-drive' && (
         <>
           <form className="card" onSubmit={createTestDrive}>
-            <h2>Đặt lịch Lái thử Xe Showroom (Crm_TestDrive)</h2>
+            <h2>Đặt lịch Lái thử Xe Showroom</h2>
             <div className="form-grid">
               <div className="field"><label>Tên khách hàng *</label><input required value={tdForm.CustomerName} onChange={e => setTdForm({ ...tdForm, CustomerName: e.target.value })} /></div>
               <div className="field"><label>Số điện thoại</label><input value={tdForm.CustomerMobile} onChange={e => setTdForm({ ...tdForm, CustomerMobile: e.target.value })} /></div>

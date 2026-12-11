@@ -335,7 +335,7 @@ export default function MastersPushPage({ activeTab, onTabChange }) {
       {tab === 'card-types' && (
         <div className="card">
           <form onSubmit={saveCardType} style={{ marginBottom: 16 }}>
-            <h2>{ctForm.Id ? `Cập nhật Hạng thẻ ${ctForm.CardType}` : 'Quản lý Danh mục Hạng thẻ Loyalty (Mst_CardType)'}</h2>
+            <h2>{ctForm.Id ? `Cập nhật Hạng thẻ ${ctForm.CardType}` : 'Quản lý Danh mục Hạng thẻ Loyalty'}</h2>
             <div className="grid">
               <div className="field"><label>Mã hạng thẻ *</label><input required disabled={Boolean(ctForm.Id)} value={ctForm.CardType} onChange={e => setCtForm({ ...ctForm, CardType: e.target.value })} placeholder="DIAMOND" /></div>
               <div className="field"><label>Tên hạng thẻ *</label><input required value={ctForm.CardTypeName} onChange={e => setCtForm({ ...ctForm, CardTypeName: e.target.value })} placeholder="Hạng Kim Cương" /></div>
@@ -363,7 +363,7 @@ export default function MastersPushPage({ activeTab, onTabChange }) {
       {tab === 'provinces' && (
         <div className="card">
           <form onSubmit={async (e) => { e.preventDefault(); try { const r = await apiPost('/api/v1/masters/provinces', { ...provForm, StampDutyRate: Number(provForm.StampDutyRate), RegistrationFee: Number(provForm.RegistrationFee) }); setFlash({ ok: true, msg: r.message }); setProvForm({ Id: 0, ProvinceCode: '', ProvinceName: '', RegionCode: 'NORTH', StampDutyRate: 10, RegistrationFee: 1000000, FlagActive: '1' }); await load(); } catch (err) { setFlash({ ok: false, msg: err.message }); } }} style={{ marginBottom: 16 }}>
-            <h2>Master Địa giới Hành chính &amp; Lệ phí trước bạ (Mst_Province)</h2>
+            <h2>Master Địa giới Hành chính &amp; Lệ phí trước bạ</h2>
             <div className="grid">
               <div className="field"><label>Mã tỉnh *</label><input required disabled={Boolean(provForm.Id)} value={provForm.ProvinceCode} onChange={e => setProvForm({ ...provForm, ProvinceCode: e.target.value })} /></div>
               <div className="field"><label>Tên tỉnh/TP *</label><input required value={provForm.ProvinceName} onChange={e => setProvForm({ ...provForm, ProvinceName: e.target.value })} /></div>
@@ -392,7 +392,7 @@ export default function MastersPushPage({ activeTab, onTabChange }) {
       {tab === 'services' && (
         <div className="card">
           <form onSubmit={async (e) => { e.preventDefault(); try { const r = await apiPost('/api/v1/masters/services', { ...svForm, StandardHours: Number(svForm.StandardHours), LaborUnitPrice: Number(svForm.LaborUnitPrice) }); setFlash({ ok: true, msg: r.message }); setSvForm({ Id: 0, SerID: '', ServiceName: '', ROType: 'BDD', ModelCode: 'ALL', StandardHours: 1.5, LaborUnitPrice: 450000, VatRate: 10, FlagActive: '1' }); await load(); } catch (err) { setFlash({ ok: false, msg: err.message }); } }} style={{ marginBottom: 16 }}>
-            <h2>Master Danh mục Công việc Dịch vụ Chuẩn (Mst_ServiceCatalog)</h2>
+            <h2>Master Danh mục Công việc Dịch vụ Chuẩn</h2>
             <div className="grid">
               <div className="field"><label>Mã DV *</label><input required disabled={Boolean(svForm.Id)} value={svForm.SerID} onChange={e => setSvForm({ ...svForm, SerID: e.target.value })} /></div>
               <div className="field"><label>Tên dịch vụ *</label><input required value={svForm.ServiceName} onChange={e => setSvForm({ ...svForm, ServiceName: e.target.value })} /></div>
@@ -421,7 +421,7 @@ export default function MastersPushPage({ activeTab, onTabChange }) {
       {tab === 'parts' && (
         <div className="card">
           <form onSubmit={async (e) => { e.preventDefault(); try { const r = await apiPost('/api/v1/masters/parts', { ...partForm, UnitPrice: Number(partForm.UnitPrice), MinStockThreshold: Number(partForm.MinStockThreshold) }); setFlash({ ok: true, msg: r.message }); setPartForm({ Id: 0, PartID: '', PartName: '', PartGroup: 'Dầu nhớt', Unit: 'Cái', UnitPrice: 350000, MinStockThreshold: 10, FlagActive: '1' }); await load(); } catch (err) { setFlash({ ok: false, msg: err.message }); } }} style={{ marginBottom: 16 }}>
-            <h2>Master Danh mục Phụ tùng Chuẩn (Mst_PartCatalog)</h2>
+            <h2>Master Danh mục Phụ tùng Chuẩn</h2>
             <div className="grid">
               <div className="field"><label>Mã PT *</label><input required disabled={Boolean(partForm.Id)} value={partForm.PartID} onChange={e => setPartForm({ ...partForm, PartID: e.target.value })} /></div>
               <div className="field"><label>Tên phụ tùng *</label><input required value={partForm.PartName} onChange={e => setPartForm({ ...partForm, PartName: e.target.value })} /></div>
@@ -476,7 +476,7 @@ export default function MastersPushPage({ activeTab, onTabChange }) {
       {tab === 'recalls' && (
         <div className="card">
           <form onSubmit={async (e) => { e.preventDefault(); try { const r = await apiPost('/api/v1/masters/recalls', recallForm); setFlash({ ok: true, msg: r.message }); setRecallForm({ Id: 0, CampaignCode: '', Title: '', ModelCode: 'SANTAFE', FixDescription: '', StartDate: '2026-10-01', FlagActive: '1' }); await load(); } catch (err) { setFlash({ ok: false, msg: err.message }); } }} style={{ marginBottom: 16 }}>
-            <h2>Master Chiến dịch Triệu hồi Kỹ thuật VIN (Mst_RecallCampaign)</h2>
+            <h2>Master Chiến dịch Triệu hồi Kỹ thuật VIN</h2>
             <div className="grid">
               <div className="field"><label>Mã chiến dịch *</label><input required disabled={Boolean(recallForm.Id)} value={recallForm.CampaignCode} onChange={e => setRecallForm({ ...recallForm, CampaignCode: e.target.value })} /></div>
               <div className="field"><label>Tiêu đề *</label><input required value={recallForm.Title} onChange={e => setRecallForm({ ...recallForm, Title: e.target.value })} /></div>
