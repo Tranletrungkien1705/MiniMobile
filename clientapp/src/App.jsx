@@ -5,7 +5,15 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { apiGet, authLogout, getAuthSession } from './api';
 import { ModalBackdrop } from './components/BackdropOverlay';
 import { CommandPalette, Icon } from './components/EnterprisePrimitives';
-import { useVinaPageExportContext, VinaAppRail, VinaCopilotDrawer, VinaPageExportProvider, VinaLanguageSwitcher } from './vinacore-ui/index.js';
+import {
+  useVinaPageExportContext,
+  VinaAppSwitcherButton,
+  VinaCopilotDrawer,
+  VinaLanguageSwitcher,
+  VinaNotifBell,
+  VinaPageExportProvider,
+  VinaRowDetailHost
+} from './vinacore-ui/index.js';
 import DashboardPage from './pages/DashboardPage';
 import AppointmentsPage from './pages/AppointmentsPage';
 import MembershipRegisterPage from './pages/MembershipRegisterPage';
@@ -158,7 +166,7 @@ function AppInner() {
   const [pickers, setPickers] = useState({
     dealers: [], models: [], customers: [], cardTypes: [], programs: [], cvdvs: []
   });
-  const [openGroups, setOpenGroups] = useState([]);
+  const [openGroups, setOpenGroups] = useState({});
   const [session, setSession] = useState({ checked: false, authenticated: false, name: null, email: null, tenant: null, roles: [], ssoAuthority: 'https://minisso-pw2f.onrender.com' });
   const [ssoError, setSsoError] = useState('');
   const [accountOpen, setAccountOpen] = useState(false);
@@ -224,7 +232,7 @@ function AppInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.checked, session.authenticated, ssoError]);
 
-  const toggleGroup = (key) => setOpenGroups(g => (g.includes(key) ? g.filter(k => k !== key) : [...g, key]));
+  const toggleGroup = (key) => setOpenGroups(prev => ({ ...prev, [key]: !prev[key] }));
 
   const currentItem = useMemo(() => resolveRoute(activeRoute), [activeRoute]);
   const currentModule = useMemo(
@@ -324,9 +332,8 @@ function AppInner() {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'row', width: '100%', minHeight: '100vh' }}>
-    <VinaAppRail activeKey="SERVICE" />
-    <div className="hm-shell" style={{ flex: 1, minWidth: 0 }}>
+    <div className="hm-shell">
+      <VinaRowDetailHost />
       <header className="hm-topbar">
         <div className="hm-topbar-left">
           <button
@@ -346,8 +353,10 @@ function AppInner() {
             aria-label={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
             title={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
           >
-            {sidebarCollapsed ? '☰' : '⇄'}
+            <Icon name={sidebarCollapsed ? 'panel-left-open' : 'panel-left-close'} size={17} />
           </button>
+
+          <VinaAppSwitcherButton />
 
           <a
             href="#dashboard"
@@ -370,7 +379,6 @@ function AppInner() {
         </div>
 
         <div className="hm-top-right">
-          <VinaLanguageSwitcher />
           <button
             type="button"
             className="hm-top-btn"
@@ -383,16 +391,8 @@ function AppInner() {
             <span className="hm-kbd">Ctrl+K</span>
           </button>
 
-          <a
-            className="hm-top-btn"
-            href="https://vinacore-portal.onrender.com"
-            target="_blank"
-            rel="noreferrer"
-            title="Về Cổng 39 Ứng dụng VinaCore"
-          >
-            <Icon name="external" size={14} />
-            <span className="hm-top-btn-label">Portal</span>
-          </a>
+          <VinaNotifBell />
+          <VinaLanguageSwitcher />
 
           <button
             type="button"
@@ -409,6 +409,7 @@ function AppInner() {
             onClick={handleLogout}
             title="Đăng xuất MiniSSO"
           >
+            <Icon name="logout" size={14} />
             <span>Đăng xuất</span>
           </button>
         </div>
@@ -452,17 +453,19 @@ function AppInner() {
 
           <nav className="hm-subnav" aria-label="Danh sách chức năng">
             {visibleTiers.map(tier => {
-              const isOpen = sidebarFilter.trim() !== '' || openGroups.includes(tier.key);
+              const isOpen = sidebarFilter.trim() !== '' || Boolean(openGroups[tier.key]);
               return (
-              <div key={tier.key} style={{ marginBottom: 6 }}>
+              <div key={tier.key} className="hm-subnav-group">
                 <button
                   type="button"
-                  className="hm-subnav-group-btn"
+                  className={`hm-subnav-group-btn${isOpen ? ' is-open' : ''}`}
                   aria-expanded={isOpen}
                   onClick={() => toggleGroup(tier.key)}
                 >
-                  <span>{tier.label}</span>
-                  <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+                  <span className="hm-subnav-group-text">{tier.label}</span>
+                  <span className="hm-subnav-group-chev" aria-hidden="true">
+                    <Icon name={isOpen ? 'chevron-down' : 'chevron-right'} size={15} />
+                  </span>
                 </button>
                 {isOpen && tier.items.map(item => (
                   <a
@@ -653,7 +656,6 @@ function AppInner() {
         ]}
         welcomeMessage="Xin chào! Tôi là FieldMobileCopilot của MiniMobile. Tôi có thể kiểm tra thiết bị MDM & Token, xem xung đột đồng bộ offline, KPI đại lý mobile hoặc tạo chiến dịch Push/ZNS (qua Thẻ Xác Nhận)."
       />
-    </div>
     </div>
   );
 }

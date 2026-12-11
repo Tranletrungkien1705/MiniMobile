@@ -66,6 +66,16 @@ export function Icon({ name, size = 16 }) {
       return <svg {...props}><polyline points="15 18 9 12 15 6" /></svg>;
     case 'chevron-right':
       return <svg {...props}><polyline points="9 18 15 12 9 6" /></svg>;
+    case 'chevron-down':
+      return <svg {...props}><polyline points="6 9 12 15 18 9" /></svg>;
+    case 'panel-left-close':
+      return <svg {...props}><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M9 3v18" /><path d="m16 15-3-3 3-3" /></svg>;
+    case 'panel-left-open':
+      return <svg {...props}><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M9 3v18" /><path d="m14 9 3 3-3 3" /></svg>;
+    case 'bell':
+      return <svg {...props}><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>;
+    case 'logout':
+      return <svg {...props}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" x2="9" y1="12" y2="12" /></svg>;
     case 'x':
       return <svg {...props}><line x1="18" x2="6" y1="6" y2="18" /><line x1="6" x2="18" y1="6" y2="18" /></svg>;
     case 'check':
