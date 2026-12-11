@@ -100,7 +100,7 @@ export default function SsoGatewayPage({ session, onLogout }) {
     setFlash({ ok: true, msg: 'Đã lưu cấu hình tài khoản kết nối DMS' });
   };
 
-  const ssoAuthority = (session?.ssoAuthority || 'https://minisso.onrender.com').replace(/\/$/, '');
+  const ssoAuthority = (session?.ssoAuthority || 'https://minisso-pw2f.onrender.com').replace(/\/$/, '');
   const returnTo = typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : '/';
   const ssoLoginUrl = `/api/auth/sso/login?returnTo=${encodeURIComponent(returnTo)}`;
   const activeUser = me || (session?.authenticated ? session : null);

@@ -159,7 +159,7 @@ function AppInner() {
     dealers: [], models: [], customers: [], cardTypes: [], programs: [], cvdvs: []
   });
   const [openGroups, setOpenGroups] = useState([]);
-  const [session, setSession] = useState({ checked: false, authenticated: false, name: null, email: null, tenant: null, roles: [], ssoAuthority: 'https://minisso.onrender.com' });
+  const [session, setSession] = useState({ checked: false, authenticated: false, name: null, email: null, tenant: null, roles: [], ssoAuthority: 'https://minisso-pw2f.onrender.com' });
   const [ssoError, setSsoError] = useState('');
   const [accountOpen, setAccountOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
@@ -286,12 +286,12 @@ function AppInner() {
         return;
       }
     } catch {}
-    setSession({ checked: true, authenticated: false, name: null, email: null, tenant: null, roles: [], ssoAuthority: session?.ssoAuthority || 'https://minisso.onrender.com' });
+    setSession({ checked: true, authenticated: false, name: null, email: null, tenant: null, roles: [], ssoAuthority: session?.ssoAuthority || 'https://minisso-pw2f.onrender.com' });
   };
 
   const page = currentItem.page;
   const subTab = currentItem.subTab;
-  const ssoAuthority = (session?.ssoAuthority || 'https://minisso.onrender.com').replace(/\/$/, '');
+  const ssoAuthority = (session?.ssoAuthority || 'https://minisso-pw2f.onrender.com').replace(/\/$/, '');
   const tenantTag = session?.tenant || 'vinacore-fleet';
   const userLabel = session?.name || session?.email || 'Người dùng SSO';
 
@@ -316,7 +316,7 @@ function AppInner() {
           <div className="flash err"><span>{ssoError}</span></div>
           <button type="button" onClick={startSsoLogin}>Đăng nhập tập trung qua MiniSSO</button>
           <div style={{ marginTop: 12 }}>
-            <a href="https://minisso.onrender.com/register" style={{ color: 'var(--brand)', fontWeight: 600 }}>Đăng ký tài khoản mới</a>
+            <a href="https://minisso-pw2f.onrender.com/register" style={{ color: 'var(--brand)', fontWeight: 600 }}>Đăng ký tài khoản mới</a>
           </div>
         </div>
       </div>
