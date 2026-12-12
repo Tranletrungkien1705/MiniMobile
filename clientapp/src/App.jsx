@@ -404,7 +404,7 @@ function AppInner() {
     return (
       <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', padding: 16 }}>
         <div className="card" style={{ maxWidth: 420, width: '100%', textAlign: 'center', marginBottom: 0 }}>
-          <h3 style={{ justifyContent: 'center' }}>Hyundai Me · MiniMobile</h3>
+          <h3 style={{ justifyContent: 'center' }}>VinaCore Mobile · MiniMobile</h3>
           <div className="flash err"><span>{ssoError}</span></div>
           <button type="button" onClick={startSsoLogin}>Đăng nhập qua MiniSSO</button>
         </div>
@@ -444,9 +444,9 @@ function AppInner() {
             className="hm-brand"
             onClick={(e) => { e.preventDefault(); navigate('dashboard'); }}
           >
-            <div className="hm-brand-mark">HM</div>
+            <div className="hm-brand-mark">VM</div>
             <div>
-              <div className="hm-brand-name">Hyundai Me</div>
+              <div className="hm-brand-name">VinaCore Mobile</div>
               <div className="hm-brand-sub">Điều hành Dịch vụ &amp; Hội viên</div>
             </div>
           </a>
@@ -570,7 +570,7 @@ function AppInner() {
 
           <div className="hm-sidebar-foot">
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 700, color: 'var(--brand)', fontSize: 11.5 }}>Hyundai Me · Mobile Ops</div>
+              <div style={{ fontWeight: 700, color: 'var(--brand)', fontSize: 11.5 }}>VinaCore Mobile · Mobile Ops</div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 1 }}>
                 {session?.authenticated ? `[${tenantTag}] ${userLabel}` : 'Kết nối DMS trực tuyến'}
               </div>
