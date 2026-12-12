@@ -1257,6 +1257,22 @@ tbody tr.clickable-row:focus-visible .row-cue-pill {
   .btn, button { min-height: 38px; }
   .hm-mob-nav-btn { min-height: 44px; font-size: 9.5px; }
   .tabs { width: 100%; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .stepper {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    gap: 8px 12px;
+    padding-bottom: 0;
+  }
+  .step-node {
+    flex: 1 1 135px;
+    min-width: 0;
+  }
+  .step-label {
+    white-space: normal;
+    line-height: 1.3;
+  }
+  .step-line { display: none; }
+  .fp-page, .fp-header, .fp-kpi-card { min-width: 0; max-width: 100%; }
 }
 
 @media (max-width: 480px) {
