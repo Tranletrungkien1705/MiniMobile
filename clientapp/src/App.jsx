@@ -201,7 +201,7 @@ function AppInner() {
       setSsoError(`Đăng nhập MiniSSO không thành công (${err}). Vui lòng thử lại.`);
       params.delete('sso_error');
       const next = params.toString();
-      window.history.replaceState({}, '', `${window.location.pathname}${next ? `?${next}` : ''}`);
+      window.history.replaceState({}, '', `${window.location.pathname}${next ? `?${next}` : ''}${window.location.hash}`);
     }
     loadPickers();
     refreshSession();
@@ -223,12 +223,40 @@ function AppInner() {
 
   const startSsoLogin = () => {
     const base = session?.ssoLoginUrl || '/api/auth/sso/login';
-    const rt = encodeURIComponent(window.location.pathname + window.location.search);
+    const rt = encodeURIComponent(window.location.pathname + window.location.search + window.location.hash);
     window.location.assign(`${base}${base.includes('?') ? '&' : '?'}returnTo=${rt}`);
   };
 
+  const ssoRetrying = Boolean(
+    ssoError &&
+      (() => {
+        try {
+          return sessionStorage.getItem('vc_sso_retried') !== '1';
+        } catch {
+          return false;
+        }
+      })()
+  );
+
   useEffect(() => {
-    if (session.checked && !session.authenticated && !ssoError) startSsoLogin();
+    if (session.authenticated) {
+      try { sessionStorage.removeItem('vc_sso_retried'); } catch {}
+      return;
+    }
+    if (!session.checked) return;
+    if (!ssoError) {
+      startSsoLogin();
+      return;
+    }
+    try {
+      if (sessionStorage.getItem('vc_sso_retried') !== '1') {
+        const t = setTimeout(() => {
+          try { sessionStorage.setItem('vc_sso_retried', '1'); } catch {}
+          startSsoLogin();
+        }, 1200);
+        return () => clearTimeout(t);
+      }
+    } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.checked, session.authenticated, ssoError]);
 
@@ -308,7 +336,7 @@ function AppInner() {
   const showExcel = canExport && !!pageExport?.onExportExcel;
   const showPdf = canExport && !!pageExport?.onExportPdf;
 
-  if (!session.checked || (!session.authenticated && !ssoError)) {
+  if (!session.checked || (!session.authenticated && (!ssoError || ssoRetrying))) {
     return (
       <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', color: '#e2e8f0', padding: 16, textAlign: 'center' }}>
         <div>Đang đồng bộ phiên đăng nhập tập trung MiniSSO...</div>
@@ -322,10 +350,7 @@ function AppInner() {
         <div className="card" style={{ maxWidth: 420, width: '100%', textAlign: 'center', marginBottom: 0 }}>
           <h3 style={{ justifyContent: 'center' }}>Hyundai Me · MiniMobile</h3>
           <div className="flash err"><span>{ssoError}</span></div>
-          <button type="button" onClick={startSsoLogin}>Đăng nhập tập trung qua MiniSSO</button>
-          <div style={{ marginTop: 12 }}>
-            <a href="https://minisso-pw2f.onrender.com/register" style={{ color: 'var(--brand)', fontWeight: 600 }}>Đăng ký tài khoản mới</a>
-          </div>
+          <button type="button" onClick={startSsoLogin}>Đăng nhập qua MiniSSO</button>
         </div>
       </div>
     );
