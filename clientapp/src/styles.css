@@ -422,12 +422,14 @@ button.vc-pop-link:hover:not(:disabled) {
   gap: 6px;
 }
 
-/* ── Main Workspace & Subbar ─────────────────────────────────────────────── */
-.hm-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+/* ── Main Workspace & Subbar (Full-Width SkyCS Shell) ───────────────────── */
+.hm-main { flex: 1; min-width: 0; display: flex; flex-direction: column; width: 100%; }
 .hm-subbar {
   background: #fff;
-  border-bottom: 1px solid var(--border);
-  padding: 9px 24px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 9px 16px;
+  margin-bottom: 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -471,10 +473,10 @@ button.vc-pop-link:hover:not(:disabled) {
 }
 
 .content-body, .page-content {
-  padding: 20px 24px 40px;
-  max-width: 1540px;
+  padding: 0;
+  max-width: 100%;
   width: 100%;
-  margin: 0 auto;
+  margin: 0;
   min-width: 0;
 }
 
@@ -566,8 +568,8 @@ button.vc-pop-link:hover:not(:disabled) {
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 16px; }
 @media (max-width: 1024px) { .charts-grid { grid-template-columns: minmax(0, 1fr); } }
 
-/* ── Buttons ─────────────────────────────────────────────────────────────── */
-.btn, button {
+/* ── Buttons (scoped so VinaSkyTopbar & Topbar Hub buttons keep native styles) ── */
+.btn, button:not([class*="vsky-"]):not(.vc-tb-btn):not(.vc-pop-link) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -585,11 +587,11 @@ button.vc-pop-link:hover:not(:disabled) {
   white-space: nowrap;
   text-decoration: none;
 }
-.btn:hover:not(:disabled), button:hover:not(:disabled) {
+.btn:hover:not(:disabled), button:not([class*="vsky-"]):not(.vc-tb-btn):not(.vc-pop-link):hover:not(:disabled) {
   background: var(--brand-hover);
   box-shadow: 0 2px 6px rgba(0, 112, 60, 0.2);
 }
-.btn:disabled, button:disabled { opacity: 0.52; cursor: not-allowed; }
+.btn:disabled, button:not([class*="vsky-"]):disabled { opacity: 0.52; cursor: not-allowed; }
 .btn.ghost, button.ghost { background: #fff; border-color: var(--border-strong); color: var(--text); }
 .btn.ghost:hover:not(:disabled), button.ghost:hover:not(:disabled) {
   background: var(--brand-soft);
@@ -1179,8 +1181,8 @@ tbody tr.clickable-row:focus-visible .row-cue-pill {
   .hm-brand-sub { display: none; }
   .hm-top-btn .hm-top-btn-label,
   .hm-kbd { display: none; }
-  .hm-top-btn { padding: 6px 9px; font-size: 12px; }
-  .hm-top-right { width: 100%; justify-content: flex-start; flex-wrap: wrap; gap: 6px; }
+  .hm-top-btn { padding: 0 9px; height: 34px; font-size: 12px; max-width: 140px; }
+  .hm-user-top-label { max-width: 96px; }
 
   .hm-sidebar {
     position: fixed;
@@ -1226,7 +1228,7 @@ tbody tr.clickable-row:focus-visible .row-cue-pill {
   .global-search { width: 100%; flex: 1; }
   .hm-gw-badge { display: none; }
 
-  .content-body, .page-content { padding: 14px 12px 26px; }
+  .content-body, .page-content { padding: 0; }
   .page-header h1 { font-size: 16.5px; word-break: break-word; }
   .card { padding: 14px 12px; border-radius: 12px; }
   .grid-2, .charts-grid { grid-template-columns: minmax(0, 1fr); }
@@ -1254,7 +1256,7 @@ tbody tr.clickable-row:focus-visible .row-cue-pill {
     overflow-y: auto;
   }
   input, select, textarea { font-size: 16px; }
-  .btn, button { min-height: 38px; }
+  .btn, button:not([class*="vsky-"]):not(.vc-tb-btn):not(.hm-top-btn) { min-height: 38px; }
   .hm-mob-nav-btn { min-height: 44px; font-size: 9.5px; }
   .tabs { width: 100%; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
   .stepper {
@@ -1299,8 +1301,8 @@ tbody tr.clickable-row:focus-visible .row-cue-pill {
 }
 
 @media print {
-  .hm-topbar, .hm-sidebar, .hm-subbar, .hm-mobile-bottomnav, .detail-drawer-backdrop, .no-print { display: none !important; }
-  .content-body, .page-content { padding: 0 !important; max-width: none !important; }
+  .vsky-topbar, .hm-topbar, .hm-sidebar, .hm-subbar, .hm-mobile-bottomnav, .detail-drawer-backdrop, .no-print { display: none !important; }
+  .vsky-main, .content-body, .page-content { padding: 0 !important; max-width: none !important; }
   .card { border: none !important; box-shadow: none !important; }
 }
 

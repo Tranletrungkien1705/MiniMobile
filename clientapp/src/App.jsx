@@ -1,5 +1,5 @@
 /**
- * @fileoverview Khung ứng dụng chính thống nhất (1 sidebar collapsible + Mobile Slide-Over Drawer + topbar Export) cho Hyundai Me · MiniMobile.
+ * @fileoverview Khung ứng dụng chính chuẩn SkyCS Horizontal Priority+ Topbar (VinaSkyTopbar) + Full-Width 100% cho VinaCore Mobile · MiniMobile.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiGet, authLogout, getAuthSession } from './api';
@@ -7,12 +7,12 @@ import { ModalBackdrop } from './components/BackdropOverlay';
 import { CommandPalette, Icon } from './components/EnterprisePrimitives';
 import {
   useVinaPageExportContext,
-  VinaAppSwitcherButton,
   VinaCopilotDrawer,
   VinaLanguageSwitcher,
   VinaNotifBell,
   VinaPageExportProvider,
-  VinaRowDetailHost
+  VinaRowDetailHost,
+  VinaSkyTopbar
 } from './vinacore-ui/index.js';
 import DashboardPage from './pages/DashboardPage';
 import AppointmentsPage from './pages/AppointmentsPage';
@@ -139,38 +139,12 @@ const MODULES = [
 ];
 
 const ALL_SUBITEMS = MODULES.flatMap(m => m.items.map(it => ({ ...it, moduleId: m.id, moduleLabel: m.label })));
-const ROUTE_LOOKUP = Object.fromEntries(ALL_SUBITEMS.map(it => [it.route, it]));
 
-const SIDEBAR_TIERS = [
-  {
-    key: 'tier-1',
-    label: 'Dữ liệu xe & Bảng giá',
-    routes: ['dashboard', 'mobile:devices', 'showroom:cars', 'showroom:fees', 'showroom:360', 'sso-gateway']
-  },
-  {
-    key: 'tier-2',
-    label: 'Showroom, Lái thử & Đặt cọc',
-    routes: ['mobile:gateway', 'showroom:test-drive', 'appointments', 'memberships', 'showroom:web-news', 'showroom:tablet-news']
-  },
-  {
-    key: 'tier-3',
-    label: 'Dịch vụ, Sửa chữa & Hội viên',
-    routes: [
-      'mobile:sync', 'sales-reports:deals', 'garage:vehicles', 'service-ops:ro-crud', 'garage:tracker',
-      'service-ops:voc', 'service-ops:reminders', 'service-ops:warranty', 'service-ops:reviews',
-      'loyalty:cards', 'loyalty:points', 'loyalty:benefits-used', 'loyalty:programs', 'loyalty:ranks', 'push:campaigns'
-    ]
-  },
-  {
-    key: 'tier-4',
-    label: 'Báo cáo & Danh mục hệ thống',
-    routes: [
-      'mobile:releases', 'mobile:dealer-kpi', 'sales-reports:bi10', 'sales-reports:reports14',
-      'masters:dealers', 'masters:advisors', 'masters:provinces', 'masters:card-types',
-      'masters:services', 'masters:parts', 'masters:params', 'masters:recalls', 'masters:audit'
-    ]
-  }
-];
+const TOP_NAV_GROUPS = MODULES.map(m => ({
+  id: m.id,
+  label: m.label,
+  items: m.items.map(it => ({ id: it.route, label: it.label }))
+}));
 
 function resolveRoute(target) {
   const raw = target || 'dashboard';
@@ -185,15 +159,11 @@ function AppInner() {
   const initialDetail = useMemo(() => parseDetailPath(window.location.pathname), []);
   const [activeRoute, setActiveRoute] = useState(initialDetail?.baseRoute || 'dashboard');
   const [detailView, setDetailView] = useState(initialDetail);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
-  const [sidebarFilter, setSidebarFilter] = useState('');
   const [globalSearch, setGlobalSearch] = useState('');
   const [cmdOpen, setCmdOpen] = useState(false);
   const [pickers, setPickers] = useState({
     dealers: [], models: [], customers: [], cardTypes: [], programs: [], cvdvs: []
   });
-  const [openGroups, setOpenGroups] = useState({});
   const [session, setSession] = useState({ checked: false, authenticated: false, name: null, email: null, tenant: null, roles: [], ssoAuthority: 'https://minisso-pw2f.onrender.com' });
   const [ssoError, setSsoError] = useState('');
   const [accountOpen, setAccountOpen] = useState(false);
@@ -241,7 +211,6 @@ function AppInner() {
         setCmdOpen(o => !o);
       } else if (e.key === 'Escape') {
         setCmdOpen(false);
-        setMobileDrawerOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -296,8 +265,6 @@ function AppInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.checked, session.authenticated, ssoError]);
 
-  const toggleGroup = (key) => setOpenGroups(prev => ({ ...prev, [key]: !prev[key] }));
-
   const currentItem = useMemo(() => resolveRoute(activeRoute), [activeRoute]);
   const currentModule = useMemo(
     () => MODULES.find(m => m.id === currentItem.moduleId) || MODULES[0],
@@ -312,7 +279,6 @@ function AppInner() {
     }
     setDetailView(parsed);
     setActiveRoute(parsed.baseRoute);
-    setMobileDrawerOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -327,21 +293,8 @@ function AppInner() {
     }
     setDetailView(null);
     setActiveRoute(resolved.route);
-    setMobileDrawerOpen(false);
-    setSidebarFilter('');
     loadPickers();
   };
-
-  const visibleTiers = useMemo(() => {
-    const k = sidebarFilter.trim().toLowerCase();
-    return SIDEBAR_TIERS.map(tier => {
-      const items = tier.routes
-        .map(r => ROUTE_LOOKUP[r])
-        .filter(Boolean)
-        .filter(n => !k || n.label.toLowerCase().includes(k) || tier.label.toLowerCase().includes(k));
-      return { ...tier, items };
-    }).filter(t => t.items.length > 0);
-  }, [sidebarFilter]);
 
   const paletteItems = useMemo(() => [
     ...ALL_SUBITEMS.map(n => ({ path: n.route, label: n.label, group: n.moduleLabel })),
@@ -413,309 +366,193 @@ function AppInner() {
   }
 
   return (
-    <div className="hm-shell">
+    <div className="vsky-shell">
       <VinaRowDetailHost />
-      <header className="hm-topbar">
-        <div className="hm-topbar-left">
-          <button
-            type="button"
-            className="hm-mobile-menu-btn"
-            onClick={() => setMobileDrawerOpen(o => !o)}
-            aria-label="Mở menu"
-            aria-expanded={mobileDrawerOpen}
-          >
-            <Icon name="menu" size={18} />
-          </button>
+      <VinaSkyTopbar
+        brandName="VinaCore"
+        brandSub="Mobile"
+        brandMark="VM"
+        showAppSwitcher={true}
+        groups={TOP_NAV_GROUPS}
+        activeKey={currentItem.route}
+        onNavigate={(item) => navigate(item.id)}
+        onBrandClick={() => navigate('dashboard')}
+        rightSlot={
+          <>
+            <button
+              type="button"
+              className="hm-top-btn"
+              onClick={() => setCmdOpen(true)}
+              title="Tìm nhanh phân hệ (Ctrl+K)"
+              aria-label="Tìm nhanh phân hệ"
+            >
+              <Icon name="search" size={14} />
+              <span className="hm-top-btn-label">Tìm nhanh</span>
+              <span className="hm-kbd">Ctrl+K</span>
+            </button>
 
-          <button
-            type="button"
-            className="hm-desktop-collapse-btn"
-            onClick={() => setSidebarCollapsed(c => !c)}
-            aria-label={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
-            title={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
-          >
-            <Icon name={sidebarCollapsed ? 'panel-left-open' : 'panel-left-close'} size={17} />
-          </button>
+            <VinaNotifBell />
+            <VinaLanguageSwitcher />
 
-          <VinaAppSwitcherButton />
+            <button
+              type="button"
+              className="hm-top-btn hm-user-top-btn"
+              onClick={() => setAccountOpen(true)}
+              title="Thông tin tài khoản MiniSSO"
+            >
+              <Icon name="shield" size={14} />
+              <span className="hm-user-top-label">[{tenantTag}] {userLabel}</span>
+            </button>
+            <button
+              type="button"
+              className="hm-top-btn"
+              onClick={handleLogout}
+              title="Đăng xuất MiniSSO"
+            >
+              <Icon name="logout" size={14} />
+              <span className="hm-top-btn-label">Đăng xuất</span>
+            </button>
+          </>
+        }
+      />
 
-          <a
-            href="#dashboard"
-            className="hm-brand"
-            onClick={(e) => { e.preventDefault(); navigate('dashboard'); }}
-          >
-            <div className="hm-brand-mark">VM</div>
-            <div>
-              <div className="hm-brand-name">VinaCore Mobile</div>
-              <div className="hm-brand-sub">Điều hành Dịch vụ &amp; Hội viên</div>
-            </div>
-          </a>
-
-          <div className="hm-topbar-breadcrumb" aria-label="Vị trí hiện tại">
-            <span>/</span>
+      <main className="vsky-main">
+        <div className="hm-subbar">
+          <div className="breadcrumb">
             <span>{currentModule.label}</span>
             <span>/</span>
             <strong>{detailView ? detailView.label : currentItem.label}</strong>
           </div>
-        </div>
 
-        <div className="hm-top-right">
-          <button
-            type="button"
-            className="hm-top-btn"
-            onClick={() => setCmdOpen(true)}
-            title="Tìm nhanh phân hệ (Ctrl+K)"
-            aria-label="Tìm nhanh phân hệ"
-          >
-            <Icon name="search" size={14} />
-            <span className="hm-top-btn-label">Tìm nhanh</span>
-            <span className="hm-kbd">Ctrl+K</span>
-          </button>
-
-          <VinaNotifBell />
-          <VinaLanguageSwitcher />
-
-          <button
-            type="button"
-            className="hm-top-btn"
-            onClick={() => setAccountOpen(true)}
-            title="Thông tin tài khoản MiniSSO"
-          >
-            <Icon name="shield" size={14} />
-            <span>[{tenantTag}] {userLabel}</span>
-          </button>
-          <button
-            type="button"
-            className="hm-top-btn"
-            onClick={handleLogout}
-            title="Đăng xuất MiniSSO"
-          >
-            <Icon name="logout" size={14} />
-            <span>Đăng xuất</span>
-          </button>
-        </div>
-      </header>
-
-      <div className="hm-body">
-        <div
-          className={`hm-sidebar-backdrop ${mobileDrawerOpen ? 'open mobile-nav-backdrop' : ''}`}
-          onClick={() => setMobileDrawerOpen(false)}
-        />
-
-        <aside
-          className={`hm-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${mobileDrawerOpen ? 'open mobile-open' : ''}`}
-          aria-label="Danh mục màn hình con"
-        >
-          <div className="hm-sidebar-head">
-            <span className="hm-sidebar-title">Danh sách chức năng</span>
-            <button
-              type="button"
-              className="hm-collapse-btn"
-              onClick={() => {
-                if (window.innerWidth <= 1024) setMobileDrawerOpen(false);
-                else setSidebarCollapsed(c => !c);
-              }}
-              aria-label={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
-              title={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
-            >
-              <Icon name={mobileDrawerOpen ? 'x' : (sidebarCollapsed ? 'chevron-right' : 'chevron-left')} size={15} />
-            </button>
-          </div>
-
-          <div className="hm-sidebar-search">
-            <input
-              type="search"
-              value={sidebarFilter}
-              onChange={e => setSidebarFilter(e.target.value)}
-              placeholder="Lọc 4 tầng chức năng..."
-              aria-label="Lọc danh mục con"
-            />
-          </div>
-
-          <nav className="hm-subnav" aria-label="Danh sách chức năng">
-            {visibleTiers.map(tier => {
-              const isOpen = sidebarFilter.trim() !== '' || Boolean(openGroups[tier.key]);
-              return (
-              <div key={tier.key} className="hm-subnav-group">
-                <button
-                  type="button"
-                  className={`hm-subnav-group-btn${isOpen ? ' is-open' : ''}`}
-                  aria-expanded={isOpen}
-                  onClick={() => toggleGroup(tier.key)}
-                >
-                  <span className="hm-subnav-group-text">{tier.label}</span>
-                  <span className="hm-subnav-group-chev" aria-hidden="true">
-                    <Icon name={isOpen ? 'chevron-down' : 'chevron-right'} size={15} />
-                  </span>
-                </button>
-                {isOpen && tier.items.map(item => (
-                  <a
-                    key={item.route}
-                    href={`#${item.route}`}
-                    className={`hm-sublink ${currentItem.route === item.route ? 'active' : ''}`}
-                    title={item.label}
-                    onClick={e => { e.preventDefault(); navigate(item.route); }}
+          <div className="hm-subbar-right">
+            {(showExcel || showPdf) && (
+              <>
+                {showExcel && (
+                  <button
+                    type="button"
+                    className="ghost sm"
+                    disabled={exportBusy}
+                    title={pageExport?.title ? `Xuất Excel: ${pageExport.title}` : 'Xuất Excel (.xlsx)'}
+                    onClick={() => handleTopExport('xlsx')}
                   >
-                    <Icon name={item.icon} size={16} />
-                    <span>{item.label}</span>
-                  </a>
-                ))}
-              </div>
-              );
-            })}
-            {visibleTiers.length === 0 && (
-              <div className="muted center" style={{ padding: '14px 8px' }}>Không tìm thấy mục phù hợp.</div>
+                    Xuất Excel (.xlsx)
+                  </button>
+                )}
+                {showPdf && (
+                  <button
+                    type="button"
+                    className="ghost sm"
+                    disabled={exportBusy}
+                    title={pageExport?.title ? `In PDF: ${pageExport.title}` : 'In / Tải PDF'}
+                    onClick={() => handleTopExport('pdf')}
+                  >
+                    In / Tải PDF
+                  </button>
+                )}
+              </>
             )}
-          </nav>
-
-          <div className="hm-sidebar-foot">
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 700, color: 'var(--brand)', fontSize: 11.5 }}>VinaCore Mobile · Mobile Ops</div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 1 }}>
-                {session?.authenticated ? `[${tenantTag}] ${userLabel}` : 'Kết nối DMS trực tuyến'}
-              </div>
+            <div className="global-search">
+              <span className="search-ic"><Icon name="search" size={14} /></span>
+              <input
+                placeholder="Tìm nhanh KH, biển số, mã phiếu, VIN..."
+                value={globalSearch}
+                onChange={e => setGlobalSearch(e.target.value)}
+                aria-label="Tìm kiếm toàn cục"
+              />
             </div>
+            <span className="badge success hm-gw-badge">Hệ thống sẵn sàng</span>
           </div>
-        </aside>
-
-        <div className="hm-main">
-          <div className="hm-subbar">
-            <div className="breadcrumb">
-              <span>{currentModule.label}</span>
-              <span>/</span>
-              <strong>{detailView ? detailView.label : currentItem.label}</strong>
-            </div>
-
-            <div className="hm-subbar-right">
-              {(showExcel || showPdf) && (
-                <>
-                  {showExcel && (
-                    <button
-                      type="button"
-                      className="ghost sm"
-                      disabled={exportBusy}
-                      title={pageExport?.title ? `Xuất Excel: ${pageExport.title}` : 'Xuất Excel (.xlsx)'}
-                      onClick={() => handleTopExport('xlsx')}
-                    >
-                      Xuất Excel (.xlsx)
-                    </button>
-                  )}
-                  {showPdf && (
-                    <button
-                      type="button"
-                      className="ghost sm"
-                      disabled={exportBusy}
-                      title={pageExport?.title ? `In PDF: ${pageExport.title}` : 'In / Tải PDF'}
-                      onClick={() => handleTopExport('pdf')}
-                    >
-                      In / Tải PDF
-                    </button>
-                  )}
-                </>
-              )}
-              <div className="global-search">
-                <span className="search-ic"><Icon name="search" size={14} /></span>
-                <input
-                  placeholder="Tìm nhanh KH, biển số, mã phiếu, VIN..."
-                  value={globalSearch}
-                  onChange={e => setGlobalSearch(e.target.value)}
-                  aria-label="Tìm kiếm toàn cục"
-                />
-              </div>
-              <span className="badge success hm-gw-badge">Hệ thống sẵn sàng</span>
-            </div>
-          </div>
-
-          <main className="content-body">
-            {ssoError && <div className="flash err"><span>{ssoError}</span><button type="button" className="ghost xs" onClick={() => setSsoError('')}>×</button></div>}
-            {exportErr && <div className="flash err"><span>{exportErr}</span><button type="button" className="ghost xs" onClick={() => setExportErr('')}>×</button></div>}
-            {pickerErr && <div className="flash err"><span>{pickerErr}</span><button type="button" className="ghost xs" onClick={() => setPickerErr('')}>×</button></div>}
-            {detailView?.kind === 'service-ro' && (
-              <ServiceRoDetailPage
-                roNo={detailView.param}
-                onBack={() => navigate('service-ops:ro-crud')}
-                onNavigate={navigate}
-              />
-            )}
-            {detailView?.kind === 'membership' && (
-              <MembershipDetailPage
-                reqNo={detailView.param}
-                pickers={pickers}
-                onBack={() => navigate('memberships')}
-                onOpenMember={(mNo) => openDetailPath(`/loyalty/members/${encodeURIComponent(mNo)}`)}
-              />
-            )}
-            {detailView?.kind === 'loyalty-member' && (
-              <LoyaltyMemberDetailPage
-                memberNo={detailView.param}
-                pickers={pickers}
-                onBack={() => navigate('loyalty:cards')}
-              />
-            )}
-            {!detailView && page === 'dashboard' && <DashboardPage onNavigate={navigate} globalSearch={globalSearch} session={session} />}
-            {!detailView && page === 'appointments' && <AppointmentsPage pickers={pickers} globalSearch={globalSearch} onNavigate={navigate} />}
-            {!detailView && page === 'memberships' && <MembershipRegisterPage pickers={pickers} globalSearch={globalSearch} onNavigate={navigate} />}
-            {!detailView && page === 'garage' && (
-              <GarageTrackerPage
-                pickers={pickers}
-                globalSearch={globalSearch}
-                activeTab={subTab}
-                onTabChange={(t) => setActiveRoute(`garage:${t}`)}
-                onNavigate={navigate}
-              />
-            )}
-            {!detailView && page === 'masters-push' && (
-              <MastersPushPage
-                activeTab={subTab}
-                onTabChange={(t) => {
-                  const prefix = t === 'campaigns' ? 'push' : 'masters';
-                  setActiveRoute(`${prefix}:${t}`);
-                }}
-              />
-            )}
-            {!detailView && page === 'service-ops' && (
-              <ServiceOpsPage
-                pickers={pickers}
-                globalSearch={globalSearch}
-                activeTab={subTab}
-                onTabChange={(t) => setActiveRoute(`service-ops:${t}`)}
-                onNavigate={navigate}
-              />
-            )}
-            {!detailView && page === 'loyalty' && (
-              <LoyaltyPage
-                pickers={pickers}
-                globalSearch={globalSearch}
-                activeTab={subTab}
-                onTabChange={(t) => setActiveRoute(`loyalty:${t}`)}
-                onNavigate={navigate}
-              />
-            )}
-            {!detailView && page === 'sales-reports' && (
-              <SalesReportsPage
-                pickers={pickers}
-                globalSearch={globalSearch}
-                activeTab={subTab}
-                onTabChange={(t) => setActiveRoute(`sales-reports:${t}`)}
-              />
-            )}
-            {!detailView && page === 'showroom' && (
-              <ShowroomWebPage
-                globalSearch={globalSearch}
-                activeTab={subTab}
-                onTabChange={(t) => setActiveRoute(`showroom:${t}`)}
-              />
-            )}
-            {!detailView && page === 'mobile-platform' && (
-              <MobilePlatformPage
-                activeTab={subTab}
-                onTabChange={(t) => setActiveRoute(`mobile:${t}`)}
-              />
-            )}
-            {!detailView && page === 'sso-gateway' && <SsoGatewayPage session={session} onSessionChange={refreshSession} onLogout={handleLogout} />}
-          </main>
         </div>
-      </div>
+
+        <div className="content-body">
+          {ssoError && <div className="flash err"><span>{ssoError}</span><button type="button" className="ghost xs" onClick={() => setSsoError('')}>×</button></div>}
+          {exportErr && <div className="flash err"><span>{exportErr}</span><button type="button" className="ghost xs" onClick={() => setExportErr('')}>×</button></div>}
+          {pickerErr && <div className="flash err"><span>{pickerErr}</span><button type="button" className="ghost xs" onClick={() => setPickerErr('')}>×</button></div>}
+          {detailView?.kind === 'service-ro' && (
+            <ServiceRoDetailPage
+              roNo={detailView.param}
+              onBack={() => navigate('service-ops:ro-crud')}
+              onNavigate={navigate}
+            />
+          )}
+          {detailView?.kind === 'membership' && (
+            <MembershipDetailPage
+              reqNo={detailView.param}
+              pickers={pickers}
+              onBack={() => navigate('memberships')}
+              onOpenMember={(mNo) => openDetailPath(`/loyalty/members/${encodeURIComponent(mNo)}`)}
+            />
+          )}
+          {detailView?.kind === 'loyalty-member' && (
+            <LoyaltyMemberDetailPage
+              memberNo={detailView.param}
+              pickers={pickers}
+              onBack={() => navigate('loyalty:cards')}
+            />
+          )}
+          {!detailView && page === 'dashboard' && <DashboardPage onNavigate={navigate} globalSearch={globalSearch} session={session} />}
+          {!detailView && page === 'appointments' && <AppointmentsPage pickers={pickers} globalSearch={globalSearch} onNavigate={navigate} />}
+          {!detailView && page === 'memberships' && <MembershipRegisterPage pickers={pickers} globalSearch={globalSearch} onNavigate={navigate} />}
+          {!detailView && page === 'garage' && (
+            <GarageTrackerPage
+              pickers={pickers}
+              globalSearch={globalSearch}
+              activeTab={subTab}
+              onTabChange={(t) => setActiveRoute(`garage:${t}`)}
+              onNavigate={navigate}
+            />
+          )}
+          {!detailView && page === 'masters-push' && (
+            <MastersPushPage
+              activeTab={subTab}
+              onTabChange={(t) => {
+                const prefix = t === 'campaigns' ? 'push' : 'masters';
+                setActiveRoute(`${prefix}:${t}`);
+              }}
+            />
+          )}
+          {!detailView && page === 'service-ops' && (
+            <ServiceOpsPage
+              pickers={pickers}
+              globalSearch={globalSearch}
+              activeTab={subTab}
+              onTabChange={(t) => setActiveRoute(`service-ops:${t}`)}
+              onNavigate={navigate}
+            />
+          )}
+          {!detailView && page === 'loyalty' && (
+            <LoyaltyPage
+              pickers={pickers}
+              globalSearch={globalSearch}
+              activeTab={subTab}
+              onTabChange={(t) => setActiveRoute(`loyalty:${t}`)}
+              onNavigate={navigate}
+            />
+          )}
+          {!detailView && page === 'sales-reports' && (
+            <SalesReportsPage
+              pickers={pickers}
+              globalSearch={globalSearch}
+              activeTab={subTab}
+              onTabChange={(t) => setActiveRoute(`sales-reports:${t}`)}
+            />
+          )}
+          {!detailView && page === 'showroom' && (
+            <ShowroomWebPage
+              globalSearch={globalSearch}
+              activeTab={subTab}
+              onTabChange={(t) => setActiveRoute(`showroom:${t}`)}
+            />
+          )}
+          {!detailView && page === 'mobile-platform' && (
+            <MobilePlatformPage
+              activeTab={subTab}
+              onTabChange={(t) => setActiveRoute(`mobile:${t}`)}
+            />
+          )}
+          {!detailView && page === 'sso-gateway' && <SsoGatewayPage session={session} onSessionChange={refreshSession} onLogout={handleLogout} />}
+        </div>
+      </main>
 
       <CommandPalette
         open={cmdOpen}
