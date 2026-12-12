@@ -17,6 +17,7 @@ public static class Seeder
     public static void Initialize(AppDbContext db)
     {
         db.Database.EnsureCreated();
+        VinaCore.Data.VinaEfSchemaHealer.EnsureSchema(db);
         if (db.Database.IsSqlite()) MigrateSqliteAuto(db);
         else if (db.Database.IsNpgsql()) MigratePostgresAuto(db);
         SeedIdempotent(db);
