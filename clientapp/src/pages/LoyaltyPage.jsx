@@ -44,7 +44,7 @@ const EMPTY_PROG = {
 /**
  * Trang quản lý hệ sinh thái Loyalty: phát hành thẻ, cộng điểm, lịch sử điểm, chương trình ưu đãi và xét hạng.
  */
-export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabChange }) {
+export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabChange, onNavigate }) {
   const [tab, setLocalTab] = useState(activeTab || 'cards');
   useEffect(() => {
     if (activeTab && activeTab !== tab) setLocalTab(activeTab);
@@ -833,7 +833,9 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
             <h2>Danh sách Thẻ hội viên ({cards.length} thẻ)</h2>
             <DataTable
               rows={filterRows(cards)}
-              onRowClick={r => setDrawerItem({ kind: 'card', data: r })}
+              noRowDetail
+              rowCue="Hồ sơ 360° →"
+              onRowClick={r => onNavigate ? onNavigate(`/loyalty/members/${encodeURIComponent(r.MemberNo || r.CardNo)}`) : setDrawerItem({ kind: 'card', data: r })}
               columns={[
                 { key: 'MemberNo', label: 'Mã HV', render: r => <b className="mono">{r.MemberNo}</b> },
                 { key: 'CardNo', label: 'Số thẻ', render: r => <span className="mono">{r.CardNo}</span> },
@@ -848,8 +850,10 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
               ]}
               renderActions={r => (
                 <div className="toolbar-group">
-                  <button type="button" className="secondary sm" onClick={() => setPointModalCard(r)}>+ Cộng điểm</button>
-                  <button type="button" className="ghost sm" onClick={() => { setRedeemPts(100); setRedeemModalCard(r); }}>Tiêu điểm</button>
+                  {onNavigate && (
+                    <button type="button" className="secondary sm" onClick={() => onNavigate(`/loyalty/members/${encodeURIComponent(r.MemberNo || r.CardNo)}`)}>Hồ sơ 360°</button>
+                  )}
+                  <button type="button" className="ghost sm" onClick={() => setPointModalCard(r)}>+ Điểm</button>
                   <button type="button" className="danger sm" onClick={() => deleteCard(r.CardNo)}>Xóa</button>
                 </div>
               )}
@@ -920,7 +924,8 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
             <h2>Lịch sử biến động điểm ({points.length})</h2>
             <DataTable
               rows={filterRows(points)}
-              onRowClick={r => setDrawerItem({ kind: 'point', data: r })}
+              noRowDetail
+              onRowClick={r => onNavigate && (r.MemberNo || r.CardNo) ? onNavigate(`/loyalty/members/${encodeURIComponent(r.MemberNo || r.CardNo)}`) : setDrawerItem({ kind: 'point', data: r })}
               columns={[
                 { key: 'AutoId', label: 'Mã GD', render: r => <span className="mono">{r.AutoId}</span> },
                 { key: 'RefCode', label: 'Tham chiếu', render: r => <span className="mono">{r.RefCode}</span> },
@@ -945,7 +950,8 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
             <h2>Điểm sắp hết hạn ({expPoints.length})</h2>
             <DataTable
               rows={filterRows(expPoints)}
-              onRowClick={r => setDrawerItem({ kind: 'exp-point', data: r })}
+              noRowDetail
+              onRowClick={r => onNavigate && (r.MemberNo || r.CardNo) ? onNavigate(`/loyalty/members/${encodeURIComponent(r.MemberNo || r.CardNo)}`) : setDrawerItem({ kind: 'exp-point', data: r })}
               columns={[
                 { key: 'MemberNo', label: 'Mã HV', render: r => <span className="mono">{r.MemberNo}</span> },
                 { key: 'CardNo', label: 'Số thẻ', render: r => <span className="mono">{r.CardNo}</span> },
@@ -1146,7 +1152,8 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
             <h2>Điều kiện nâng hạng ({upgradeConds.length})</h2>
             <DataTable
               rows={upgradeConds}
-              onRowClick={r => setDrawerItem({ kind: 'rank', data: r })}
+              noRowDetail
+              onRowClick={r => onNavigate && r.MemberNo ? onNavigate(`/loyalty/members/${encodeURIComponent(r.MemberNo)}`) : setDrawerItem({ kind: 'rank', data: r })}
               columns={[
                 { key: 'MemberNo', label: 'Mã HV', render: r => <b className="mono">{r.MemberNo}</b> },
                 { key: 'CardType', label: 'Hạng hiện tại' },
@@ -1159,7 +1166,8 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
             <h2 style={{ marginTop: 18 }}>Dự báo hạng kỳ tới ({rankExpects.length})</h2>
             <DataTable
               rows={rankExpects}
-              onRowClick={r => setDrawerItem({ kind: 'rank', data: r })}
+              noRowDetail
+              onRowClick={r => onNavigate && r.MemberNo ? onNavigate(`/loyalty/members/${encodeURIComponent(r.MemberNo)}`) : setDrawerItem({ kind: 'rank', data: r })}
               columns={[
                 { key: 'MemberNo', label: 'Mã HV', render: r => <b className="mono">{r.MemberNo}</b> },
                 { key: 'CardType', label: 'Hạng hiện tại' },

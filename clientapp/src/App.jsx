@@ -25,6 +25,31 @@ import SsoGatewayPage from './pages/SsoGatewayPage';
 import GarageTrackerPage from './pages/GarageTrackerPage';
 import MastersPushPage from './pages/MastersPushPage';
 import MobilePlatformPage from './pages/MobilePlatformPage';
+import {
+  LoyaltyMemberDetailPage,
+  MembershipDetailPage,
+  ServiceRoDetailPage
+} from './pages/MobileDetailPages';
+
+function parseDetailPath(pathname) {
+  const p = pathname || '/';
+  const roMatch = p.match(/^\/service-ops\/ro\/([^/]+)\/?$/i);
+  if (roMatch) {
+    const code = decodeURIComponent(roMatch[1]);
+    return { kind: 'service-ro', param: code, baseRoute: 'service-ops:ro-crud', label: `Lệnh sửa chữa ${code}` };
+  }
+  const memMatch = p.match(/^\/membership\/([^/]+)\/?$/i);
+  if (memMatch) {
+    const code = decodeURIComponent(memMatch[1]);
+    return { kind: 'membership', param: code, baseRoute: 'memberships', label: `Hồ sơ Hội viên ${code}` };
+  }
+  const loyMatch = p.match(/^\/loyalty\/members\/([^/]+)\/?$/i);
+  if (loyMatch) {
+    const code = decodeURIComponent(loyMatch[1]);
+    return { kind: 'loyalty-member', param: code, baseRoute: 'loyalty:cards', label: `Hội viên ${code}` };
+  }
+  return null;
+}
 
 const MODULES = [
   {
@@ -157,7 +182,9 @@ function resolveRoute(target) {
 }
 
 function AppInner() {
-  const [activeRoute, setActiveRoute] = useState('dashboard');
+  const initialDetail = useMemo(() => parseDetailPath(window.location.pathname), []);
+  const [activeRoute, setActiveRoute] = useState(initialDetail?.baseRoute || 'dashboard');
+  const [detailView, setDetailView] = useState(initialDetail);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [sidebarFilter, setSidebarFilter] = useState('');
@@ -218,7 +245,16 @@ function AppInner() {
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    const onPopState = () => {
+      const next = parseDetailPath(window.location.pathname);
+      setDetailView(next);
+      if (next?.baseRoute) setActiveRoute(next.baseRoute);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('popstate', onPopState);
+    };
   }, []);
 
   const startSsoLogin = () => {
@@ -268,8 +304,28 @@ function AppInner() {
     [currentItem.moduleId]
   );
 
+  const openDetailPath = (path) => {
+    const parsed = parseDetailPath(path);
+    if (!parsed) return;
+    if (window.location.pathname !== path) {
+      window.history.pushState({}, '', path);
+    }
+    setDetailView(parsed);
+    setActiveRoute(parsed.baseRoute);
+    setMobileDrawerOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const navigate = (nextTarget) => {
+    if (typeof nextTarget === 'string' && nextTarget.startsWith('/')) {
+      openDetailPath(nextTarget);
+      return;
+    }
     const resolved = resolveRoute(nextTarget);
+    if (window.location.pathname !== '/') {
+      window.history.pushState({}, '', '/');
+    }
+    setDetailView(null);
     setActiveRoute(resolved.route);
     setMobileDrawerOpen(false);
     setSidebarFilter('');
@@ -399,7 +455,7 @@ function AppInner() {
             <span>/</span>
             <span>{currentModule.label}</span>
             <span>/</span>
-            <strong>{currentItem.label}</strong>
+            <strong>{detailView ? detailView.label : currentItem.label}</strong>
           </div>
         </div>
 
@@ -527,7 +583,7 @@ function AppInner() {
             <div className="breadcrumb">
               <span>{currentModule.label}</span>
               <span>/</span>
-              <strong>{currentItem.label}</strong>
+              <strong>{detailView ? detailView.label : currentItem.label}</strong>
             </div>
 
             <div className="hm-subbar-right">
@@ -574,10 +630,32 @@ function AppInner() {
             {ssoError && <div className="flash err"><span>{ssoError}</span><button type="button" className="ghost xs" onClick={() => setSsoError('')}>×</button></div>}
             {exportErr && <div className="flash err"><span>{exportErr}</span><button type="button" className="ghost xs" onClick={() => setExportErr('')}>×</button></div>}
             {pickerErr && <div className="flash err"><span>{pickerErr}</span><button type="button" className="ghost xs" onClick={() => setPickerErr('')}>×</button></div>}
-            {page === 'dashboard' && <DashboardPage onNavigate={navigate} globalSearch={globalSearch} session={session} />}
-            {page === 'appointments' && <AppointmentsPage pickers={pickers} globalSearch={globalSearch} onNavigate={navigate} />}
-            {page === 'memberships' && <MembershipRegisterPage pickers={pickers} globalSearch={globalSearch} onNavigate={navigate} />}
-            {page === 'garage' && (
+            {detailView?.kind === 'service-ro' && (
+              <ServiceRoDetailPage
+                roNo={detailView.param}
+                onBack={() => navigate('service-ops:ro-crud')}
+                onNavigate={navigate}
+              />
+            )}
+            {detailView?.kind === 'membership' && (
+              <MembershipDetailPage
+                reqNo={detailView.param}
+                pickers={pickers}
+                onBack={() => navigate('memberships')}
+                onOpenMember={(mNo) => openDetailPath(`/loyalty/members/${encodeURIComponent(mNo)}`)}
+              />
+            )}
+            {detailView?.kind === 'loyalty-member' && (
+              <LoyaltyMemberDetailPage
+                memberNo={detailView.param}
+                pickers={pickers}
+                onBack={() => navigate('loyalty:cards')}
+              />
+            )}
+            {!detailView && page === 'dashboard' && <DashboardPage onNavigate={navigate} globalSearch={globalSearch} session={session} />}
+            {!detailView && page === 'appointments' && <AppointmentsPage pickers={pickers} globalSearch={globalSearch} onNavigate={navigate} />}
+            {!detailView && page === 'memberships' && <MembershipRegisterPage pickers={pickers} globalSearch={globalSearch} onNavigate={navigate} />}
+            {!detailView && page === 'garage' && (
               <GarageTrackerPage
                 pickers={pickers}
                 globalSearch={globalSearch}
@@ -586,7 +664,7 @@ function AppInner() {
                 onNavigate={navigate}
               />
             )}
-            {page === 'masters-push' && (
+            {!detailView && page === 'masters-push' && (
               <MastersPushPage
                 activeTab={subTab}
                 onTabChange={(t) => {
@@ -595,23 +673,25 @@ function AppInner() {
                 }}
               />
             )}
-            {page === 'service-ops' && (
+            {!detailView && page === 'service-ops' && (
               <ServiceOpsPage
                 pickers={pickers}
                 globalSearch={globalSearch}
                 activeTab={subTab}
                 onTabChange={(t) => setActiveRoute(`service-ops:${t}`)}
+                onNavigate={navigate}
               />
             )}
-            {page === 'loyalty' && (
+            {!detailView && page === 'loyalty' && (
               <LoyaltyPage
                 pickers={pickers}
                 globalSearch={globalSearch}
                 activeTab={subTab}
                 onTabChange={(t) => setActiveRoute(`loyalty:${t}`)}
+                onNavigate={navigate}
               />
             )}
-            {page === 'sales-reports' && (
+            {!detailView && page === 'sales-reports' && (
               <SalesReportsPage
                 pickers={pickers}
                 globalSearch={globalSearch}
@@ -619,20 +699,20 @@ function AppInner() {
                 onTabChange={(t) => setActiveRoute(`sales-reports:${t}`)}
               />
             )}
-            {page === 'showroom' && (
+            {!detailView && page === 'showroom' && (
               <ShowroomWebPage
                 globalSearch={globalSearch}
                 activeTab={subTab}
                 onTabChange={(t) => setActiveRoute(`showroom:${t}`)}
               />
             )}
-            {page === 'mobile-platform' && (
+            {!detailView && page === 'mobile-platform' && (
               <MobilePlatformPage
                 activeTab={subTab}
                 onTabChange={(t) => setActiveRoute(`mobile:${t}`)}
               />
             )}
-            {page === 'sso-gateway' && <SsoGatewayPage session={session} onSessionChange={refreshSession} onLogout={handleLogout} />}
+            {!detailView && page === 'sso-gateway' && <SsoGatewayPage session={session} onSessionChange={refreshSession} onLogout={handleLogout} />}
           </main>
         </div>
       </div>

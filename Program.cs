@@ -294,6 +294,9 @@ app.MapGet("/api/home", async (ClaimsPrincipal u, AppDbContext db, IHttpClientFa
 
 app.MapControllers();
 app.UseVinaCorePlatform();
+app.MapFallbackToFile("/service-ops/{**rest}", "index.html").AllowAnonymous();
+app.MapFallbackToFile("/membership/{**rest}", "index.html").AllowAnonymous();
+app.MapFallbackToFile("/loyalty/{**rest}", "index.html").AllowAnonymous();
 app.MapFallbackToFile("index.html").AllowAnonymous();
 
 app.Run();

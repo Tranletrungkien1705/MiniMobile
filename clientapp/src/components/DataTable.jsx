@@ -10,7 +10,8 @@ export default function DataTable({
   emptyText = 'Không có dữ liệu phù hợp.',
   renderActions = null,
   onRowClick = null,
-  rowCue = 'Chi tiết →'
+  rowCue = 'Chi tiết →',
+  noRowDetail = false
 }) {
   const [page, setPage] = useState(1);
   const [size, setSize] = useState([15, 25, 50].includes(initialPageSize) ? initialPageSize : 15);
@@ -47,7 +48,7 @@ export default function DataTable({
 
   return (
     <div>
-      <div className="table-wrap">
+      <div className="table-wrap" data-no-row-detail={noRowDetail ? 'true' : undefined}>
         <table>
           <thead>
             <tr>
@@ -61,6 +62,7 @@ export default function DataTable({
               <tr
                 key={row.Id || row.AppNo || row.ReqMemberRegisterCodeSys || row.ROID || row.CardNo || row.ProgramCode || row.AutoId || row.VIN || row.CampaignCode || row.DealerCode || row.AdvisorCode || i}
                 className={clickable ? 'clickable-row' : undefined}
+                data-no-row-detail={noRowDetail ? 'true' : undefined}
                 tabIndex={clickable ? 0 : undefined}
                 onClick={clickable ? () => onRowClick(row) : undefined}
                 onKeyDown={clickable ? (e) => handleRowKeyDown(e, row) : undefined}

@@ -532,7 +532,9 @@ export default function MembershipRegisterPage({ pickers, globalSearch, onNaviga
         <DataTable
           rows={items}
           pageSize={8}
-          onRowClick={openDetail}
+          noRowDetail
+          rowCue="Hồ sơ KYC →"
+          onRowClick={r => onNavigate ? onNavigate(`/membership/${encodeURIComponent(r.ReqMemberRegisterCodeSys)}`) : openDetail(r)}
           columns={[
             { key: 'ReqMemberRegisterCodeSys', label: 'Mã hồ sơ', render: r => <b className="mono">{r.ReqMemberRegisterCodeSys}</b> },
             { key: 'ReqMemberRegisterStatus', label: 'Trạng thái', render: r => statusBadge(r.ReqMemberRegisterStatus) },
@@ -546,6 +548,11 @@ export default function MembershipRegisterPage({ pickers, globalSearch, onNaviga
           ]}
           renderActions={r => (
             <div className="toolbar-group">
+              {onNavigate && (
+                <button type="button" className="secondary sm" onClick={() => onNavigate(`/membership/${encodeURIComponent(r.ReqMemberRegisterCodeSys)}`)}>
+                  Chi tiết KYC
+                </button>
+              )}
               <button type="button" className="ghost sm" onClick={() => editFromRow(r.ReqMemberRegisterCodeSys)}>Sửa</button>
               {r.ReqMemberRegisterStatus === 'PENDING' && (
                 <button type="button" className="secondary sm" onClick={() => updStatus(r.ReqMemberRegisterCodeSys, 'APPROVE')}>Duyệt</button>

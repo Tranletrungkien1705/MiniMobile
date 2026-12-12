@@ -75,7 +75,7 @@ const EMPTY_RO = {
 /**
  * Trang quản lý Xưởng dịch vụ: Lệnh sửa chữa RO, Lịch sử bảo dưỡng, Bảo hành, Đánh giá dịch vụ, Báo giá & KH đã dùng dịch vụ.
  */
-export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTabChange }) {
+export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTabChange, onNavigate }) {
   const [tab, setLocalTab] = useState(activeTab || 'ro-crud');
   useEffect(() => {
     if (activeTab && activeTab !== tab) setLocalTab(activeTab);
@@ -1019,7 +1019,12 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
             </div>
             <DataTable
               rows={filt(ros)}
-              onRowClick={r => { setDrawerItem({ kind: 'ro', data: r }); loadRoWorkCtx(r.ROID); }}
+              noRowDetail
+              rowCue="Mở hồ sơ RO →"
+              onRowClick={r => {
+                if (onNavigate) onNavigate(`/service-ops/ro/${encodeURIComponent(r.RONo || r.ROID)}`);
+                else { setDrawerItem({ kind: 'ro', data: r }); loadRoWorkCtx(r.ROID); }
+              }}
               columns={[
                 { key: 'ROID', label: 'ROID', render: r => <span className="mono">{r.ROID}</span> },
                 { key: 'RONo', label: 'Số RO', render: r => <b className="mono">{r.RONo}</b> },
@@ -1035,6 +1040,11 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
                 const step = RO_NEXT_STEP[(r.StatusCode || '').toUpperCase()];
                 return (
                   <div className="toolbar-group">
+                    {onNavigate && (
+                      <button type="button" className="btn ghost sm" onClick={() => onNavigate(`/service-ops/ro/${encodeURIComponent(r.RONo || r.ROID)}`)}>
+                        Mở RO
+                      </button>
+                    )}
                     {step && (
                       <button type="button" className={`btn ${step.cls} sm`} onClick={() => advanceStatus(r.ROID, step.next)}>
                         {step.label}
@@ -1061,7 +1071,8 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
           </div>
           <DataTable
             rows={filt(remData)}
-            onRowClick={r => setDrawerItem({ kind: 'reminder', data: r })}
+            noRowDetail
+            onRowClick={r => onNavigate ? onNavigate(`/service-ops/ro/${encodeURIComponent(r.RONo || r.ROID)}`) : setDrawerItem({ kind: 'reminder', data: r })}
             columns={[
               { key: 'ROID', label: 'ROID', render: r => <span className="mono">{r.ROID}</span> },
               { key: 'RONo', label: 'Số RO', render: r => <b className="mono">{r.RONo}</b> },
@@ -1217,7 +1228,8 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
           <h2>Báo giá &amp; Tiến độ Lệnh sửa chữa ({roSvcData.length})</h2>
           <DataTable
             rows={filt(roSvcData)}
-            onRowClick={r => setDrawerItem({ kind: 'quote', data: r })}
+            noRowDetail
+            onRowClick={r => onNavigate ? onNavigate(`/service-ops/ro/${encodeURIComponent(r.RONo || r.ROID)}`) : setDrawerItem({ kind: 'quote', data: r })}
             columns={[
               { key: 'RONo', label: 'Số báo giá', render: r => <b className="mono">{r.RONo}</b> },
               { key: 'StatusName', label: 'Trạng thái', render: r => <span className={`badge ${r.StatusCode === 'FNS' ? 'ok' : 'info'}`}>{r.StatusCode} · {r.StatusName}</span> },
@@ -1237,7 +1249,8 @@ export default function ServiceOpsPage({ pickers, globalSearch, activeTab, onTab
           <h2>Khách hàng đã hoàn tất dịch vụ ({usedSvcData.length})</h2>
           <DataTable
             rows={filt(usedSvcData)}
-            onRowClick={r => setDrawerItem({ kind: 'used', data: r })}
+            noRowDetail
+            onRowClick={r => onNavigate ? onNavigate(`/service-ops/ro/${encodeURIComponent(r.RONo || r.ROID)}`) : setDrawerItem({ kind: 'used', data: r })}
             columns={[
               { key: 'ROID', label: 'ROID', render: r => <span className="mono">{r.ROID}</span> },
               { key: 'RONo', label: 'Số RO', render: r => <b className="mono">{r.RONo}</b> },
