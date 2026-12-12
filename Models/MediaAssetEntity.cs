@@ -14,6 +14,9 @@ public class MediaAssetEntity
     [MaxLength(100)]
     public string ContentType { get; set; } = "image/png";
 
+    [MaxLength(600)]
+    public string? ExternalUrl { get; set; }
+
     public byte[] Data { get; set; } = [];
 
     public long SizeBytes { get; set; }

@@ -181,6 +181,16 @@ static void EnsureMediaAssetsTable(AppDbContext db, bool isPostgres)
           );
           """;
     db.Database.ExecuteSqlRaw(sql);
+    try
+    {
+        db.Database.ExecuteSqlRaw(isPostgres
+            ? """ALTER TABLE "MediaAssets" ADD COLUMN IF NOT EXISTS "ExternalUrl" varchar(600);"""
+            : """ALTER TABLE "MediaAssets" ADD COLUMN "ExternalUrl" TEXT;""");
+    }
+    catch
+    {
+        // Cột ExternalUrl đã tồn tại trên DB SQLite cũ
+    }
 }
 
 // Khởi tạo DB: Postgres chạy nền (không block /healthz cold-start Render), SQLite chạy đồng bộ + MigrateSqliteAuto

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MiniMobile.Data;
 using MiniMobile.Models;
+using VinaCore.Core.Media;
 
 namespace MiniMobile.Controllers;
 
@@ -35,7 +36,8 @@ public class MediaController(AppDbContext db) : ControllerBase
             .Select(x => new
             {
                 x.Id,
-                url = $"/api/v1/media/{x.Id}",
+                url = !string.IsNullOrWhiteSpace(x.ExternalUrl) ? x.ExternalUrl : $"/api/v1/media/{x.Id}",
+                storage = !string.IsNullOrWhiteSpace(x.ExternalUrl) ? "cloudflare-r2" : "db",
                 x.FileName,
                 x.ContentType,
                 x.SizeBytes,
@@ -78,14 +80,20 @@ public class MediaController(AppDbContext db) : ControllerBase
             ?? User.Identity?.Name
             ?? "operator";
 
+        var safeName = Path.GetFileName(file.FileName);
+        var etype = string.IsNullOrWhiteSpace(entityType) ? "showroom" : entityType.Trim();
+        var ekey = string.IsNullOrWhiteSpace(entityKey) ? string.Empty : entityKey.Trim();
+
+        var r2 = await CloudflareR2EdgeUploader.TryUploadAsync(bytes, safeName, contentType, "minimobile", etype, ct);
         var asset = new MediaAssetEntity
         {
-            FileName = Path.GetFileName(file.FileName),
+            FileName = safeName,
             ContentType = contentType,
-            Data = bytes,
+            ExternalUrl = r2.Ok ? r2.Url : null,
+            Data = r2.Ok ? Array.Empty<byte>() : bytes,
             SizeBytes = bytes.LongLength,
-            EntityType = string.IsNullOrWhiteSpace(entityType) ? "showroom" : entityType.Trim(),
-            EntityKey = string.IsNullOrWhiteSpace(entityKey) ? string.Empty : entityKey.Trim(),
+            EntityType = etype,
+            EntityKey = ekey,
             Title = string.IsNullOrWhiteSpace(title) ? Path.GetFileNameWithoutExtension(file.FileName) : title.Trim(),
             UploadedBy = actor,
             CreatedAtUtc = DateTime.UtcNow
@@ -94,11 +102,16 @@ public class MediaController(AppDbContext db) : ControllerBase
         db.MediaAssets.Add(asset);
         await db.SaveChangesAsync(ct);
 
+        var finalUrl = !string.IsNullOrWhiteSpace(asset.ExternalUrl) ? asset.ExternalUrl : $"/api/v1/media/{asset.Id}";
         return Ok(new
         {
             ok = true,
             id = asset.Id,
-            url = $"/api/v1/media/{asset.Id}",
+            url = finalUrl,
+            downloadUrl = !string.IsNullOrWhiteSpace(asset.ExternalUrl)
+                ? CloudflareR2EdgeUploader.BuildDownloadUrl(asset.ExternalUrl, asset.FileName)
+                : $"/api/v1/media/{asset.Id}",
+            storage = !string.IsNullOrWhiteSpace(asset.ExternalUrl) ? "cloudflare-r2" : "db",
             fileName = asset.FileName,
             contentType = asset.ContentType,
             sizeBytes = asset.SizeBytes,
@@ -113,7 +126,11 @@ public class MediaController(AppDbContext db) : ControllerBase
     public async Task<IActionResult> GetFile(Guid id, CancellationToken ct)
     {
         var asset = await db.MediaAssets.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
-        if (asset == null || asset.Data.Length == 0)
+        if (asset == null)
+            return NotFound(new { error = "Không tìm thấy hình ảnh." });
+        if (!string.IsNullOrWhiteSpace(asset.ExternalUrl))
+            return Redirect(asset.ExternalUrl);
+        if (asset.Data.Length == 0)
             return NotFound(new { error = "Không tìm thấy hình ảnh." });
 
         Response.Headers.CacheControl = "public, max-age=86400";
@@ -126,6 +143,9 @@ public class MediaController(AppDbContext db) : ControllerBase
         var asset = await db.MediaAssets.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (asset == null)
             return NotFound(new { error = "Không tìm thấy hình ảnh." });
+
+        if (!string.IsNullOrWhiteSpace(asset.ExternalUrl))
+            await CloudflareR2EdgeUploader.TryDeleteAsync(asset.ExternalUrl, ct);
 
         db.MediaAssets.Remove(asset);
         await db.SaveChangesAsync(ct);
