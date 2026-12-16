@@ -46,7 +46,7 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
     try {
       const r = await apiGet('/api/v1/media?entityType=showroom');
       setMediaAssets(r.items || []);
-    } catch { /* ignore */ }
+    } catch (err) { console.warn('[VinaCore]', err?.message || err); }
   };
 
   const handleUploadImage = async (e, entityKey = '') => {

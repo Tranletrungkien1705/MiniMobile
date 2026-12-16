@@ -192,7 +192,7 @@ export default function DashboardPage({ onNavigate, globalSearch, session }) {
     try {
       const full = await apiGet(`/api/AppointmentService/ServiceApp/${encodeURIComponent(row.AppNo)}`);
       setDrawer(prev => prev?.kind === 'app' && prev.row?.AppNo === row.AppNo ? { ...prev, detail: full } : prev);
-    } catch {}
+    } catch (err) { console.warn('[VinaCore]', err?.message || err); }
   };
 
   const openRegDrawer = async (row) => {
@@ -200,7 +200,7 @@ export default function DashboardPage({ onNavigate, globalSearch, session }) {
     try {
       const full = await apiGet(`/api/Membership/ReqMemberRegister/${encodeURIComponent(row.ReqMemberRegisterCodeSys)}`);
       setDrawer(prev => prev?.kind === 'reg' && prev.row?.ReqMemberRegisterCodeSys === row.ReqMemberRegisterCodeSys ? { ...prev, detail: full } : prev);
-    } catch {}
+    } catch (err) { console.warn('[VinaCore]', err?.message || err); }
   };
 
   const openRoDrawer = async (row) => {
@@ -211,7 +211,7 @@ export default function DashboardPage({ onNavigate, globalSearch, session }) {
       if (match) {
         setDrawer(prev => prev?.kind === 'ro' && prev.row?.ROID === row.ROID ? { ...prev, detail: match } : prev);
       }
-    } catch {}
+    } catch (err) { console.warn('[VinaCore]', err?.message || err); }
   };
 
   const k = data?.kpis || {};
