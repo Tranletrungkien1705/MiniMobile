@@ -35,7 +35,9 @@ function getCarMediaExtras(modelKey) {
   try {
     const raw = localStorage.getItem(`minimobile_car_media_${String(modelKey).toUpperCase()}`);
     if (raw) return JSON.parse(raw);
-  } catch {}
+  } catch (err) {
+    console.warn('[VinaCore] localStorage read failed:', err?.message || err);
+  }
   return { imageUrl: '', mediaUrls: '' };
 }
 
@@ -43,7 +45,9 @@ function saveCarMediaExtras(modelKey, extras) {
   if (!modelKey) return;
   try {
     localStorage.setItem(`minimobile_car_media_${String(modelKey).toUpperCase()}`, JSON.stringify(extras || {}));
-  } catch {}
+  } catch (err) {
+    console.warn('[VinaCore] localStorage write failed:', err?.message || err);
+  }
 }
 
 /**
@@ -842,12 +846,14 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
                 <div className="field">
                   <label>Phiên bản xe</label>
                   <select value={selectedVerId} onChange={e => setSelectedVerId(e.target.value)}>
+                    {(carsData?.Versions?.Items || []).length === 0 && <option value="">-- Chưa có phiên bản xe --</option>}
                     {(carsData?.Versions?.Items || []).map(v => <option key={v.Id} value={v.Id}>{v.VersionName} — {fmtVnd(v.Price)}</option>)}
                   </select>
                 </div>
                 <div className="field">
                   <label>Khu vực đăng ký</label>
                   <select value={selectedAreaId} onChange={e => setSelectedAreaId(e.target.value)}>
+                    {areaFees.length === 0 && <option value="">-- Chưa có biểu phí khu vực --</option>}
                     {areaFees.map(a => <option key={a.Id} value={a.Id}>{a.Name} (Trước bạ {a.StampDuty}%)</option>)}
                   </select>
                 </div>

@@ -11,6 +11,7 @@ namespace MiniMobile.Controllers;
 
 /// <summary>API tải lên, lưu trữ bền vững trong DB và phục vụ hình ảnh Showroom / Xe 360° / Dịch vụ.</summary>
 [ApiController]
+[Authorize]
 [Route("api/v1/media")]
 public class MediaController(AppDbContext db) : ControllerBase
 {
@@ -31,21 +32,14 @@ public class MediaController(AppDbContext db) : ControllerBase
             q = q.Where(x => x.EntityKey == entityKey.Trim());
 
         var items = await q
+            .AsNoTracking()
             .OrderByDescending(x => x.CreatedAtUtc)
             .Take(100)
             .Select(x => new
             {
-                x.Id,
-                url = !string.IsNullOrWhiteSpace(x.ExternalUrl) ? x.ExternalUrl : $"/api/v1/media/{x.Id}",
+                x.Id, url = !string.IsNullOrWhiteSpace(x.ExternalUrl) ? x.ExternalUrl : $"/api/v1/media/{x.Id}",
                 storage = !string.IsNullOrWhiteSpace(x.ExternalUrl) ? "cloudflare-r2" : "db",
-                x.FileName,
-                x.ContentType,
-                x.SizeBytes,
-                x.EntityType,
-                x.EntityKey,
-                x.Title,
-                x.UploadedBy,
-                x.CreatedAtUtc
+                x.FileName, x.ContentType, x.SizeBytes, x.EntityType, x.EntityKey, x.Title, x.UploadedBy, x.CreatedAtUtc
             })
             .ToListAsync(ct);
 

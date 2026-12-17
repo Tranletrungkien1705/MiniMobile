@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MiniMobile.Data;
@@ -11,6 +12,7 @@ namespace MiniMobile.Controllers;
 /// Bảng: Req_MemberRegister + Req_MemberRegisterAttachFile (ID / VEHICLE / OTHER).
 /// </summary>
 [ApiController]
+[Authorize]
 [Route("api/[controller]/[action]")]
 public class MembershipController(AppDbContext db) : ControllerBase
 {
@@ -293,7 +295,7 @@ public class MembershipController(AppDbContext db) : ControllerBase
                 || (x.CarNo != null && x.CarNo.ToUpper().Contains(qUpper))
                 || (x.VIN != null && x.VIN.ToUpper().Contains(qUpper)));
         }
-        var items = await query.OrderByDescending(x => x.Id).ToListAsync();
+        var items = await query.AsNoTracking().OrderByDescending(x => x.Id).ToListAsync();
         return Ok(new { itemCount = items.Count, items = items.Select(MapToDto) });
     }
 

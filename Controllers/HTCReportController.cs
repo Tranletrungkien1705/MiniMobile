@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MiniMobile.Data;
@@ -12,6 +13,7 @@ namespace MiniMobile.Controllers;
 ///       Mst_Program, Crd_Member, Crd_MemberDiscountTransaction, Mst_RankPolicy, Crd_Card_CalcRank.
 /// </summary>
 [ApiController]
+[Authorize]
 [Route("api/[controller]/[action]")]
 public class HTCReportController(AppDbContext db) : ControllerBase
 {
@@ -498,7 +500,7 @@ public class HTCReportController(AppDbContext db) : ControllerBase
                 query = query.Where(x => x.MemberNo.ToUpper() == memberNoUpper);
             }
 
-            var all = await query.OrderBy(x => x.Id).ToListAsync();
+            var all = await query.AsNoTracking().OrderBy(x => x.Id).ToListAsync();
             var matched = all.Where(x => HtcMobileGuards.InDateRange(x.LogLUDateTime, fromDate, toDate)).ToList();
 
             result.ItemCount = matched.Count;
@@ -545,7 +547,7 @@ public class HTCReportController(AppDbContext db) : ControllerBase
                 query = query.Where(x => x.MemberNo != null && x.MemberNo.ToUpper() == memberNoUpper);
             }
 
-            var all = await query.OrderByDescending(x => x.AutoId).ToListAsync();
+            var all = await query.AsNoTracking().OrderByDescending(x => x.AutoId).ToListAsync();
             var matched = all.Where(x => HtcMobileGuards.InDateRange(x.LogLUDateTime, fromDate, toDate)).ToList();
 
             result.ItemCount = matched.Count;

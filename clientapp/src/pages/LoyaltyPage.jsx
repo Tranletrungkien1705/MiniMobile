@@ -1000,7 +1000,7 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
               <div className="field">
                 <label>Đại lý áp dụng</label>
                 <select value={useBenefitForm.DealerCode} onChange={e => setUseBenefitForm({ ...useBenefitForm, DealerCode: e.target.value })}>
-                  {(pickers?.dealers || []).map(d => (
+                  {(pickers?.dealers?.length ? pickers.dealers : [{ DealerCode: 'HTC.HN01', DealerName: 'Hyundai Giải Phóng' }]).map(d => (
                     <option key={d.DealerCode} value={d.DealerCode}>{d.DealerCode} — {d.DealerName}</option>
                   ))}
                 </select>

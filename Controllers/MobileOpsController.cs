@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MiniMobile.Data;
@@ -18,6 +19,7 @@ namespace MiniMobile.Controllers;
 /// </list>
 /// </summary>
 [ApiController]
+[Authorize]
 [Route("api/ops")]
 public class MobileOpsController(AppDbContext db) : ControllerBase
 {
@@ -326,7 +328,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
             var st = status.Trim().ToUpperInvariant();
             query = query.Where(x => x.StatusCode != null && x.StatusCode.ToUpper() == st);
         }
-        var items = await query.OrderByDescending(x => x.RoNumericId).ToListAsync();
+        var items = await query.AsNoTracking().OrderByDescending(x => x.RoNumericId).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
         {
             var term = q.Trim();

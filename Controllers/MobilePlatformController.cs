@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MiniMobile.Data;
@@ -21,6 +22,7 @@ namespace MiniMobile.Controllers;
 /// - 10 BI Reports + Excel/PDF Export
 /// </summary>
 [ApiController]
+[Authorize]
 public class MobilePlatformController(AppDbContext db, IMobileExportService exportSvc) : ControllerBase
 {
     private static string NowStr() => DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");

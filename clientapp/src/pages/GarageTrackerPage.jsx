@@ -324,6 +324,7 @@ export default function GarageTrackerPage({ pickers, globalSearch, activeTab, on
             <h2 className="card-title">Theo dõi Tiến độ Lệnh Sửa chữa Trực tiếp (Live RO Stepper)</h2>
             <div className="toolbar-group">
               <select value={trackKey} onChange={e => loadRoTracker(e.target.value)} style={{ width: 'auto', minWidth: 230 }}>
+                {ros.length === 0 && <option value="">-- Chưa có lệnh sửa chữa (RO) --</option>}
                 {ros.map(r => (
                   <option key={r.ROID} value={r.RONo}>{r.RONo} — {r.PlateNo} ({r.StatusName})</option>
                 ))}

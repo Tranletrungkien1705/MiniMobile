@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MiniMobile.Data;
@@ -13,6 +14,7 @@ namespace MiniMobile.Controllers;
 ///       HTCWeb_Property, HTCWeb_Version, HTCWeb_Spec, HTCWeb_SpecDetail, HTCWeb_Color, HTCTablet_News.
 /// </summary>
 [ApiController]
+[Authorize]
 [Route("api/[controller]/[action]")]
 public class HtcHmobileController(AppDbContext db) : ControllerBase
 {

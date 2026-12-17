@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MiniMobile.Data;
@@ -11,6 +12,7 @@ namespace MiniMobile.Controllers;
 /// Bảng: Ser_App.
 /// </summary>
 [ApiController]
+[Authorize]
 [Route("api/[controller]/[action]")]
 public class AppointmentServiceController(AppDbContext db) : ControllerBase
 {
@@ -182,7 +184,7 @@ public class AppointmentServiceController(AppDbContext db) : ControllerBase
             query = query.Where(x => x.AppStatus == st);
         }
 
-        var rows = await query.OrderByDescending(x => x.Id).ToListAsync();
+        var rows = await query.AsNoTracking().OrderByDescending(x => x.Id).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
         {
             var term = q.Trim();

@@ -1,9 +1,11 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MiniMobile.Services;
 
 namespace MiniMobile.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/v1/export")]
 public class ExportController(IMobileExportService exportSvc) : ControllerBase
 {
