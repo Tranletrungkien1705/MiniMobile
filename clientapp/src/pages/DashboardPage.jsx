@@ -513,7 +513,11 @@ export default function DashboardPage({ onNavigate, globalSearch, session }) {
       count: k.appPending || 0,
       countLabel: 'chờ xử lý',
       status: (k.appPending || 0) > 0 ? 'warn' : 'ok',
-      route: 'mobile:gateway'
+      route: 'mobile:gateway',
+      passLabel: 'Bước 4 · Dự toán & Lái thử',
+      passRoute: 'showroom:test-drive',
+      failLabel: 'Quản lý Lịch hẹn',
+      failRoute: 'appointments'
     },
     {
       id: 'mob-b4',
@@ -537,7 +541,11 @@ export default function DashboardPage({ onNavigate, globalSearch, session }) {
       count: k.regPending || 0,
       countLabel: 'chờ duyệt',
       status: (k.regPending || 0) > 0 ? 'warn' : 'ok',
-      route: 'sales-reports:deals'
+      route: 'sales-reports:deals',
+      passLabel: 'Bước 6 · Đồng bộ DMS',
+      passRoute: 'mobile:sync',
+      failLabel: 'Xử lý Hồ sơ Hội viên',
+      failRoute: 'memberships'
     },
     {
       id: 'mob-b6',
@@ -549,7 +557,11 @@ export default function DashboardPage({ onNavigate, globalSearch, session }) {
       count: (platformMeta.syncConflicts || 0) + (k.regUnsynced || 0),
       countLabel: 'chờ đồng bộ',
       status: ((platformMeta.syncConflicts || 0) + (k.regUnsynced || 0)) > 0 ? 'warn' : 'ok',
-      route: 'mobile:sync'
+      route: 'mobile:sync',
+      passLabel: 'Bước 7 · Hiệu suất & KPI',
+      passRoute: 'mobile:dealer-kpi',
+      failLabel: 'Kiểm tra Xưởng RO',
+      failRoute: 'service-ops:ro-crud'
     },
     {
       id: 'mob-b7',

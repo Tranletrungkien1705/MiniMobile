@@ -7,6 +7,45 @@ import DataTable from '../components/DataTable';
 import DetailDrawer from '../components/DetailDrawer';
 import { useVinaPageExport } from '../vinacore-ui/index.js';
 
+function splitMediaList(raw = '') {
+  const s = String(raw || '').trim();
+  if (!s) return [];
+  return s.split(/(?:\r?\n|;\s*(?=https?:|data:|\/)|,\s*(?=https?:|data:|\/))/i).map(x => x.trim()).filter(Boolean);
+}
+
+function isVideoMediaSrc(src = '') {
+  const s = String(src || '').trim();
+  return /^data:video\//i.test(s) || /\.(mp4|webm|mov|m4v)(\?|$)/i.test(s);
+}
+
+function isPdfMediaSrc(src = '') {
+  const s = String(src || '').trim();
+  return /^data:application\/pdf/i.test(s) || /\.pdf(\?|$)/i.test(s);
+}
+
+function buildCarSvgDataUrl(modelCode = '', name = '') {
+  const code = String(modelCode || 'HYUNDAI').slice(0, 12).replace(/[<>&"']/g, '');
+  const label = String(name || 'Showroom Hyundai').slice(0, 24).replace(/[<>&"']/g, '');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 170"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#001d3d"/><stop offset="100%" stop-color="#0b4a8b"/></linearGradient></defs><rect width="320" height="170" rx="12" fill="url(#bg)"/><path d="M54 114 C58 98 76 88 100 84 L134 62 C148 55 174 53 200 56 L242 64 C258 68 272 80 282 94 L294 102 C298 108 296 118 290 122 L60 122 Z" fill="#38bdf8" fill-opacity="0.88"/><circle cx="102" cy="122" r="18" fill="#0f172a" stroke="#cbd5e1" stroke-width="3"/><circle cx="236" cy="122" r="18" fill="#0f172a" stroke="#cbd5e1" stroke-width="3"/><text x="16" y="28" fill="#fff" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="800">${code}</text><text x="16" y="46" fill="#bae6fd" font-family="Segoe UI,Arial,sans-serif" font-size="10.5" font-weight="600">${label}</text></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+function getCarMediaExtras(modelKey) {
+  if (!modelKey) return { imageUrl: '', mediaUrls: '' };
+  try {
+    const raw = localStorage.getItem(`minimobile_car_media_${String(modelKey).toUpperCase()}`);
+    if (raw) return JSON.parse(raw);
+  } catch {}
+  return { imageUrl: '', mediaUrls: '' };
+}
+
+function saveCarMediaExtras(modelKey, extras) {
+  if (!modelKey) return;
+  try {
+    localStorage.setItem(`minimobile_car_media_${String(modelKey).toUpperCase()}`, JSON.stringify(extras || {}));
+  } catch {}
+}
+
 /**
  * Trang hiển thị danh mục xe Hyundai, phiên bản giá niêm yết, dự toán giá lăn bánh, ảnh 360° và tin tức Web/Tablet.
  */
@@ -33,7 +72,7 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
   const [quotations, setQuotations] = useState([]);
   const [tdForm, setTdForm] = useState({ CustomerName: '', CustomerMobile: '', DriverLicenseNo: '', ModelCode: 'IONIQ5', DealerCode: 'HTC.HN01', PreferredDate: '2026-10-15', PreferredTime: '09:30', Note: '' });
   const [quoteCust, setQuoteCust] = useState({ CustomerName: '', CustomerMobile: '' });
-  const [carForm, setCarForm] = useState({ Id: 0, ModelCode: '', Name: '', CategoryName: 'SUV', FuelType: 'ICE', Slogan: '' });
+  const [carForm, setCarForm] = useState({ Id: 0, ModelCode: '', Name: '', CategoryName: 'SUV', FuelType: 'ICE', Slogan: '', ImageUrl: '', MediaUrls: '' });
   const [angleDeg, setAngleDeg] = useState(0);
   const [selected360Idx, setSelected360Idx] = useState(0);
   const [autoSpin, setAutoSpin] = useState(false);
@@ -41,6 +80,7 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
   const [flash, setFlash] = useState(null);
   const [mediaAssets, setMediaAssets] = useState([]);
   const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [mediaTick, setMediaTick] = useState(0);
 
   const loadMedia = async () => {
     try {
@@ -157,8 +197,10 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
     e.preventDefault();
     try {
       const r = await apiPost('/api/v1/showroom/cars', { ...carForm, CategoryId: 1, HasTestDrive: 1, FlagActive: 1 });
+      saveCarMediaExtras(carForm.ModelCode, { imageUrl: carForm.ImageUrl || '', mediaUrls: carForm.MediaUrls || '' });
+      setMediaTick(t => t + 1);
       setFlash({ ok: true, msg: r.message });
-      setCarForm({ Id: 0, ModelCode: '', Name: '', CategoryName: 'SUV', FuelType: 'ICE', Slogan: '' });
+      setCarForm({ Id: 0, ModelCode: '', Name: '', CategoryName: 'SUV', FuelType: 'ICE', Slogan: '', ImageUrl: '', MediaUrls: '' });
       await loadData('cars');
     } catch (err) { setFlash({ ok: false, msg: err.message }); }
   };
@@ -421,6 +463,11 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
 
     if (kind === 'car') {
       const vers = (carsData?.Versions?.Items || []).filter(v => v.CarId === data.Id);
+      const extras = getCarMediaExtras(data.ModelCode || `CAR-${data.Id}`);
+      const primaryImg = splitMediaList(extras.imageUrl)[0]
+        || mediaAssets.find(m => m.entityKey === `CAR-${data.Id}` || m.entityKey === data.ModelCode)?.url
+        || buildCarSvgDataUrl(data.ModelCode, data.Name);
+      const carMediaItems = splitMediaList(extras.mediaUrls);
       return (
         <DetailDrawer
           open
@@ -430,6 +477,86 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
           subtitle={`${data.CategoryName || ''} · ${data.Slogan || ''}`}
           badges={[{ label: `${vers.length} phiên bản`, tone: 'primary' }]}
           sections={[
+            {
+              title: 'Hình ảnh, Video giới thiệu & Catalogue PDF',
+              custom: (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <img
+                    src={primaryImg}
+                    alt={data.Name}
+                    style={{ width: '100%', maxWidth: 420, height: 190, objectFit: 'cover', borderRadius: 10, border: '1px solid var(--border)', background: '#001d3d' }}
+                    onError={(e) => {
+                      const fb = buildCarSvgDataUrl(data.ModelCode, data.Name);
+                      if (e.currentTarget.src !== fb) e.currentTarget.src = fb;
+                    }}
+                  />
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <input
+                      type="text"
+                      style={{ flex: 1, minWidth: 200 }}
+                      value={extras.imageUrl}
+                      onChange={(e) => {
+                        saveCarMediaExtras(data.ModelCode, { ...extras, imageUrl: e.target.value });
+                        setMediaTick(t => t + 1);
+                      }}
+                      placeholder="URL ảnh đại diện xe (https://, /api/v1/media/... hoặc data:image/...)"
+                    />
+                    <label className="btn ghost xs" style={{ margin: 0, cursor: 'pointer' }}>
+                      + Tải ảnh xe
+                      <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => handleUploadImage(e, data.ModelCode || `CAR-${data.Id}`)} />
+                    </label>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <input
+                      type="text"
+                      style={{ flex: 1, minWidth: 200 }}
+                      value={extras.mediaUrls}
+                      onChange={(e) => {
+                        saveCarMediaExtras(data.ModelCode, { ...extras, mediaUrls: e.target.value });
+                        setMediaTick(t => t + 1);
+                      }}
+                      placeholder="URL Video MP4/WebM hoặc Brochure PDF (ngăn cách ; hoặc xuống dòng)"
+                    />
+                    <label className="btn ghost xs" style={{ margin: 0, cursor: 'pointer' }}>
+                      + Chọn Video / PDF
+                      <input
+                        type="file"
+                        accept="video/mp4,video/webm,.pdf,application/pdf,image/*"
+                        style={{ display: 'none' }}
+                        onChange={(ev) => {
+                          const file = ev.target.files?.[0];
+                          ev.target.value = '';
+                          if (!file) return;
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            const val = String(reader.result || '');
+                            saveCarMediaExtras(data.ModelCode, {
+                              ...extras,
+                              mediaUrls: extras.mediaUrls ? `${extras.mediaUrls}\n${val}` : val,
+                            });
+                            setMediaTick(t => t + 1);
+                          };
+                          reader.readAsDataURL(file);
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {carMediaItems.length > 0 && (
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      {carMediaItems.map((src, idx) =>
+                        isVideoMediaSrc(src) ? (
+                          <video key={idx} src={src} controls preload="metadata" style={{ width: '100%', maxHeight: 210, borderRadius: 10, background: '#0f172a' }} />
+                        ) : isPdfMediaSrc(src) ? (
+                          <a key={idx} href={src} target="_blank" rel="noreferrer" className="btn ghost xs">Brochure PDF #{idx + 1} ↗</a>
+                        ) : (
+                          <img key={idx} src={src} alt={`Ảnh xe ${idx + 1}`} style={{ width: 96, height: 64, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)' }} />
+                        )
+                      )}
+                    </div>
+                  )}
+                </div>
+              )
+            },
             {
               title: 'Thông tin dòng xe',
               items: [
@@ -556,13 +683,76 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
               <div className="field"><label>Phân khúc</label><input value={carForm.CategoryName} onChange={e => setCarForm({ ...carForm, CategoryName: e.target.value })} /></div>
               <div className="field"><label>Truyền động</label><select value={carForm.FuelType} onChange={e => setCarForm({ ...carForm, FuelType: e.target.value })}><option value="ICE">ICE (Xăng/Dầu)</option><option value="HEV">HEV (Hybrid)</option><option value="BEV">BEV (Thuần điện · 0% LPTB)</option></select></div>
               <div className="field"><label>Khẩu hiệu</label><input value={carForm.Slogan} onChange={e => setCarForm({ ...carForm, Slogan: e.target.value })} /></div>
+              <div className="field" style={{ gridColumn: '1 / -1' }}>
+                <label>Ảnh đại diện dòng xe (URL hoặc chọn tệp)</label>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <input style={{ flex: 1, minWidth: 220 }} value={carForm.ImageUrl} onChange={e => setCarForm({ ...carForm, ImageUrl: e.target.value })} placeholder="https://, /api/v1/media/... hoặc data:image/..." />
+                  <label className="btn ghost sm" style={{ margin: 0, cursor: 'pointer' }}>
+                    + Chọn ảnh
+                    <input
+                      type="file"
+                      accept="image/*"
+                      style={{ display: 'none' }}
+                      onChange={ev => {
+                        const file = ev.target.files?.[0];
+                        ev.target.value = '';
+                        if (!file) return;
+                        const rd = new FileReader();
+                        rd.onload = () => setCarForm(f => ({ ...f, ImageUrl: String(rd.result || '') }));
+                        rd.readAsDataURL(file);
+                      }}
+                    />
+                  </label>
+                </div>
+                {carForm.ImageUrl && (
+                  <img src={splitMediaList(carForm.ImageUrl)[0] || carForm.ImageUrl} alt="Xem trước ảnh xe" style={{ marginTop: 8, width: 150, height: 84, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)' }} />
+                )}
+              </div>
+              <div className="field" style={{ gridColumn: '1 / -1' }}>
+                <label>Video TVC / Brochure PDF đính kèm</label>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <input style={{ flex: 1, minWidth: 220 }} value={carForm.MediaUrls} onChange={e => setCarForm({ ...carForm, MediaUrls: e.target.value })} placeholder="Dán URL Video MP4/WebM hoặc PDF (ngăn cách ; hoặc xuống dòng)..." />
+                  <label className="btn ghost sm" style={{ margin: 0, cursor: 'pointer' }}>
+                    + Chọn Video / PDF
+                    <input
+                      type="file"
+                      accept="video/mp4,video/webm,.pdf,application/pdf,image/*"
+                      style={{ display: 'none' }}
+                      onChange={ev => {
+                        const file = ev.target.files?.[0];
+                        ev.target.value = '';
+                        if (!file) return;
+                        const rd = new FileReader();
+                        rd.onload = () => {
+                          const v = String(rd.result || '');
+                          setCarForm(f => ({ ...f, MediaUrls: f.MediaUrls ? `${f.MediaUrls}\n${v}` : v }));
+                        };
+                        rd.readAsDataURL(file);
+                      }}
+                    />
+                  </label>
+                </div>
+                {carForm.MediaUrls && (
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                    {splitMediaList(carForm.MediaUrls).map((src, idx) =>
+                      isVideoMediaSrc(src) ? (
+                        <video key={idx} src={src} controls preload="metadata" style={{ maxWidth: 280, maxHeight: 160, borderRadius: 8, background: '#0f172a' }} />
+                      ) : isPdfMediaSrc(src) ? (
+                        <a key={idx} href={src} target="_blank" rel="noreferrer" className="btn ghost xs">Tài liệu PDF #{idx + 1} ↗</a>
+                      ) : (
+                        <img key={idx} src={src} alt={`Ảnh xe ${idx + 1}`} style={{ width: 96, height: 64, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)' }} />
+                      )
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
             <div className="toolbar" style={{ marginTop: 10 }}>
               <button type="submit">{carForm.Id ? 'Lưu cập nhật xe' : '+ Thêm dòng xe'}</button>
-              {carForm.Id > 0 && <button type="button" className="ghost sm" onClick={() => setCarForm({ Id: 0, ModelCode: '', Name: '', CategoryName: 'SUV', FuelType: 'ICE', Slogan: '' })}>Hủy</button>}
+              {carForm.Id > 0 && <button type="button" className="ghost sm" onClick={() => setCarForm({ Id: 0, ModelCode: '', Name: '', CategoryName: 'SUV', FuelType: 'ICE', Slogan: '', ImageUrl: '', MediaUrls: '' })}>Hủy</button>}
             </div>
           </form>
-          <div className="grid-2">
+          <div className="grid-2" data-media-tick={mediaTick}>
           <div className="card">
             <h2>Dòng xe Hyundai ({carsData.Cars?.ItemCount ?? 0})</h2>
             <DataTable
@@ -572,20 +762,33 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
                 {
                   key: 'Thumb',
                   label: 'Ảnh xe',
-                  render: r => (
-                    <img
-                      src={mediaAssets.find(m => m.entityKey === `CAR-${r.Id}` || m.entityKey === r.ModelCode)?.url || `/api/v1/media/car-svg/${encodeURIComponent(r.ModelCode || 'HYUNDAI')}?angle=30`}
-                      alt={r.Name}
-                      style={{ width: 72, height: 42, objectFit: 'cover', borderRadius: 6, display: 'block', background: '#001d3d' }}
-                    />
-                  )
+                  render: r => {
+                    const ex = getCarMediaExtras(r.ModelCode);
+                    const src = splitMediaList(ex.imageUrl)[0]
+                      || mediaAssets.find(m => m.entityKey === `CAR-${r.Id}` || m.entityKey === r.ModelCode)?.url
+                      || `/api/v1/media/car-svg/${encodeURIComponent(r.ModelCode || 'HYUNDAI')}?angle=30`;
+                    return (
+                      <img
+                        src={src}
+                        alt={r.Name}
+                        style={{ width: 72, height: 42, objectFit: 'cover', borderRadius: 6, display: 'block', background: '#001d3d' }}
+                        onError={(e) => {
+                          const fb = buildCarSvgDataUrl(r.ModelCode, r.Name);
+                          if (e.currentTarget.src !== fb) e.currentTarget.src = fb;
+                        }}
+                      />
+                    );
+                  }
                 },
                 { key: 'ModelCode', label: 'Mã dòng xe', render: r => <b className="mono">{r.ModelCode}</b> },
                 { key: 'Name', label: 'Tên xe' },
                 { key: 'FuelType', label: 'Nhiên liệu', render: r => <span className={`badge ${r.FuelType === 'BEV' ? 'ok' : r.FuelType === 'HEV' ? 'info' : 'neutral'}`}>{r.FuelType || 'ICE'}</span> },
                 { key: 'CategoryName', label: 'Phân khúc' }
               ]}
-              renderActions={r => <button type="button" className="ghost xs" onClick={() => setCarForm({ ...r })}>Sửa</button>}
+              renderActions={r => {
+                const ex = getCarMediaExtras(r.ModelCode);
+                return <button type="button" className="ghost xs" onClick={() => setCarForm({ ...r, ImageUrl: ex.imageUrl || '', MediaUrls: ex.mediaUrls || '' })}>Sửa</button>;
+              }}
             />
             <h2 style={{ marginTop: 16 }}>Phiên bản &amp; Giá niêm yết ({carsData.Versions?.ItemCount ?? 0})</h2>
             <DataTable
@@ -717,6 +920,11 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
                       src={mediaAssets.find(m => m.entityKey === `CAR-${activeColor.CarId}`)?.url || `/api/v1/media/car-svg/${encodeURIComponent(activeColor.CarId === 1 ? 'IONIQ5' : activeColor.CarId === 2 ? 'SANTAFE' : activeColor.CarId === 3 ? 'TUCSON' : 'CRETA')}?color=${encodeURIComponent(activeColor.ColorName || '')}&angle=${angleDeg}`}
                       alt={`${activeColor.ColorName} góc ${angleDeg}°`}
                       style={{ width: '100%', maxWidth: 460, height: 230, objectFit: 'cover', borderRadius: 12, border: '1px solid rgba(255,255,255,0.22)', background: '#001d3d' }}
+                      onError={(e) => {
+                        const code = activeColor.CarId === 1 ? 'IONIQ5' : activeColor.CarId === 2 ? 'SANTAFE' : activeColor.CarId === 3 ? 'TUCSON' : 'CRETA';
+                        const fb = buildCarSvgDataUrl(code, activeColor.ColorName);
+                        if (e.currentTarget.src !== fb) e.currentTarget.src = fb;
+                      }}
                     />
                   </div>
                   <div>
