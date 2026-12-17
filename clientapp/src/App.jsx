@@ -200,9 +200,12 @@ function AppInner() {
       const next = params.toString();
       window.history.replaceState({}, '', `${window.location.pathname}${next ? `?${next}` : ''}${window.location.hash}`);
     }
-    loadPickers();
     refreshSession();
   }, []);
+
+  useEffect(() => {
+    if (session.authenticated) loadPickers();
+  }, [session.authenticated]);
 
   useEffect(() => {
     const onKeyDown = (e) => {
