@@ -59,7 +59,7 @@ public class AppointmentServiceController(AppDbContext db) : ControllerBase
 
             var dealer = input.strDealerCode.Trim();
             var todayPrefix = $"{dealer}-{DateTime.Now:yyMMdd}";
-            var existingToday = await db.SerApps
+            var existingToday = await db.SerApps.AsNoTracking()
                 .CountAsync(x => x.AppNo.StartsWith(todayPrefix));
             var appNo = $"{todayPrefix}{(existingToday + 1):D3}";
             var appCode = $"APP{DateTime.Now:yyyyMMddHHmmssfff}";

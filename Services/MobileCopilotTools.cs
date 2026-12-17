@@ -187,7 +187,7 @@ public sealed class CreatePushCampaignDraftTool(IServiceScopeFactory scopeFactor
                 : norm.Contains("recall") ? "RECALL"
                 : norm.Contains("bao duong") ? "DUE_MAINTENANCE" : "ALL");
 
-        var seq = await db.PushCampaigns.CountAsync(ct) + 1;
+        var seq = await db.PushCampaigns.AsNoTracking().CountAsync(ct) + 1;
         var code = $"CMP-{DateTime.Now:yyyyMM}-{seq:D3}";
         while (await db.PushCampaigns.AnyAsync(c => c.CampaignCode == code, ct))
         {

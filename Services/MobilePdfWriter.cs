@@ -111,7 +111,11 @@ public sealed class MobilePdfWriter : IDisposable
         lock (FontLock)
         {
             if (_fontResolverInitialized) return;
-            try { GlobalFontSettings.FontResolver = new SystemTrueTypeFontResolver(); } catch (InvalidOperationException) { }
+            try { GlobalFontSettings.FontResolver = new SystemTrueTypeFontResolver(); }
+            catch (InvalidOperationException ex)
+            {
+                Console.Error.WriteLine($"[MiniMobile] MobilePdfWriter.EnsureFontResolver: {ex.Message}");
+            }
             _fontResolverInitialized = true;
         }
     }

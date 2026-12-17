@@ -187,10 +187,7 @@ static void EnsureMediaAssetsTable(AppDbContext db, bool isPostgres)
             ? """ALTER TABLE "MediaAssets" ADD COLUMN IF NOT EXISTS "ExternalUrl" varchar(600);"""
             : """ALTER TABLE "MediaAssets" ADD COLUMN "ExternalUrl" TEXT;""");
     }
-    catch
-    {
-        // Cột ExternalUrl đã tồn tại trên DB SQLite cũ
-    }
+    catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("[VinaCore] Suppressed error: {0}", ex.Message); }
 }
 
 // Khởi tạo DB: Postgres chạy nền (không block /healthz cold-start Render), SQLite chạy đồng bộ + MigrateSqliteAuto
@@ -275,7 +272,7 @@ app.MapGet("/api/home", async (ClaimsPrincipal u, AppDbContext db, IHttpClientFa
             stock = doc.RootElement.EnumerateArray().Sum(x => x.GetProperty("qty").GetInt32());
         }
     }
-    catch { }
+    catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("[VinaCore] Suppressed error: {0}", ex.Message); }
 
     var pendingAppointments = await db.SerApps.AsNoTracking().CountAsync(x => x.AppStatus == "1", ct);
     var pendingMemberships = await db.ReqMemberRegisters.AsNoTracking().CountAsync(x => x.ReqMemberRegisterStatus == "PENDING", ct);

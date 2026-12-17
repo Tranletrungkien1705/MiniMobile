@@ -378,7 +378,7 @@ public class MembershipController(AppDbContext db) : ControllerBase
         }
         if (existing != null) return existing;
 
-        var seq = await db.CrdCards.CountAsync() + 1;
+        var seq = await db.CrdCards.AsNoTracking().CountAsync() + 1;
         var year = DateTime.Now.ToString("yyyy");
         var memberNo = $"MEM{year}{seq:D4}";
         while (await db.CrdCards.AnyAsync(x => x.MemberNo == memberNo))
@@ -500,7 +500,7 @@ public class MembershipController(AppDbContext db) : ControllerBase
                 introCard.PointTotal += refBonus;
                 introCard.PointBonus += refBonus;
                 introCard.LogLUDateTime = nowLocal;
-                var txIdx = await db.CrdCardTransactions.CountAsync() + 1;
+                var txIdx = await db.CrdCardTransactions.AsNoTracking().CountAsync() + 1;
                 db.CrdCardTransactions.Add(new CrdCardTransactionEntity
                 {
                     AutoId = $"REF{DateTime.Now:yyyyMMddHHmm}{txIdx:D3}",

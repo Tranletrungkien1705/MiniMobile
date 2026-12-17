@@ -253,7 +253,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
             return BadRequest(new { error = "Cần nhập Tên khách hàng và Model xe." });
 
         var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
-        var count = await db.DlsDealCustomers.CountAsync() + 1;
+        var count = await db.DlsDealCustomers.AsNoTracking().CountAsync() + 1;
         var entity = new DlsDealCustomerEntity
         {
             DealNo = string.IsNullOrWhiteSpace(input.DealNo) ? $"DL{DateTime.Now:yyyyMM}{count:D3}" : input.DealNo.Trim(),
@@ -568,7 +568,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
                     card.PointsInThePeriod += earned;
                     card.LogLUDateTime = now;
 
-                    var txSeq = await db.CrdCardTransactions.CountAsync() + 1;
+                    var txSeq = await db.CrdCardTransactions.AsNoTracking().CountAsync() + 1;
                     db.CrdCardTransactions.Add(new CrdCardTransactionEntity
                     {
                         AutoId = $"ROPT{DateTime.Now:yyMMdd}{txSeq:D3}",
@@ -684,7 +684,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         if (input == null || string.IsNullOrWhiteSpace(input.CustomerName))
             return BadRequest(new { error = "Cần nhập Tên hội viên." });
 
-        var count = await db.CrdCards.CountAsync() + 1;
+        var count = await db.CrdCards.AsNoTracking().CountAsync() + 1;
         var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
         var cardType = string.IsNullOrWhiteSpace(input.CardType) ? "SILVER" : input.CardType.Trim().ToUpperInvariant();
         var cardTypeName = ResolveCardTypeName(cardType);
@@ -750,7 +750,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         card.PointsInThePeriod += Math.Max(0, pts);
         card.LogLUDateTime = now;
 
-        var txCount = await db.CrdCardTransactions.CountAsync() + 1;
+        var txCount = await db.CrdCardTransactions.AsNoTracking().CountAsync() + 1;
         db.CrdCardTransactions.Add(new CrdCardTransactionEntity
         {
             AutoId = $"TX{DateTime.Now:yyyyMM}{txCount:D3}",
@@ -818,7 +818,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
             member.LogLUDateTime = now;
         }
 
-        var txCount = await db.CrdCardTransactions.CountAsync() + 1;
+        var txCount = await db.CrdCardTransactions.AsNoTracking().CountAsync() + 1;
         var tx = new CrdCardTransactionEntity
         {
             AutoId = $"RD{DateTime.Now:yyyyMMddHHmm}{txCount:D3}",
@@ -898,7 +898,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         }
 
         var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
-        var txCount = await db.CrdCardTransactions.CountAsync() + 1;
+        var txCount = await db.CrdCardTransactions.AsNoTracking().CountAsync() + 1;
         var tx = new CrdCardTransactionEntity
         {
             AutoId = $"UB{DateTime.Now:yyyyMMddHHmm}{txCount:D3}",
@@ -1071,7 +1071,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         var ro = await db.SerRos.AsNoTracking()
             .FirstOrDefaultAsync(x => x.ROID == input.ROID || x.RONo == input.RONo);
         var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
-        var seq = await db.SerWarrantyClaims.CountAsync() + 1;
+        var seq = await db.SerWarrantyClaims.AsNoTracking().CountAsync() + 1;
         var entity = new SerWarrantyClaimEntity
         {
             ClaimNo = string.IsNullOrWhiteSpace(input.ClaimNo) ? $"BH-{DateTime.Now:yyyy}-{seq:D4}" : input.ClaimNo.Trim(),
@@ -1172,7 +1172,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         var ro = await db.SerRos.AsNoTracking()
             .FirstOrDefaultAsync(x => x.ROID == input.ROID || x.RONo == input.RONo);
         var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
-        var seq = await db.SerCsatReviews.CountAsync() + 1;
+        var seq = await db.SerCsatReviews.AsNoTracking().CountAsync() + 1;
         var entity = new SerCsatReviewEntity
         {
             ReviewNo = string.IsNullOrWhiteSpace(input.ReviewNo) ? $"CSAT-{DateTime.Now:yyyy}-{seq:D4}" : input.ReviewNo.Trim(),
@@ -1195,7 +1195,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         SerVocTicketEntity? autoVoc = null;
         if (entity.Rating <= 3.0)
         {
-            var vocSeq = await db.SerVocTickets.CountAsync() + 1;
+            var vocSeq = await db.SerVocTickets.AsNoTracking().CountAsync() + 1;
             autoVoc = new SerVocTicketEntity
             {
                 TicketNo = $"VOC-{DateTime.Now:yyyy}-{vocSeq:D4}",
@@ -1426,7 +1426,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
     {
         if (input == null || string.IsNullOrWhiteSpace(input.Title))
             return BadRequest(new { error = "Cần nhập Tiêu đề chiến dịch Push/ZNS." });
-        var seq = await db.PushCampaigns.CountAsync() + 1;
+        var seq = await db.PushCampaigns.AsNoTracking().CountAsync() + 1;
         var code = string.IsNullOrWhiteSpace(input.CampaignCode) ? $"CMP-{DateTime.Now:yyyyMM}-{seq:D3}" : input.CampaignCode.Trim().ToUpperInvariant();
         if (await db.PushCampaigns.AnyAsync(c => c.CampaignCode == code))
             return BadRequest(new { error = $"Mã chiến dịch '{code}' đã tồn tại." });

@@ -70,7 +70,7 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
             device.LastSeenAt = NowStr();
         }
 
-        var seq = await db.SysGatewayCallLogs.CountAsync() + 1;
+        var seq = await db.SysGatewayCallLogs.AsNoTracking().CountAsync() + 1;
         sw.Stop();
         var log = new SysGatewayCallLogEntity
         {
@@ -121,7 +121,7 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
                 return Ok(new { message = $"Idempotent replay ({prev.TraceId})", deduplicated = true, trace = prev });
         }
 
-        var seqTd = await db.CrmTestDrives.CountAsync() + 1;
+        var seqTd = await db.CrmTestDrives.AsNoTracking().CountAsync() + 1;
         var td = new CrmTestDriveEntity
         {
             BookingNo = $"TD-{DateTime.Now:yyyy}-{seqTd:D3}",
@@ -139,7 +139,7 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
         db.CrmTestDrives.Add(td);
 
         sw.Stop();
-        var seqLog = await db.SysGatewayCallLogs.CountAsync() + 1;
+        var seqLog = await db.SysGatewayCallLogs.AsNoTracking().CountAsync() + 1;
         var log = new SysGatewayCallLogEntity
         {
             TraceId = $"GW-TR-{9000 + seqLog}",
@@ -284,7 +284,7 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
     {
         if (string.IsNullOrWhiteSpace(input.RecordKey) || string.IsNullOrWhiteSpace(input.DeviceId))
             return BadRequest(new { error = "Cần nhập DeviceId và RecordKey đồng bộ." });
-        var seq = await db.MobSyncConflicts.CountAsync() + 1;
+        var seq = await db.MobSyncConflicts.AsNoTracking().CountAsync() + 1;
         var entity = new MobSyncConflictEntity
         {
             ConflictCode = string.IsNullOrWhiteSpace(input.ConflictCode) ? $"SYNC-CF-{seq:D3}" : input.ConflictCode.Trim().ToUpperInvariant(),
@@ -372,7 +372,7 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
     {
         if (string.IsNullOrWhiteSpace(input.ErrorSummary) || string.IsNullOrWhiteSpace(input.ScreenName))
             return BadRequest(new { error = "Cần nhập ScreenName và ErrorSummary." });
-        var seq = await db.MobCrashTelemetries.CountAsync() + 1;
+        var seq = await db.MobCrashTelemetries.AsNoTracking().CountAsync() + 1;
         input.EventCode = string.IsNullOrWhiteSpace(input.EventCode) ? $"CR-{DateTime.Now:yyyy}-{seq:D3}" : input.EventCode.Trim().ToUpperInvariant();
         input.Status = "OPEN";
         input.ReportedAt = NowStr();
@@ -513,7 +513,7 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
         if (ro == null) return NotFound(new { error = $"Không tìm thấy ROID={roid}" });
         if (string.IsNullOrWhiteSpace(input.Description) || input.Amount <= 0)
             return BadRequest(new { error = "Cần nhập Mô tả phát sinh và Số tiền > 0." });
-        var seq = await db.SerRoSupplements.CountAsync() + 1;
+        var seq = await db.SerRoSupplements.AsNoTracking().CountAsync() + 1;
         var sup = new SerRoSupplementEntity
         {
             SupplementNo = $"SUP-{DateTime.Now:yyyy}-{seq:D3}",
@@ -649,7 +649,7 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
         var card = await db.CrdCards.AsNoTracking().FirstOrDefaultAsync(c => c.CardNo.ToUpper() == cardUpper);
         if (card == null) return NotFound(new { error = $"Không tìm thấy thẻ {input.CardNo}" });
 
-        var seq = await db.CrdPointAdjustRequests.CountAsync() + 1;
+        var seq = await db.CrdPointAdjustRequests.AsNoTracking().CountAsync() + 1;
         var req = new CrdPointAdjustReqEntity
         {
             RequestCode = $"ADJ-{DateTime.Now:yyyy}-{seq:D3}",
@@ -697,7 +697,7 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
                 }
                 card.LogLUDateTime = NowStr();
 
-                var txCount = await db.CrdCardTransactions.CountAsync() + 1;
+                var txCount = await db.CrdCardTransactions.AsNoTracking().CountAsync() + 1;
                 db.CrdCardTransactions.Add(new CrdCardTransactionEntity
                 {
                     AutoId = $"ADJTX{DateTime.Now:yyMMdd}{txCount:D3}",
@@ -755,7 +755,7 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
         card.PointsInThePeriod = Math.Max(0, card.PointsInThePeriod + delta);
         card.LogLUDateTime = NowStr();
 
-        var seq = await db.CrdCardTransactions.CountAsync() + 1;
+        var seq = await db.CrdCardTransactions.AsNoTracking().CountAsync() + 1;
         var revTx = new CrdCardTransactionEntity
         {
             AutoId = $"RV{DateTime.Now:yyyyMMddHHmm}{seq:D3}",
@@ -853,7 +853,7 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
     {
         if (string.IsNullOrWhiteSpace(input.CustomerName) || string.IsNullOrWhiteSpace(input.ModelCode))
             return BadRequest(new { error = "Cần nhập Tên khách hàng và Dòng xe lái thử." });
-        var seq = await db.CrmTestDrives.CountAsync() + 1;
+        var seq = await db.CrmTestDrives.AsNoTracking().CountAsync() + 1;
         var entity = new CrmTestDriveEntity
         {
             BookingNo = $"TD-{DateTime.Now:yyyy}-{seq:D3}",
@@ -909,7 +909,7 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
         var regFee = area?.RegistrationFee ?? 1000000m;
         var onRoad = ver.Price + stampAmt + regFee + (decimal)otherSum;
 
-        var seq = await db.CrmQuotations.CountAsync() + 1;
+        var seq = await db.CrmQuotations.AsNoTracking().CountAsync() + 1;
         var qt = new CrmQuotationEntity
         {
             QuoteNo = $"QT-{DateTime.Now:yyyy}-{seq:D3}",
