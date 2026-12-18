@@ -1406,11 +1406,23 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         row.CustomerName = input.CustomerName?.Trim() ?? row.CustomerName;
         row.CustomerMobile = input.CustomerMobile?.Trim() ?? row.CustomerMobile;
         row.PlateNo = string.IsNullOrWhiteSpace(input.PlateNo) ? row.PlateNo : input.PlateNo.Trim().ToUpperInvariant();
+        if (!string.IsNullOrWhiteSpace(input.ModelCode))
+            row.ModelCode = input.ModelCode.Trim().ToUpperInvariant();
+        if (!string.IsNullOrWhiteSpace(input.ModelName))
+            row.ModelName = input.ModelName.Trim();
+        else if (!string.IsNullOrWhiteSpace(input.ModelCode))
+            row.ModelName = row.ModelCode;
+        if (input.YearModel > 2000)
+            row.YearModel = input.YearModel;
         row.ColorName = input.ColorName?.Trim() ?? row.ColorName;
         row.OdometerKm = input.OdometerKm;
         row.NextMaintenanceDate = input.NextMaintenanceDate ?? row.NextMaintenanceDate;
         row.NextMaintenanceKm = input.NextMaintenanceKm;
         row.DealerCode = string.IsNullOrWhiteSpace(input.DealerCode) ? row.DealerCode : input.DealerCode.Trim();
+        var recall = await db.MstRecallCampaigns.AsNoTracking()
+            .FirstOrDefaultAsync(r => r.FlagActive == "1" && r.ModelCode == row.ModelCode);
+        row.RecallFlag = recall != null;
+        row.RecallNote = recall != null ? $"{recall.CampaignCode}: {recall.Title}" : null;
         row.LogLUDateTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
         await db.SaveChangesAsync();
         return Ok(new { message = "Đã cập nhật hồ sơ xe Garage", item = row });

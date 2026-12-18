@@ -272,7 +272,7 @@ export default function AppointmentsPage({ pickers, globalSearch, onNavigate }) 
           strPlateNo: r.PlateNo || f.strPlateNo,
           strTradeMarkCode: r.TradeMarkCode || 'HYUNDAI',
           strModelCode: r.ModelCode || f.strModelCode,
-          strDealerCode: r.DealerCode || f.DealerCode
+          strDealerCode: r.DealerCode || f.strDealerCode
         }))
       };
     }

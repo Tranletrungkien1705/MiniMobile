@@ -48,9 +48,23 @@ public class MembershipController(AppDbContext db) : ControllerBase
 
             var nowUtc = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss");
             var dl = string.IsNullOrWhiteSpace(req.DLCodeRegis) ? "HTC" : req.DLCodeRegis.Trim().ToUpperInvariant();
-            var codeSys = string.IsNullOrWhiteSpace(req.ReqMemberRegisterCodeSys)
-                ? $"RQMEMRGCS.{dl}.{(await db.ReqMemberRegisters.CountAsync() + 1):D5}"
-                : req.ReqMemberRegisterCodeSys.Trim();
+            string codeSys;
+            if (string.IsNullOrWhiteSpace(req.ReqMemberRegisterCodeSys))
+            {
+                var seq = await db.ReqMemberRegisters.AsNoTracking().CountAsync() + 1;
+                codeSys = $"RQMEMRGCS.{dl}.{seq:D5}";
+                var candidateUpper = codeSys.ToUpperInvariant();
+                while (await db.ReqMemberRegisters.AnyAsync(x => x.ReqMemberRegisterCodeSys.ToUpper() == candidateUpper))
+                {
+                    seq++;
+                    codeSys = $"RQMEMRGCS.{dl}.{seq:D5}";
+                    candidateUpper = codeSys.ToUpperInvariant();
+                }
+            }
+            else
+            {
+                codeSys = req.ReqMemberRegisterCodeSys.Trim();
+            }
             var codeOs = string.IsNullOrWhiteSpace(req.ReqMemberRegisterCodeOS)
                 ? $"MMP{DateTime.Now:yyyyMMddHHmmssff}"
                 : req.ReqMemberRegisterCodeOS.Trim();
