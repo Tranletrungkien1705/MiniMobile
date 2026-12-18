@@ -79,7 +79,9 @@ public class MembershipController(AppDbContext db) : ControllerBase
                 {
                     ReqMemberRegisterCodeSys = codeSys,
                     CreateDTimeUTC = string.IsNullOrWhiteSpace(req.CreateDTimeUTC) ? nowUtc : req.CreateDTimeUTC,
-                    CreateBy = string.IsNullOrWhiteSpace(req.CreateBy) ? "SA.OS.HM" : req.CreateBy
+                    CreateBy = string.IsNullOrWhiteSpace(req.CreateBy) ? "SA.OS.HM" : req.CreateBy,
+                    FlagIsSyncDMS = string.IsNullOrWhiteSpace(req.FlagIsSyncDMS) ? "0" : req.FlagIsSyncDMS,
+                    ReqMemberRegisterStatus = string.IsNullOrWhiteSpace(req.ReqMemberRegisterStatus) ? "PENDING" : req.ReqMemberRegisterStatus.Trim().ToUpperInvariant()
                 };
                 db.ReqMemberRegisters.Add(entity);
             }
@@ -107,16 +109,17 @@ public class MembershipController(AppDbContext db) : ControllerBase
             entity.DistrictCode = req.DistrictCode;
             entity.DistrictName = req.DistrictName;
             entity.MemberNoIntro = req.MemberNoIntro;
-            entity.FlagIsSyncDMS = string.IsNullOrWhiteSpace(req.FlagIsSyncDMS) ? "0" : req.FlagIsSyncDMS;
-            entity.SyncDMSDTime = req.SyncDMSDTime;
-            entity.SyncDMSError = req.SyncDMSError;
+            if (!string.IsNullOrWhiteSpace(req.FlagIsSyncDMS)) entity.FlagIsSyncDMS = req.FlagIsSyncDMS;
+            if (!string.IsNullOrWhiteSpace(req.SyncDMSDTime)) entity.SyncDMSDTime = req.SyncDMSDTime;
+            if (!string.IsNullOrWhiteSpace(req.SyncDMSError)) entity.SyncDMSError = req.SyncDMSError;
             entity.LUDTimeUTC = nowUtc;
             entity.LUBy = string.IsNullOrWhiteSpace(req.LUBy) ? "SA.OS.HM" : req.LUBy;
-            entity.ApproveDTimeUTC = req.ApproveDTimeUTC;
-            entity.ApproveBy = req.ApproveBy;
-            entity.CancelDTimeUTC = req.CancelDTimeUTC;
-            entity.CancelBy = req.CancelBy;
-            entity.ReqMemberRegisterStatus = string.IsNullOrWhiteSpace(req.ReqMemberRegisterStatus) ? "PENDING" : req.ReqMemberRegisterStatus.Trim().ToUpperInvariant();
+            if (!string.IsNullOrWhiteSpace(req.ApproveDTimeUTC)) entity.ApproveDTimeUTC = req.ApproveDTimeUTC;
+            if (!string.IsNullOrWhiteSpace(req.ApproveBy)) entity.ApproveBy = req.ApproveBy;
+            if (!string.IsNullOrWhiteSpace(req.CancelDTimeUTC)) entity.CancelDTimeUTC = req.CancelDTimeUTC;
+            if (!string.IsNullOrWhiteSpace(req.CancelBy)) entity.CancelBy = req.CancelBy;
+            if (!string.IsNullOrWhiteSpace(req.ReqMemberRegisterStatus))
+                entity.ReqMemberRegisterStatus = req.ReqMemberRegisterStatus.Trim().ToUpperInvariant();
             entity.Remark = req.Remark;
             entity.LogLUDTimeUTC = nowUtc;
             entity.LogLUBy = string.IsNullOrWhiteSpace(req.LogLUBy) ? "SA.OS.HM" : req.LogLUBy;

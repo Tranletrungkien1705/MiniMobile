@@ -548,6 +548,8 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
     {
         var sup = await db.SerRoSupplements.FirstOrDefaultAsync(x => x.Id == id);
         if (sup == null) return NotFound(new { error = $"Không tìm thấy phiếu phát sinh #{id}" });
+        if (!string.Equals(sup.ApprovalStatus, "PENDING", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { error = $"Phiếu phát sinh {sup.SupplementNo} đã quyết định ({sup.ApprovalStatus})." });
         var st = (dto.Decision ?? "APPROVED").Trim().ToUpperInvariant();
         if (st is not ("APPROVED" or "REJECTED"))
             return BadRequest(new { error = "Quyết định phải là APPROVED hoặc REJECTED." });

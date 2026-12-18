@@ -26,7 +26,7 @@ const EMPTY_FORM = {
 
 function getAppStepIdx(st) {
   if (st === '2') return 1;
-  if (st === '0') return 2;
+  if (st === '0' || st === '3') return 2;
   return 0;
 }
 
@@ -511,7 +511,7 @@ export default function AppointmentsPage({ pickers, globalSearch, onNavigate }) 
                 <button type="button" className="ok sm" onClick={() => confirmApp(r.AppNo)}>Xác nhận</button>
               )}
               <button type="button" className="ghost sm" onClick={() => startEdit(r)}>Sửa</button>
-              {r.AppStatus !== '0' && (
+              {r.AppStatus !== '0' && r.AppStatus !== '3' && (
                 <button type="button" className="ghost sm" onClick={() => cancelApp(r.AppNo)}>Hủy</button>
               )}
               <button type="button" className="danger sm" onClick={() => removeApp(r.AppNo)}>Xóa</button>
@@ -539,14 +539,16 @@ export default function AppointmentsPage({ pickers, globalSearch, onNavigate }) 
         subtitle={`${detailRow?.PlateNo || '—'} · ${detailRow?.ModelCode || 'Hyundai'} · ${detailRow?.AppDateTime || ''}`}
         badges={detailRow ? [
           {
-            label: currentSt === '2' ? 'Đã xác nhận' : currentSt === '1' ? 'Chờ xác nhận' : 'Đã hủy',
-            tone: currentSt === '2' ? 'ok' : currentSt === '1' ? 'warn' : 'err'
+            label: currentSt === '3'
+              ? (detailRow.ConvertedRONo ? `Đã vào RO (${detailRow.ConvertedRONo})` : 'Đã vào RO')
+              : currentSt === '2' ? 'Đã xác nhận' : currentSt === '1' ? 'Chờ xác nhận' : 'Đã hủy',
+            tone: currentSt === '3' ? 'primary' : currentSt === '2' ? 'ok' : currentSt === '1' ? 'warn' : 'err'
           },
           detailRow.Source ? { label: detailRow.Source, tone: 'primary' } : null
         ] : []}
         stepper={detailRow ? {
           title: 'Tiến trình xác nhận lịch hẹn',
-          steps: ['1. Chờ xác nhận', '2. Đã xác nhận', currentSt === '0' ? 'Đã hủy' : 'Hoàn tất'],
+          steps: ['1. Chờ xác nhận', '2. Đã xác nhận', currentSt === '0' ? 'Đã hủy' : currentSt === '3' ? 'Đã vào RO' : 'Hoàn tất'],
           currentIdx: getAppStepIdx(currentSt),
           canceled: currentSt === '0'
         } : null}
@@ -590,13 +592,15 @@ export default function AppointmentsPage({ pickers, globalSearch, onNavigate }) 
                 Xác nhận
               </button>
             )}
-            <button type="button" className="btn secondary sm" disabled={actionBusy} onClick={() => convertToRo(detailRow)}>
-              Chuyển sang Xưởng RO
-            </button>
+            {currentSt !== '0' && currentSt !== '3' && (
+              <button type="button" className="btn secondary sm" disabled={actionBusy} onClick={() => convertToRo(detailRow)}>
+                Chuyển sang Xưởng RO
+              </button>
+            )}
             <button type="button" className="btn ghost sm" onClick={() => startEdit(detailRow)}>
               Sửa
             </button>
-            {currentSt !== '0' && (
+            {currentSt !== '0' && currentSt !== '3' && (
               <button type="button" className="btn warning sm" disabled={actionBusy} onClick={() => cancelApp(detailRow.AppNo)}>
                 Hủy lịch
               </button>
