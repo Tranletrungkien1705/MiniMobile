@@ -219,10 +219,31 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
 
         var factory = HttpContext?.RequestServices.GetService<IHttpClientFactory>();
         using var client = factory?.CreateClient() ?? new HttpClient();
-        using var content = new StringContent(obj.ToJsonString(), Encoding.UTF8, "application/json");
-        using var resp = await client.PostAsync($"{baseUrl}{path}", content);
+        using var forwardReq = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}{path}")
+        {
+            Content = new StringContent(obj.ToJsonString(), Encoding.UTF8, "application/json")
+        };
+
+        var authHeader = Request?.Headers.Authorization.ToString();
+        if (!string.IsNullOrWhiteSpace(authHeader))
+            forwardReq.Headers.TryAddWithoutValidation("Authorization", authHeader);
+
+        if (Request?.Cookies.TryGetValue("vc_access_token", out var accessToken) == true
+            && !string.IsNullOrWhiteSpace(accessToken))
+        {
+            forwardReq.Headers.TryAddWithoutValidation("Cookie", $"vc_access_token={accessToken}");
+            if (string.IsNullOrWhiteSpace(authHeader))
+                forwardReq.Headers.TryAddWithoutValidation("Authorization", $"Bearer {accessToken}");
+        }
+
+        using var resp = await client.SendAsync(forwardReq, HttpContext?.RequestAborted ?? CancellationToken.None);
         var respBody = await resp.Content.ReadAsStringAsync();
-        return Content(respBody, "application/json", Encoding.UTF8);
+        return new ContentResult
+        {
+            StatusCode = (int)resp.StatusCode,
+            Content = respBody,
+            ContentType = resp.Content.Headers.ContentType?.ToString() ?? "application/json; charset=utf-8"
+        };
     }
 
     // ==================== 1. Dls_DealCustomer (Khách hàng mua xe) ====================
