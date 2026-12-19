@@ -170,14 +170,17 @@ export default function DashboardPage({ onNavigate, globalSearch, session }) {
   const advanceRoStatus = async (roid, nextStatus) => {
     setActionBusy(true);
     try {
-      const res = await apiPut(`/api/ops/repair-orders/${encodeURIComponent(roid)}/status`, { StatusCode: nextStatus });
-      setFlash({ ok: true, msg: `Lệnh sửa chữa #${roid} đã chuyển sang ${res.StatusName || nextStatus}` });
+      const res = await apiPut(`/api/ops/repair-orders/${encodeURIComponent(roid)}/advance`, { StatusCode: nextStatus });
+      const item = res?.item || res;
+      const statusCode = item?.StatusCode || nextStatus;
+      const statusName = item?.StatusName || nextStatus;
+      setFlash({ ok: true, msg: res?.message || `Lệnh sửa chữa #${roid} đã chuyển sang ${statusName}` });
       await load();
       if (drawer?.kind === 'ro' && drawer.row?.ROID === roid) {
         setDrawer(prev => prev ? {
           ...prev,
-          row: { ...prev.row, StatusCode: res.StatusCode || nextStatus, StatusName: res.StatusName || prev.row.StatusName },
-          detail: prev.detail ? { ...prev.detail, StatusCode: res.StatusCode || nextStatus, StatusName: res.StatusName || prev.detail.StatusName } : null
+          row: { ...prev.row, ...(item || {}), StatusCode: statusCode, StatusName: statusName || prev.row.StatusName },
+          detail: prev.detail ? { ...prev.detail, ...(item || {}), StatusCode: statusCode, StatusName: statusName || prev.detail.StatusName } : null
         } : null);
       }
     } catch (e) {

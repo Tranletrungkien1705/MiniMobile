@@ -896,8 +896,24 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
                 ]}
                 renderActions={r => r.Status === 'PENDING_APPROVAL' && (
                   <div className="toolbar-group">
-                    <button type="button" className="ok sm" onClick={async () => { const res = await apiPost(`/api/v1/loyalty/point-adjust/${r.Id}/decision`, { Decision: 'APPROVED' }); setFlash({ ok: true, msg: res.message }); await loadAllForTab('points'); }}>Duyệt</button>
-                    <button type="button" className="danger sm" onClick={async () => { const res = await apiPost(`/api/v1/loyalty/point-adjust/${r.Id}/decision`, { Decision: 'REJECTED' }); setFlash({ ok: true, msg: res.message }); await loadAllForTab('points'); }}>Từ chối</button>
+                    <button type="button" className="ok sm" onClick={async () => {
+                      try {
+                        const res = await apiPost(`/api/v1/loyalty/point-adjust/${r.Id}/decision`, { Decision: 'APPROVED' });
+                        setFlash({ ok: true, msg: res.message });
+                        await loadAllForTab('points');
+                      } catch (err) {
+                        setFlash({ ok: false, msg: err.message });
+                      }
+                    }}>Duyệt</button>
+                    <button type="button" className="danger sm" onClick={async () => {
+                      try {
+                        const res = await apiPost(`/api/v1/loyalty/point-adjust/${r.Id}/decision`, { Decision: 'REJECTED' });
+                        setFlash({ ok: true, msg: res.message });
+                        await loadAllForTab('points');
+                      } catch (err) {
+                        setFlash({ ok: false, msg: err.message });
+                      }
+                    }}>Từ chối</button>
                   </div>
                 )}
               />

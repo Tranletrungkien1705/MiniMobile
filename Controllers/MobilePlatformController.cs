@@ -499,9 +499,28 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
     {
         var row = await db.SerRoDetails.FirstOrDefaultAsync(x => x.Id == id);
         if (row == null) return NotFound(new { error = $"Không tìm thấy dòng #{id}" });
+
+        var ro = await db.SerRos.FirstOrDefaultAsync(r => r.ROID == row.ROID);
+        if (ro != null && ro.StatusCode is "PAID" or "VOIDED")
+            return BadRequest(new { error = $"RO đã khóa sổ ({ro.StatusCode}), không thể xóa hạng mục." });
+
         db.SerRoDetails.Remove(row);
         await db.SaveChangesAsync();
-        return Ok(new { message = "Đã xóa hạng mục chi tiết RO", id });
+
+        if (ro != null)
+        {
+            var remaining = await db.SerRoDetails.AsNoTracking()
+                .Where(d => d.ROID == ro.ROID)
+                .ToListAsync();
+            var preVatSum = remaining.Sum(d => (double)(d.UnitPrice * (decimal)d.Qty * (decimal)(1.0 - d.DiscountPct / 100.0)));
+            ro.Price = Math.Round(preVatSum, 0);
+            ro.Quantity = 1;
+            ro.Factor = 1;
+            ro.LogLUDateTime = NowStr();
+            await db.SaveChangesAsync();
+        }
+
+        return Ok(new { message = "Đã xóa hạng mục chi tiết RO", id, updatedRoPrice = ro?.Price });
     }
 
     [HttpGet("/api/v1/workshop/supplements")]
