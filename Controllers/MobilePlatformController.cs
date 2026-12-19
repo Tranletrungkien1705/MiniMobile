@@ -458,7 +458,8 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
     {
         var ro = await db.SerRos.FirstOrDefaultAsync(r => r.ROID == roid);
         if (ro == null) return NotFound(new { error = $"Không tìm thấy ROID={roid}" });
-        if (ro.StatusCode == "PAID") return BadRequest(new { error = "RO đã thanh toán & khóa sổ (PAID)." });
+        if (ro.StatusCode is "PAID" or "VOIDED")
+            return BadRequest(new { error = $"RO đã khóa sổ ({ro.StatusCode}), không thể thêm hạng mục." });
         if (string.IsNullOrWhiteSpace(input.ItemName) || input.UnitPrice <= 0)
             return BadRequest(new { error = "Cần nhập Tên hạng mục và Đơn giá > 0." });
 
@@ -482,7 +483,10 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
         db.SerRoDetails.Add(row);
         await db.SaveChangesAsync();
 
-        var preVatSum = await db.SerRoDetails.Where(d => d.ROID == ro.ROID).SumAsync(d => (double)(d.UnitPrice * (decimal)d.Qty * (decimal)(1.0 - d.DiscountPct / 100.0)));
+        var detailRows = await db.SerRoDetails.AsNoTracking()
+            .Where(d => d.ROID == ro.ROID)
+            .ToListAsync();
+        var preVatSum = detailRows.Sum(d => (double)(d.UnitPrice * (decimal)d.Qty * (decimal)(1.0 - d.DiscountPct / 100.0)));
         if (preVatSum > 0)
         {
             ro.Price = Math.Round(preVatSum, 0);
@@ -592,6 +596,8 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
     {
         var ro = await db.SerRos.FirstOrDefaultAsync(r => r.ROID == roid);
         if (ro == null) return NotFound(new { error = $"Không tìm thấy ROID={roid}" });
+        if (ro.StatusCode is "PAID" or "VOIDED")
+            return BadRequest(new { error = $"RO đã khóa sổ ({ro.StatusCode}), không thể cập nhật biên bản QC." });
         var pass = input.TorqueCheckOk && input.TirePressureOk && input.EngineBayCleanOk && input.NoDtcFaultOk && !string.Equals(input.QcResult, "FAIL", StringComparison.OrdinalIgnoreCase);
         var qc = new SerRoQcChecklistEntity
         {

@@ -924,7 +924,7 @@ export function MembershipDetailPage({ reqNo, pickers, onBack, onOpenMember }) {
             {regStatus === 'APPROVE' && (
               <button type="button" className="btn ok sm" disabled={busy} onClick={() => updStatus('FINISH')}>Hoàn tất</button>
             )}
-            {!regSynced && (
+            {!regSynced && regStatus !== 'REJECT' && regStatus !== 'CANCEL' && (
               <button type="button" className="btn ok sm" disabled={busy} onClick={syncDms}>Đồng bộ DMS &amp; Cấp thẻ</button>
             )}
             {regSynced && reg.MemberNo && onOpenMember && (
@@ -1089,7 +1089,9 @@ export function MembershipDetailPage({ reqNo, pickers, onBack, onOpenMember }) {
             </div>
             <div className="toolbar-group">
               {!regSynced ? (
-                <button type="button" className="ok" disabled={busy} onClick={syncDms}>⟳ Đồng bộ DMS &amp; Cấp thẻ Hội viên ngay</button>
+                regStatus !== 'REJECT' && regStatus !== 'CANCEL' && (
+                  <button type="button" className="ok" disabled={busy} onClick={syncDms}>⟳ Đồng bộ DMS &amp; Cấp thẻ Hội viên ngay</button>
+                )
               ) : (
                 <button type="button" className="secondary" onClick={() => onOpenMember?.(reg.MemberNo)}>
                   Mở Hồ sơ Hội viên {reg.MemberNo} →

@@ -402,7 +402,7 @@ export default function DashboardPage({ onNavigate, globalSearch, session }) {
                   Duyệt đăng ký hội viên
                 </button>
               )}
-              {!synced && (
+              {!synced && st !== 'REJECT' && st !== 'CANCEL' && (
                 <button type="button" className="btn ok sm" disabled={actionBusy} onClick={() => syncDms(reg.ReqMemberRegisterCodeSys)}>
                   Đồng bộ DMS
                 </button>
@@ -819,7 +819,7 @@ export default function DashboardPage({ onNavigate, globalSearch, session }) {
                 {r.ReqMemberRegisterStatus === 'PENDING' && (
                   <button type="button" className="btn secondary sm" onClick={() => approveReg(r.ReqMemberRegisterCodeSys)}>Duyệt</button>
                 )}
-                {r.FlagIsSyncDMS !== '1' && (
+                {r.FlagIsSyncDMS !== '1' && r.ReqMemberRegisterStatus !== 'REJECT' && r.ReqMemberRegisterStatus !== 'CANCEL' && (
                   <button type="button" className="btn ok sm" onClick={() => syncDms(r.ReqMemberRegisterCodeSys)}>Đồng bộ DMS</button>
                 )}
               </div>

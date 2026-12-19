@@ -560,7 +560,7 @@ export default function MembershipRegisterPage({ pickers, globalSearch, onNaviga
               {r.ReqMemberRegisterStatus === 'APPROVE' && (
                 <button type="button" className="ok sm" onClick={() => updStatus(r.ReqMemberRegisterCodeSys, 'FINISH')}>Hoàn tất</button>
               )}
-              {r.FlagIsSyncDMS !== '1' && (
+              {r.FlagIsSyncDMS !== '1' && r.ReqMemberRegisterStatus !== 'REJECT' && r.ReqMemberRegisterStatus !== 'CANCEL' && (
                 <button type="button" className="ok sm" onClick={() => syncDms(r.ReqMemberRegisterCodeSys)}>Sync DMS</button>
               )}
               <button type="button" className="danger sm" onClick={() => removeReg(r.ReqMemberRegisterCodeSys)}>Xóa</button>
@@ -681,7 +681,7 @@ export default function MembershipRegisterPage({ pickers, globalSearch, onNaviga
                 Từ chối
               </button>
             )}
-            {!regSynced && (
+            {!regSynced && regStatus !== 'REJECT' && regStatus !== 'CANCEL' && (
               <button type="button" className="btn ok sm" disabled={actionBusy} onClick={() => syncDms(reg.ReqMemberRegisterCodeSys)}>
                 Đồng bộ DMS &amp; Cấp thẻ
               </button>

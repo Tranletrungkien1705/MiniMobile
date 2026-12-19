@@ -349,6 +349,9 @@ public class MembershipController(AppDbContext db) : ControllerBase
         var codeSysUpper = codeSys.Trim().ToUpperInvariant();
         var row = await db.ReqMemberRegisters.FirstOrDefaultAsync(x => x.ReqMemberRegisterCodeSys.ToUpper() == codeSysUpper);
         if (row == null) return NotFound(new { error = $"Không tìm thấy yêu cầu {codeSys}" });
+        var regStatus = (row.ReqMemberRegisterStatus ?? "").Trim().ToUpperInvariant();
+        if (regStatus is "REJECT" or "CANCEL")
+            return BadRequest(new { error = $"Không thể đồng bộ DMS cho hồ sơ ở trạng thái {regStatus}." });
 
         var nowUtc = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss");
         var nowLocal = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
