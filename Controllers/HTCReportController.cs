@@ -207,6 +207,7 @@ public class HTCReportController(AppDbContext db) : ControllerBase
             {
                 MemberNo = c.MemberNo, CardNo = c.CardNo, CardType = c.CardType, CardTypeName = c.CardTypeName,
                 CardSourceCode = c.CardSourceCode, PointsInThePeriod = c.PointsInThePeriod,
+                PointAvail = c.PointAvail, PointTotal = c.PointTotal,
                 TotalAmountMember = c.TotalAmountMember, TotalSpentAmountMember = c.TotalSpentAmountMember,
                 Balance = c.Balance, CustomerCode = c.CustomerCode, CustomerName = c.CustomerName,
                 CustomerIDCardNo = c.CustomerIDCardNo, CustomerGender = c.CustomerGender,

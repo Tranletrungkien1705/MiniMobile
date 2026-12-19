@@ -1202,7 +1202,7 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
             <form className="modal-body" onSubmit={submitAddPoints}>
               <div className="field" style={{ marginBottom: 12 }}>
                 <label>Hội viên: {pointModalCard.CustomerName} ({pointModalCard.MemberNo})</label>
-                <div className="provenance">Điểm khả dụng hiện tại: {fmtNum(pointModalCard.PointAvail)} điểm</div>
+                <div className="provenance">Điểm khả dụng hiện tại: {fmtNum(pointModalCard.PointAvail ?? pointModalCard.PointsInThePeriod)} điểm</div>
               </div>
               <div className="field" style={{ marginBottom: 12 }}>
                 <label>Số điểm cộng thêm</label>
@@ -1224,7 +1224,7 @@ export default function LoyaltyPage({ pickers, globalSearch, activeTab, onTabCha
             <form className="modal-body" onSubmit={submitRedeemPoints}>
               <div className="field" style={{ marginBottom: 12 }}>
                 <label>Hội viên: {redeemModalCard.CustomerName} ({redeemModalCard.MemberNo})</label>
-                <div className="provenance">Điểm khả dụng hiện tại: <b>{fmtNum(redeemModalCard.PointAvail)}</b> điểm</div>
+                <div className="provenance">Điểm khả dụng hiện tại: <b>{fmtNum(redeemModalCard.PointAvail ?? redeemModalCard.PointsInThePeriod)}</b> điểm</div>
               </div>
               <div className="field" style={{ marginBottom: 10 }}>
                 <label>Số điểm muốn tiêu *</label>

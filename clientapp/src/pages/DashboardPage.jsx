@@ -456,12 +456,12 @@ export default function DashboardPage({ onNavigate, globalSearch, session }) {
           ]}
           actions={
             <>
-              {ro.StatusCode !== 'INGA' && ro.StatusCode !== 'FNS' && (
+              {!['INGA', 'RPRD', 'CEND', 'FNS', 'PAID', 'VOIDED'].includes(ro.StatusCode) && (
                 <button type="button" className="btn secondary sm" disabled={actionBusy} onClick={() => advanceRoStatus(ro.ROID, 'INGA')}>
                   Chuyển Đang sửa
                 </button>
               )}
-              {ro.StatusCode !== 'FNS' && (
+              {!['FNS', 'PAID', 'VOIDED'].includes(ro.StatusCode) && (
                 <button type="button" className="btn ok sm" disabled={actionBusy} onClick={() => advanceRoStatus(ro.ROID, 'FNS')}>
                   Hoàn tất &amp; Giao xe
                 </button>

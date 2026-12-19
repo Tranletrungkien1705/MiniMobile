@@ -385,6 +385,8 @@ public class Membership_GetMembershipCards
     public string? CardTypeName { get; set; }
     public string? CardSourceCode { get; set; }
     public double PointsInThePeriod { get; set; }
+    public double PointAvail { get; set; }
+    public double PointTotal { get; set; }
     public double TotalAmountMember { get; set; }
     public double TotalSpentAmountMember { get; set; }
     public double Balance { get; set; }

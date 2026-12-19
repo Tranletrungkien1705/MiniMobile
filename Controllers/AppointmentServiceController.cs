@@ -215,6 +215,8 @@ public class AppointmentServiceController(AppDbContext db) : ControllerBase
             row.AppCode,
             row.AppNo,
             row.AppStatus,
+            row.ConvertedRONo,
+            row.CheckedInAt,
             row.Source,
             row.CustomerCode,
             row.CustomerName,

@@ -512,8 +512,8 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         if (row == null) return NotFound(new { error = $"Không tìm thấy ROID={roid}" });
 
         var current = (row.StatusCode ?? "CRE").ToUpperInvariant();
-        if (current == "PAID")
-            return BadRequest(new { error = $"Lệnh {row.RONo} đã thanh toán & khóa sổ (PAID)." });
+        if (current is "PAID" or "VOIDED")
+            return BadRequest(new { error = $"Lệnh {row.RONo} đã khóa sổ ({current}), không thể chuyển trạng thái." });
 
         var next = dto?.StatusCode?.Trim().ToUpperInvariant();
         if (string.IsNullOrWhiteSpace(next))
@@ -675,9 +675,26 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
     {
         var row = await db.SerRos.FirstOrDefaultAsync(x => x.ROID == roid);
         if (row == null) return NotFound(new { error = $"Không tìm thấy ROID={roid}" });
+        var current = (row.StatusCode ?? "CRE").ToUpperInvariant();
+        if (current is "PAID" or "VOIDED")
+            return BadRequest(new { error = $"Lệnh {row.RONo} đã khóa sổ ({current}), không thể đổi trạng thái." });
+
         var st = dto?.StatusCode?.Trim().ToUpperInvariant() ?? "";
         if (!HtcMobileGuards.AllowedSerRoStatuses.Contains(st))
             return BadRequest(new { error = $"Trạng thái {st} không hợp lệ." });
+
+        int StageOrder(string s) => s switch
+        {
+            "CRE" or "PRT" or "HRO" => 1,
+            "INGA" => 2,
+            "RPRD" => 3,
+            "CEND" => 4,
+            "FNS" => 5,
+            "PAID" => 6,
+            _ => 0
+        };
+        if (StageOrder(st) <= StageOrder(current))
+            return BadRequest(new { error = $"Không thể nhảy lùi trạng thái từ {current} sang {st}." });
 
         var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
         row.StatusCode = st;
