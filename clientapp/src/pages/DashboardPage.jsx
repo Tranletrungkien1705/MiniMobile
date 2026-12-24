@@ -1,12 +1,28 @@
 /**
  * @fileoverview Màn hình Tổng quan Điều hành Dịch vụ & Hội viên.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiGet, apiPost, apiPut, callGateway, exportTable, fmtNum, fmtVnd } from '../api';
-import DataTable from '../components/DataTable';
 import DetailDrawer from '../components/DetailDrawer';
-import { EnterpriseBarChart, EnterpriseDonutChart, Icon } from '../components/EnterprisePrimitives';
+import { VinaScene } from '../scene/VinaScene.jsx';
 import { useVinaPageExport, VinaWorkflowMap } from '../vinacore-ui/index.js';
+
+const loadScene = () => import('../scene/phonewall.js');
+/** Mỗi điện thoại một phần việc; máy cuối là số lớn của trang. */
+const PHONES = [
+  { label: 'Lịch hẹn chờ xác nhận', unit: 'chờ xác nhận', to: 'appointments', of: (k) => k.appPending },
+  { label: 'Xe đang ở xưởng', unit: 'xe đang sửa', to: 'service-ops:ro-crud', of: (k) => k.roInProgress },
+  { label: 'Hồ sơ hội viên chờ duyệt', unit: 'hồ sơ chờ duyệt', to: 'memberships', of: (k) => k.regPending },
+  { label: 'Điểm khách đang giữ', unit: 'điểm khả dụng', to: 'loyalty:cards', of: (k) => k.pointsAvailTotal },
+  { label: 'Hợp đồng bán xe', unit: 'hợp đồng', to: 'sales-reports:deals', of: (k) => k.dealCount },
+  { label: 'Bản ghi chờ đồng bộ', unit: 'bản ghi lệch', to: 'mobile:sync', of: (k, m) => m.syncConflicts },
+  { label: 'Thiết bị đang hoạt động', unit: 'đang hoạt động', to: 'mobile:devices', of: (k, m) => m.devices }
+];
+const FLEET = [
+  ['Đặt hàng đại lý', 'https://minidms.onrender.com'], ['Kho phụ tùng', 'https://miniwms.onrender.com'], ['Showroom', 'https://minishowroom.onrender.com'],
+  ['Xưởng dịch vụ', 'https://miniservice-hytf.onrender.com'], ['Bảo hiểm xe', 'https://miniinsurance.onrender.com'], ['Truy xuất nguồn gốc', 'https://minitrace.onrender.com']
+];
+const Wait = () => <i className="pw-wait" aria-label="Đang tải" />;
 
 const APP_STEPS = ['Chờ xác nhận', 'Đã xác nhận', 'Hoàn tất'];
 const MEMBER_STEPS = ['Chờ duyệt', 'Đã duyệt', 'Đã đồng bộ DMS'];
@@ -45,46 +61,18 @@ function getRoStepIdx(statusCode) {
  */
 export default function DashboardPage({ onNavigate, globalSearch, session }) {
   const [data, setData] = useState(null);
-  const [platformMeta, setPlatformMeta] = useState({ devices: 0, syncConflicts: 0 });
-  const [homeBff, setHomeBff] = useState(null);
+  const [platformMeta, setPlatformMeta] = useState({ devices: null, syncConflicts: null });
+  const [failed, setFailed] = useState('');
   const [flash, setFlash] = useState(null);
-  const [busy, setBusy] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [drawer, setDrawer] = useState(null); // { kind: 'app'|'reg'|'ro', row, detail }
 
-  const load = async () => {
-    setBusy(true);
-    try {
-      const [dashRes, devRes, syncRes] = await Promise.allSettled([
-        apiGet('/api/ops/dashboard'),
-        apiGet('/api/v1/mobile/devices'),
-        apiGet('/api/v1/mobile/sync-conflicts')
-      ]);
-      if (dashRes.status === 'fulfilled') {
-        setData(dashRes.value);
-      } else {
-        throw dashRes.reason;
-      }
-      setPlatformMeta({
-        devices: devRes.status === 'fulfilled' ? (devRes.value?.activeCount ?? (devRes.value?.items?.length || 0)) : 0,
-        syncConflicts: syncRes.status === 'fulfilled' ? (syncRes.value?.openCount ?? 0) : 0
-      });
-      if (session?.authenticated) {
-        try {
-          const h = await apiGet('/api/home');
-          setHomeBff(h);
-        } catch {
-          setHomeBff(null);
-        }
-      } else {
-        setHomeBff(null);
-      }
-    } catch (e) {
-      setFlash({ ok: false, msg: e.message });
-    } finally {
-      setBusy(false);
-    }
-  };
+  const load = useCallback(async () => {
+    setFailed('');
+    apiGet('/api/v1/mobile/devices').then(r => setPlatformMeta(m => ({ ...m, devices: r.activeCount ?? null }))).catch(() => setPlatformMeta(m => ({ ...m, devices: undefined })));
+    apiGet('/api/v1/mobile/sync-conflicts').then(r => setPlatformMeta(m => ({ ...m, syncConflicts: r.openCount ?? null }))).catch(() => setPlatformMeta(m => ({ ...m, syncConflicts: undefined })));
+    try { setData(await apiGet('/api/ops/dashboard')); } catch (e) { setFailed(e.message || 'máy chủ không trả lời'); }
+  }, []);
 
   useEffect(() => { load(); }, [session?.authenticated]);
 
@@ -265,20 +253,13 @@ export default function DashboardPage({ onNavigate, globalSearch, session }) {
     }
   }, [k, pendingApps, pendingRegs, recentRos]);
 
-  const barData = data?.opsVolumeSeries || [
-    { label: 'Hẹn chờ XN', value: k.appPending || 0, color: '#d97706' },
-    { label: 'Hẹn đã XN', value: k.appConfirmed || 0, color: '#002c5f' },
-    { label: 'RO đang sửa', value: k.roInProgress || 0, color: '#0284c7' },
-    { label: 'RO giao xe', value: k.roFinished || 0, color: '#059669' },
-    { label: 'HĐ bán xe', value: k.dealCount || 0, color: '#38bdf8' },
-    { label: 'ĐK Hội viên', value: k.regTotal || 0, color: '#6366f1' }
-  ];
-
-  const donutData = data?.cardRankBreakdown || [
-    { label: 'Bạch Kim (Platinum)', value: 0, color: '#002c5f' },
-    { label: 'Vàng (Gold)', value: 0, color: '#d97706' },
-    { label: 'Bạc (Silver)', value: 0, color: '#64748b' }
-  ];
+  const ready = data?.kpis;
+  const read = (p) => (p.to.startsWith('mobile:') || ready ? p.of(k, platformMeta) : null);
+  const show = (v) => (v === undefined || (v === null && failed) ? '–' : v === null ? <Wait /> : fmtNum(v));
+  const screens = useMemo(() => ({ screens: PHONES.map(p => { const v = p.to.startsWith('mobile:') || data?.kpis ? p.of(data?.kpis || {}, platformMeta) : null; return v == null ? null : { value: fmtNum(v), note: p.unit }; }) }), [data, platformMeta]);
+  const items = PHONES.map(p => { const v = read(p); return { label: p.label, note: v == null ? '' : `${fmtNum(v)} ${p.unit}` }; });
+  const ranks = (data?.cardRankBreakdown || []).map((x, n) => ({ ...x, tone: ['#6b4cae', '#b4823a', '#8b8f9d'][n] }));
+  const rankTotal = ranks.reduce((n, x) => n + x.value, 0);
 
   const renderDrawer = () => {
     if (!drawer) return null;
@@ -489,7 +470,7 @@ export default function DashboardPage({ onNavigate, globalSearch, session }) {
       title: 'Quản lý Thiết bị MDM & Tài khoản Sales',
       subtitle: 'Cấp phép iPad/iPhone Showroom, MDM Policy & đồng bộ tài khoản TVBH',
       role: 'Quản trị',
-      count: platformMeta.devices,
+      count: platformMeta.devices ?? 0,
       countLabel: 'thiết bị',
       status: 'ok',
       route: 'mobile:devices'
@@ -580,316 +561,96 @@ export default function DashboardPage({ onNavigate, globalSearch, session }) {
     }
   ];
 
+  const problem = failed ? <p className="pw-err" role="alert">Chưa tải được: {failed} <button type="button" onClick={load}>Thử lại</button></p> : null;
+
   return (
-    <div>
-      <div className="page-header">
-        <div>
-          <h1>Tổng quan Điều hành Dịch vụ &amp; Hội viên</h1>
-          <div className="provenance">
-            Theo dõi trực tiếp lịch hẹn dịch vụ, phê duyệt hội viên, lệnh sửa chữa xưởng, Garage đa xe VIN và chiến dịch Push
-          </div>
-        </div>
-        <div className="toolbar-group">
-          <button type="button" className="btn ghost sm" onClick={() => onNavigate('garage:vehicles')}>Garage Xe (VIN) &amp; RO Live</button>
-          <button type="button" className="btn ghost sm" onClick={() => onNavigate('push:campaigns')}>Chiến dịch Push</button>
-          <button type="button" className="btn ghost sm" onClick={load} disabled={busy}>
-            <Icon name="chart" size={15} />
-            <span>{busy ? 'Đang làm mới...' : 'Làm mới KPI'}</span>
-          </button>
-        </div>
-      </div>
-
-      <VinaWorkflowMap
-        title="Quy trình Field Mobile & Bán xe EV (7 Bước Đầu – Cuối)"
-        subtitle="Từ Quản trị thiết bị MDM → Đồng bộ giá & 0% LPTB EV → Check-in hiện trường → Dự toán & Lái thử → Đặt cọc Online → Đồng bộ DMS → Telemetry & KPI."
-        steps={mobilePipelineSteps}
-        activeStepId="mob-b3"
-        onSelectStep={(step) => step?.route && onNavigate(step.route)}
-      />
-
+    <div className="pw" data-dash="tap-chi">
       {flash && (
-        <div className={`flash ${flash.ok ? 'ok' : 'err'}`}>
+        <div className={`flash ${flash.ok ? 'ok' : 'err'}`} role="status">
           <span>{flash.msg}</span>
-          <button type="button" className="btn ghost xs" onClick={() => setFlash(null)}>×</button>
+          <button type="button" className="btn ghost xs" aria-label="Đóng thông báo" onClick={() => setFlash(null)}>×</button>
         </div>
       )}
 
-      {/* Executive KPI Grid */}
-      <div className="kpi-grid">
-        <div className="kpi" onClick={() => onNavigate('appointments')} style={{ cursor: 'pointer' }}>
-          <div className="kpi-top">
-            <span className="kpi-label">Lịch hẹn dịch vụ</span>
-            <span className="kpi-icon"><Icon name="calendar" size={17} /></span>
-          </div>
-          <div className="kpi-val">{fmtNum(k.appTotal)}</div>
-          <div className="kpi-sub">
-            <span>Chờ XN: <b>{fmtNum(k.appPending)}</b></span>
-            <span className="delta-up">Đã XN: {fmtNum(k.appConfirmed)}</span>
-          </div>
-        </div>
+      <section className="pw-cover">
+        <header>
+          <h1>Thiết bị đang hoạt động</h1>
+          <p className="pw-big">{show(platformMeta.devices)}</p>
+          <button type="button" className="pw-main" onClick={() => onNavigate('appointments')}>Xác nhận lịch hẹn</button>
+        </header>
+        <div className="pw-scene"><VinaScene load={loadScene} data={screens} items={items} onPick={n => onNavigate(PHONES[n].to)} label="Bảy điện thoại, mỗi máy một phần việc" /></div>
+        <ul className="pw-index">
+          {PHONES.slice(0, 6).map(p => <li key={p.label}><button type="button" onClick={() => onNavigate(p.to)}><b>{show(read(p))}</b><span>{p.label}</span></button></li>)}
+        </ul>
+      </section>
+      {problem}
 
-        <div className="kpi" onClick={() => onNavigate('memberships')} style={{ cursor: 'pointer' }}>
-          <div className="kpi-top">
-            <span className="kpi-label">Đăng ký hội viên</span>
-            <span className="kpi-icon"><Icon name="users" size={17} /></span>
-          </div>
-          <div className="kpi-val">{fmtNum(k.regTotal)}</div>
-          <div className="kpi-sub">
-            <span>Chờ duyệt: <b>{fmtNum(k.regPending)}</b></span>
-            <span className="badge warning">Chưa sync DMS: {fmtNum(k.regUnsynced)}</span>
-          </div>
-        </div>
-
-        <div className="kpi" onClick={() => onNavigate('service-ops')} style={{ cursor: 'pointer' }}>
-          <div className="kpi-top">
-            <span className="kpi-label">Lệnh sửa chữa (RO)</span>
-            <span className="kpi-icon"><Icon name="wrench" size={17} /></span>
-          </div>
-          <div className="kpi-val">{fmtNum(k.roTotal)}</div>
-          <div className="kpi-sub">
-            <span>Đang xử lý: <b>{fmtNum(k.roInProgress)}</b></span>
-            <span className="delta-up">{fmtVnd(k.roRevenue)}</span>
-          </div>
-        </div>
-
-        <div className="kpi" onClick={() => onNavigate('loyalty')} style={{ cursor: 'pointer' }}>
-          <div className="kpi-top">
-            <span className="kpi-label">Thẻ hội viên &amp; Điểm thưởng</span>
-            <span className="kpi-icon"><Icon name="award" size={17} /></span>
-          </div>
-          <div className="kpi-val">{fmtNum(k.cardCount)} thẻ</div>
-          <div className="kpi-sub">
-            <span>Khả dụng: <b>{fmtNum(k.pointsAvailTotal)}</b> điểm</span>
-            <span className="badge info">{fmtNum(k.txCount)} GD</span>
-          </div>
-        </div>
-
-        <div className="kpi" onClick={() => onNavigate('sales-reports')} style={{ cursor: 'pointer' }}>
-          <div className="kpi-top">
-            <span className="kpi-label">Hợp đồng bán xe &amp; Chính sách</span>
-            <span className="kpi-icon"><Icon name="finance" size={17} /></span>
-          </div>
-          <div className="kpi-val">{fmtNum(k.dealCount)} HĐ</div>
-          <div className="kpi-sub">
-            <span>Ưu đãi đang bật: <b>{fmtNum(k.programActiveCount)}</b> CT</span>
-            <span className="badge primary">14 Báo cáo</span>
-          </div>
-        </div>
-
-        <div className="kpi" onClick={() => onNavigate('showroom')} style={{ cursor: 'pointer' }}>
-          <div className="kpi-top">
-            <span className="kpi-label">Showroom Xe &amp; Tin tức</span>
-            <span className="kpi-icon"><Icon name="car" size={17} /></span>
-          </div>
-          <div className="kpi-val">{fmtNum(k.carModelCount)} dòng xe</div>
-          <div className="kpi-sub">
-            <span>Tin Web/Tablet: <b>{fmtNum(k.newsCount)}</b> bài</span>
-            <span className="badge primary">Ảnh 360°</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Showroom Visual Gallery Strip */}
-      <div className="card">
-        <div className="card-header">
-          <h2 className="card-title">Trưng bày Dòng xe Showroom (Hình ảnh trực quan &amp; 360°)</h2>
-          <button type="button" className="btn ghost sm" onClick={() => onNavigate('showroom:360')}>Mở Thư viện Ảnh &amp; Tải ảnh lên →</button>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
-          {[
-            { code: 'IONIQ5', name: 'Hyundai IONIQ 5', sub: 'Thuần điện BEV · 0% LPTB' },
-            { code: 'SANTAFE', name: 'Hyundai Santa Fe', sub: 'SUV 7 chỗ · Hybrid / Xăng' },
-            { code: 'TUCSON', name: 'Hyundai Tucson', sub: 'SUV Cỡ C · Smartstream' },
-            { code: 'CRETA', name: 'Hyundai Creta', sub: 'SUV Đô thị B-SUV' }
-          ].map(car => (
-            <div
-              key={car.code}
-              onClick={() => onNavigate('showroom:360')}
-              style={{ cursor: 'pointer', border: '1px solid var(--border)', borderRadius: 12, overflow: 'hidden', background: '#fff', transition: 'transform .14s' }}
-            >
-              <img
-                src={`/api/v1/media/car-svg/${car.code}?angle=30`}
-                alt={car.name}
-                style={{ width: '100%', height: 128, objectFit: 'cover', display: 'block', background: '#001d3d' }}
-              />
-              <div style={{ padding: '10px 12px' }}>
-                <div style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--brand)' }}>{car.name}</div>
-                <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>{car.sub}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Charts Section */}
-      <div className="charts-grid">
-        <div className="card">
-          <div className="card-header">
-            <h2 className="card-title">Khối lượng Lịch hẹn dịch vụ &amp; Lệnh sửa chữa</h2>
-            <span className="badge primary">Dữ liệu thực</span>
-          </div>
-          <EnterpriseBarChart data={barData} height={220} />
-        </div>
-
-        <div className="card">
-          <div className="card-header">
-            <h2 className="card-title">Phân bổ hạng thẻ hội viên</h2>
-            <button type="button" className="btn ghost xs" onClick={() => onNavigate('loyalty')}>Chi tiết →</button>
-          </div>
-          <EnterpriseDonutChart slices={donutData} size={172} totalLabel="Tổng số thẻ" />
-        </div>
-      </div>
-
-      {/* Pending Approvals */}
-      <div className="grid-2">
-        <div className="card">
-          <div className="card-header">
-            <h2 className="card-title">Lịch hẹn chờ xác nhận ({pendingApps.length})</h2>
-            <button type="button" className="btn ghost sm" onClick={() => onNavigate('appointments')}>Mở toàn bộ →</button>
-          </div>
-          <DataTable
-            rows={pendingApps}
-            pageSize={6}
-            emptyText="Không còn lịch hẹn nào đang chờ xác nhận."
-            onRowClick={openAppDrawer}
-            columns={[
-              { key: 'AppNo', label: 'Số phiếu', render: a => <b className="mono">{a.AppNo}</b> },
-              {
-                key: 'CustomerName',
-                label: 'Khách hàng',
-                render: a => (
-                  <div>
-                    <div>{a.CustomerName}</div>
-                    <div className="muted tnum">{a.CustomerMobile}</div>
-                  </div>
-                )
-              },
-              { key: 'PlateNo', label: 'Biển số', render: a => <span className="pill">{a.PlateNo}</span> },
-              { key: 'AppDateTime', label: 'Ngày hẹn', render: a => <span className="tnum">{a.AppDateTime}</span> }
-            ]}
-            renderActions={a => (
-              <button type="button" className="btn ok sm" onClick={() => confirmApp(a.AppNo)}>Xác nhận</button>
-            )}
-          />
-        </div>
-
-        <div className="card">
-          <div className="card-header">
-            <h2 className="card-title">Đăng ký hội viên chờ duyệt ({pendingRegs.length})</h2>
-            <button type="button" className="btn ghost sm" onClick={() => onNavigate('memberships')}>Mở toàn bộ →</button>
-          </div>
-          <DataTable
-            rows={pendingRegs}
-            pageSize={6}
-            emptyText="Tất cả hồ sơ đăng ký đã xử lý và đồng bộ DMS."
-            onRowClick={openRegDrawer}
-            columns={[
-              { key: 'ReqMemberRegisterCodeSys', label: 'Mã hồ sơ', render: r => <b className="mono">{r.ReqMemberRegisterCodeSys}</b> },
-              {
-                key: 'CustomerName',
-                label: 'Khách hàng',
-                render: r => (
-                  <div>
-                    <div>{r.CustomerName}</div>
-                    <div className="muted tnum">{r.CarNo}</div>
-                  </div>
-                )
-              },
-              {
-                key: 'ReqMemberRegisterStatus',
-                label: 'Trạng thái',
-                render: r => (
-                  <span className={`badge ${r.ReqMemberRegisterStatus === 'APPROVE' ? 'info' : r.ReqMemberRegisterStatus === 'FINISH' ? 'success' : 'warning'}`}>
-                    {r.ReqMemberRegisterStatus}
-                  </span>
-                )
-              },
-              {
-                key: 'FlagIsSyncDMS',
-                label: 'DMS',
-                render: r => (
-                  <span className={`badge ${r.FlagIsSyncDMS === '1' ? 'success' : 'secondary'}`}>
-                    {r.FlagIsSyncDMS === '1' ? 'Đã đồng bộ' : 'Chưa đồng bộ'}
-                  </span>
-                )
-              }
-            ]}
-            renderActions={r => (
-              <div className="toolbar-group">
-                {r.ReqMemberRegisterStatus === 'PENDING' && (
-                  <button type="button" className="btn secondary sm" onClick={() => approveReg(r.ReqMemberRegisterCodeSys)}>Duyệt</button>
-                )}
-                {r.FlagIsSyncDMS !== '1' && r.ReqMemberRegisterStatus !== 'REJECT' && r.ReqMemberRegisterStatus !== 'CANCEL' && (
-                  <button type="button" className="btn ok sm" onClick={() => syncDms(r.ReqMemberRegisterCodeSys)}>Đồng bộ DMS</button>
-                )}
-              </div>
-            )}
-          />
-        </div>
-      </div>
-
-      {/* Recent Repair Orders */}
-      <div className="card">
-        <div className="card-header">
-          <h2 className="card-title">Lệnh sửa chữa gần đây ({recentRos.length})</h2>
-          <button type="button" className="btn ghost sm" onClick={() => onNavigate('service-ops:ro-crud')}>Quản lý RO →</button>
-        </div>
-        <DataTable
-          rows={recentRos}
-          pageSize={6}
-          emptyText="Chưa có lệnh sửa chữa nào."
-          onRowClick={openRoDrawer}
-          columns={[
-            { key: 'ROID', label: 'ROID', render: r => <span className="mono">{r.ROID}</span> },
-            { key: 'RONo', label: 'Số RO', render: r => <b className="mono">{r.RONo}</b> },
-            { key: 'CustomerName', label: 'Khách hàng' },
-            { key: 'PlateNo', label: 'Biển số', render: r => <span className="pill">{r.PlateNo}</span> },
-            { key: 'ModelCode', label: 'Model' },
-            { key: 'DealerCode', label: 'Đại lý' },
-            { key: 'StatusCode', label: 'Trạng thái', render: r => <span className={`badge ${r.StatusCode === 'FNS' ? 'success' : 'info'}`}>{r.StatusCode} · {r.StatusName}</span> },
-            { key: 'Fee', label: 'Phí KH', align: 'right', render: r => <b>{fmtVnd(r.Fee)}</b> }
-          ]}
-        />
-      </div>
-
-      {/* Fleet Ecosystem */}
-      <div className="card">
-        <div className="card-header">
-          <h2 className="card-title">
-            Hệ sinh thái Dịch vụ &amp; Vận hành Hyundai {homeBff ? `(${homeBff.greeting})` : ''}
-          </h2>
-          <button type="button" className="btn ghost sm" onClick={() => onNavigate('sso-gateway')}>
-            <Icon name="settings" size={14} />
-            <span>Trạng thái kết nối</span>
-          </button>
-        </div>
-        {homeBff?.widgets && (
-          <div className="kpi-grid" style={{ marginBottom: 14 }}>
-            {homeBff.widgets.map((w, idx) => (
-              <div className="kpi" key={idx}>
-                <div className="kpi-label">{w.title}</div>
-                <div className="kpi-val">{w.value}</div>
-                <div className="kpi-sub">{w.unit || (w.live ? 'Trực tiếp' : 'Tổng hợp')}</div>
-              </div>
+      <div className="pw-spread">
+        <section className="pw-a">
+          <header><h2>Khách đang chờ hẹn</h2><button type="button" onClick={() => onNavigate('appointments')}>Tất cả lịch hẹn</button></header>
+          {!data && !failed ? <Wait /> : null}
+          {data && !pendingApps.length ? <p className="pw-none">Đã xác nhận hết lịch hẹn.</p> : null}
+          <ul className="pw-people">
+            {pendingApps.slice(0, 5).map(a => (
+              <li key={a.AppNo}>
+                <button type="button" className="pw-open" onClick={() => openAppDrawer(a)}><strong>{a.CustomerName}</strong><span>{a.PlateNo} · {a.ModelCode}</span><time>{String(a.AppDateTime || '').slice(0, 16)}</time></button>
+                <button type="button" className="pw-do" disabled={actionBusy} onClick={() => confirmApp(a.AppNo)}>Xác nhận</button>
+              </li>
             ))}
-          </div>
-        )}
-        <div className="module-tiles">
-          {(homeBff?.modules || [
-            { name: 'Đặt hàng đại lý (DMS)', url: 'https://minidms.onrender.com', icon: 'order' },
-            { name: 'Kho phụ tùng (WMS)', url: 'https://miniwms.onrender.com', icon: 'warehouse' },
-            { name: 'Bán xe (Showroom)', url: 'https://minishowroom.onrender.com', icon: 'car' },
-            { name: 'Xưởng dịch vụ', url: 'https://miniservice-hytf.onrender.com', icon: 'wrench' },
-            { name: 'Bảo hiểm xe', url: 'https://miniinsurance.onrender.com', icon: 'shield' },
-            { name: 'Truy xuất nguồn gốc', url: 'https://minitrace.onrender.com', icon: 'qr' }
-          ]).map((m, i) => (
-            <a key={i} className="module-tile" href={m.url} target="_blank" rel="noreferrer">
-              <Icon name={typeof m.icon === 'string' ? m.icon : 'layers'} size={22} />
-              <span>{m.name}</span>
-            </a>
-          ))}
-        </div>
+          </ul>
+        </section>
+        <section className="pw-b">
+          <header><h2>Hồ sơ hội viên</h2><button type="button" onClick={() => onNavigate('memberships')}>Tất cả hồ sơ</button></header>
+          {!data && !failed ? <Wait /> : null}
+          {data && !pendingRegs.length ? <p className="pw-none">Không còn hồ sơ chờ.</p> : null}
+          <ul className="pw-people">
+            {pendingRegs.slice(0, 5).map(x => (
+              <li key={x.ReqMemberRegisterCodeSys}>
+                <button type="button" className="pw-open" onClick={() => openRegDrawer(x)}><strong>{x.CustomerName}</strong><span>{x.CarNo} · {x.ModelName}</span></button>
+                {x.ReqMemberRegisterStatus === 'PENDING'
+                  ? <button type="button" className="pw-do" disabled={actionBusy} onClick={() => approveReg(x.ReqMemberRegisterCodeSys)}>Duyệt</button>
+                  : <button type="button" className="pw-do" disabled={actionBusy} onClick={() => syncDms(x.ReqMemberRegisterCodeSys)}>Đồng bộ</button>}
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
+
+      <section className="pw-shop">
+        <header><h2>Xe trong xưởng</h2><p>{ready ? <><strong>{fmtVnd(k.roRevenue)}</strong> doanh thu trên {fmtNum(k.roTotal)} lệnh</> : failed ? '' : <Wait />}</p></header>
+        {data && !recentRos.length ? <p className="pw-none">Chưa có lệnh sửa chữa.</p> : null}
+        <ul>
+          {recentRos.map(x => {
+            const step = x.StatusCode === 'PAID' ? 5 : getRoStepIdx(x.StatusCode);
+            return (
+              <li key={x.ROID}>
+                <button type="button" onClick={() => openRoDrawer(x)}>
+                  <strong>{x.PlateNo}</strong><span>{x.CustomerName} · {x.ModelCode}</span>
+                  <span className="pw-steps" aria-hidden="true">{RO_STEPS.map((q, n) => <i key={q} className={n < step ? 'done' : n === step ? 'now' : ''} />)}</span>
+                  <em>{x.StatusName}</em><b>{fmtVnd(x.Fee)}</b>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <button type="button" className="pw-more" onClick={() => onNavigate('service-ops:ro-crud')}>Mở xưởng dịch vụ</button>
+      </section>
+
+      <section className="pw-cards">
+        <h2>Thẻ hội viên</h2>
+        <p className="pw-mid">{ready ? fmtNum(k.cardCount) : failed ? '–' : <Wait />}</p>
+        <div>
+          {rankTotal > 0 ? <div className="pw-bar" aria-hidden="true">{ranks.map(x => <i key={x.label} style={{ flexGrow: x.value, background: x.tone }} />)}</div> : null}
+          <ul>{ranks.map(x => <li key={x.label}><i style={{ background: x.tone }} aria-hidden="true" />{x.label.replace(/ \(.*\)/, '')} <b>{fmtNum(x.value)}</b></li>)}</ul>
+          <button type="button" className="pw-more" onClick={() => onNavigate('loyalty:cards')}>Mở danh sách thẻ</button>
+        </div>
+      </section>
+
+      <VinaWorkflowMap title="Quy trình bán xe và dịch vụ trên di động" steps={mobilePipelineSteps} onSelectStep={(step) => step?.route && onNavigate(step.route)} />
+
+      <nav className="pw-fleet" aria-label="Ứng dụng liên quan">
+        {FLEET.map(([name, url]) => <a key={url} href={url} target="_blank" rel="noreferrer">{name}</a>)}
+      </nav>
 
       {renderDrawer()}
     </div>

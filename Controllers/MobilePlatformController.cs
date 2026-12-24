@@ -27,11 +27,16 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
 {
     private static string NowStr() => DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
 
+    /// <summary>Người đang đăng nhập; tên gửi trong nội dung yêu cầu không được dùng để ghi nhật ký hay duyệt.</summary>
+    private string? SignedInName => User?.Identity?.IsAuthenticated == true
+        ? User.FindFirst("name")?.Value ?? User.FindFirst("email")?.Value ?? User.Identity.Name
+        : null;
+
     private void Audit(string actor, string action, string entityType, string entityKey, string summary)
     {
         db.SysAuditLogs.Add(new SysAuditLogEntity
         {
-            Actor = actor,
+            Actor = SignedInName ?? actor,
             Action = action,
             EntityType = entityType,
             EntityKey = entityKey,
@@ -265,7 +270,7 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
         ob.RetryCount++;
         ob.SentAt = NowStr();
         await db.SaveChangesAsync();
-        return Ok(new { message = $"Đã đẩy sự kiện {ob.EventCode} qua {ob.TargetChannel}", item = ob });
+        return Ok(new { message = $"Đã đánh dấu sự kiện {ob.EventCode} là đã gửi qua {ob.TargetChannel} (chưa nối cổng gửi tự động)", item = ob });
     }
 
     // =========================================================================
@@ -316,7 +321,7 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
         if (mode is not ("RESOLVED_CLIENT" or "RESOLVED_SERVER" or "MERGED"))
             return BadRequest(new { error = "Chế độ xử lý chỉ nhận RESOLVED_CLIENT / RESOLVED_SERVER / MERGED." });
         row.ConflictStatus = mode;
-        row.ResolvedBy = string.IsNullOrWhiteSpace(dto.ResolvedBy) ? "Admin HQ" : dto.ResolvedBy.Trim();
+        row.ResolvedBy = SignedInName ?? (string.IsNullOrWhiteSpace(dto.ResolvedBy) ? "Admin HQ" : dto.ResolvedBy.Trim());
         row.ResolvedAt = NowStr();
         Audit(row.ResolvedBy, "RESOLVE_SYNC_CONFLICT", "Mob_SyncConflictQueue", row.ConflictCode, $"Xử lý xung đột {row.RecordKey} theo {mode}");
         await db.SaveChangesAsync();
@@ -365,8 +370,7 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
         var items = await db.MobCrashTelemetries.AsNoTracking().OrderByDescending(x => x.Id).ToListAsync();
         var openCrashes = items.Where(x => x.Status == "OPEN").Sum(x => x.Occurrences);
         var avgLatency = items.Count > 0 ? Math.Round(items.Average(x => x.LatencyMs), 0) : 0;
-        var crashFreePct = Math.Round(Math.Max(95.0, 100.0 - (openCrashes * 0.04)), 2);
-        return Ok(new { summary = new { totalEvents = items.Count, openCrashes, avgLatencyMs = avgLatency, crashFreePct }, items });
+        return Ok(new { summary = new { totalEvents = items.Count, openCrashes, avgLatencyMs = avgLatency }, items });
     }
 
     [HttpPost("/api/v1/mobile/telemetry")]
@@ -418,8 +422,8 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
             var openSync = syncs.Count(s => s.DealerCode == d.DealerCode && s.ConflictStatus == "OPEN");
             var rev = dRos.Sum(r => Math.Round(HtcMobileGuards.CalcCustomerServiceFee(r), 0));
             var checkedIn = dApps.Count(a => a.AppStatus == "3");
-            var showUpPct = dApps.Count > 0 ? Math.Round(checkedIn * 100.0 / dApps.Count, 1) : 100.0;
-            var avgCsat = dCsat.Count > 0 ? Math.Round(dCsat.Average(c => c.Rating), 2) : 5.0;
+            var showUpPct = dApps.Count > 0 ? Math.Round(checkedIn * 100.0 / dApps.Count, 1) : (double?)null;
+            var avgCsat = dCsat.Count > 0 ? Math.Round(dCsat.Average(c => c.Rating), 2) : (double?)null;
             return new
             {
                 d.DealerCode,
@@ -462,10 +466,13 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
             return BadRequest(new { error = $"RO đã khóa sổ ({ro.StatusCode}), không thể thêm hạng mục." });
         if (string.IsNullOrWhiteSpace(input.ItemName) || input.UnitPrice <= 0)
             return BadRequest(new { error = "Cần nhập Tên hạng mục và Đơn giá > 0." });
+        if (input.DiscountPct is < 0 or > 100 || input.VatRate is < 0 or > 100 || input.Qty < 0)
+            return BadRequest(new { error = "Giảm giá và VAT phải từ 0 đến 100%, số lượng không được âm." });
 
+        var vat = input.VatRate > 0 ? input.VatRate : 10;
         var qty = input.Qty > 0 ? input.Qty : 1;
         var net = input.UnitPrice * (decimal)qty * (decimal)(1.0 - input.DiscountPct / 100.0);
-        var lineTotal = Math.Round(net * (decimal)(1.0 + input.VatRate / 100.0), 0);
+        var lineTotal = Math.Round(net * (decimal)(1.0 + vat / 100.0), 0);
         var row = new SerRoDetailEntity
         {
             ROID = ro.ROID,
@@ -476,26 +483,28 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
             Qty = qty,
             UnitPrice = input.UnitPrice,
             DiscountPct = input.DiscountPct,
-            VatRate = input.VatRate > 0 ? input.VatRate : 10,
+            VatRate = vat,
             LineTotal = lineTotal,
             FlagActive = "1"
         };
         db.SerRoDetails.Add(row);
         await db.SaveChangesAsync();
 
-        var detailRows = await db.SerRoDetails.AsNoTracking()
-            .Where(d => d.ROID == ro.ROID)
-            .ToListAsync();
-        var preVatSum = detailRows.Sum(d => (double)(d.UnitPrice * (decimal)d.Qty * (decimal)(1.0 - d.DiscountPct / 100.0)));
-        if (preVatSum > 0)
-        {
-            ro.Price = Math.Round(preVatSum, 0);
-            ro.Quantity = 1;
-            ro.Factor = 1;
-            ro.LogLUDateTime = NowStr();
-            await db.SaveChangesAsync();
-        }
+        await RecalcRoPriceAsync(ro);
         return Ok(new { message = $"Đã thêm dòng {row.LineType}: {row.ItemName}", item = row, updatedRoPrice = ro.Price });
+    }
+
+    /// <summary>Tiền lệnh = các hạng mục còn lại + phát sinh khách đã duyệt (trước VAT).</summary>
+    private async Task RecalcRoPriceAsync(SerRoEntity ro)
+    {
+        var rows = await db.SerRoDetails.AsNoTracking().Where(d => d.ROID == ro.ROID).ToListAsync();
+        var extra = await db.SerRoSupplements.AsNoTracking().Where(s => s.ROID == ro.ROID && s.ApprovalStatus == "APPROVED").ToListAsync();
+        var sum = rows.Sum(d => d.UnitPrice * (decimal)d.Qty * (decimal)(1.0 - d.DiscountPct / 100.0)) + extra.Sum(s => s.Amount);
+        ro.Price = (double)Math.Round(sum, 0);
+        ro.Quantity = 1;
+        ro.Factor = 1;
+        ro.LogLUDateTime = NowStr();
+        await db.SaveChangesAsync();
     }
 
     [HttpDelete("/api/v1/workshop/ro-details/{id:int}")]
@@ -511,18 +520,7 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
         db.SerRoDetails.Remove(row);
         await db.SaveChangesAsync();
 
-        if (ro != null)
-        {
-            var remaining = await db.SerRoDetails.AsNoTracking()
-                .Where(d => d.ROID == ro.ROID)
-                .ToListAsync();
-            var preVatSum = remaining.Sum(d => (double)(d.UnitPrice * (decimal)d.Qty * (decimal)(1.0 - d.DiscountPct / 100.0)));
-            ro.Price = Math.Round(preVatSum, 0);
-            ro.Quantity = 1;
-            ro.Factor = 1;
-            ro.LogLUDateTime = NowStr();
-            await db.SaveChangesAsync();
-        }
+        if (ro != null) await RecalcRoPriceAsync(ro);
 
         return Ok(new { message = "Đã xóa hạng mục chi tiết RO", id, updatedRoPrice = ro?.Price });
     }
@@ -581,7 +579,8 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
         {
             sup.ApprovedByCustomerAt = NowStr();
             var ro = await db.SerRos.FirstOrDefaultAsync(r => r.ROID == sup.ROID);
-            if (ro != null && ro.StatusCode != "PAID")
+            if (ro == null || ro.StatusCode is "PAID" or "VOIDED")
+                return BadRequest(new { error = $"Lệnh {sup.RONo} đã khóa sổ, không cộng thêm phát sinh được." });
             {
                 ro.Price += (double)sup.Amount;
                 ro.LogLUDateTime = NowStr();
@@ -631,6 +630,14 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
             return BadRequest(new { error = "Không được hủy lệnh RO đã thanh toán (PAID). Hãy thực hiện đảo điểm/hóa đơn điều chỉnh." });
         if (string.IsNullOrWhiteSpace(dto.Reason))
             return BadRequest(new { error = "Bắt buộc nhập Lý do hủy RO." });
+        if (ro.StatusCode == "VOIDED")
+            return BadRequest(new { error = $"Lệnh {ro.RONo} đã hủy trước đó." });
+        if (ro.LoyaltyPointsEarned > 0)
+        {
+            var earned = await db.CrdCardTransactions.FirstOrDefaultAsync(t => t.RefCode == ro.RONo && t.DealPointType == "SERVICE" && t.DeletionStatus != "1");
+            var reversed = earned == null ? null : await ReversePoints(earned.AutoId);
+            if (reversed is BadRequestObjectResult) return reversed;
+        }
         ro.DeletionStatus = "1";
         ro.DeletionTime = NowStr();
         ro.StatusCode = "VOIDED";
@@ -686,7 +693,7 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
             CustomerName = card.CustomerName,
             PointsDelta = input.PointsDelta,
             Reason = input.Reason.Trim(),
-            MakerName = string.IsNullOrWhiteSpace(input.MakerName) ? "CVDV01" : input.MakerName.Trim(),
+            MakerName = SignedInName ?? (string.IsNullOrWhiteSpace(input.MakerName) ? "CVDV01" : input.MakerName.Trim()),
             Status = "PENDING_APPROVAL",
             CreatedAt = NowStr()
         };
@@ -707,8 +714,11 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
         if (st is not ("APPROVED" or "REJECTED"))
             return BadRequest(new { error = "Quyết định chỉ nhận APPROVED / REJECTED." });
 
+        if (st == "APPROVED" && SignedInName != null && string.Equals(SignedInName, req.MakerName, StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { error = "Người lập phiếu không được tự duyệt phiếu của mình." });
+
         req.Status = st;
-        req.CheckerName = string.IsNullOrWhiteSpace(dto.Actor) ? "CRM Manager" : dto.Actor.Trim();
+        req.CheckerName = SignedInName ?? (string.IsNullOrWhiteSpace(dto.Actor) ? "CRM Manager" : dto.Actor.Trim());
         req.DecidedAt = NowStr();
 
         if (st == "APPROVED")
@@ -769,6 +779,8 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
     {
         var orig = await db.CrdCardTransactions.FirstOrDefaultAsync(t => t.AutoId == autoId && t.DeletionStatus != "1");
         if (orig == null) return NotFound(new { error = $"Không tìm thấy giao dịch điểm {autoId}" });
+        if (orig.DealPointType == "POINT_REVERSAL" || orig.PointChTotal == 0)
+            return BadRequest(new { error = "Chỉ đảo được giao dịch cộng hoặc trừ điểm gốc." });
         var revRef = $"REV-{orig.AutoId}";
         if (await db.CrdCardTransactions.AnyAsync(t => t.RefCode == revRef && t.DealPointType == "POINT_REVERSAL"))
             return BadRequest(new { error = $"Giao dịch {autoId} đã được đảo bút toán trước đó." });
@@ -977,6 +989,8 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
             row.Name = input.Name.Trim();
             row.CategoryName = input.CategoryName?.Trim() ?? row.CategoryName;
             row.Slogan = input.Slogan?.Trim() ?? row.Slogan;
+            row.Image = input.Image?.Trim() ?? row.Image;
+            row.Catalog = input.Catalog?.Trim() ?? row.Catalog;
             row.FuelType = string.IsNullOrWhiteSpace(input.FuelType) ? row.FuelType : input.FuelType.Trim().ToUpperInvariant();
             row.HasTestDrive = input.HasTestDrive;
             row.FlagActive = input.FlagActive;
@@ -985,6 +999,8 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
             return Ok(new { message = $"Đã cập nhật dòng xe {row.Name}", item = row });
         }
         input.ModelCode = input.ModelCode.Trim().ToUpperInvariant();
+        if (await db.HtcWebProducts.AnyAsync(x => x.ModelCode == input.ModelCode && x.DeletionStatus != 1))
+            return BadRequest(new { error = $"Mã dòng xe {input.ModelCode} đã tồn tại." });
         input.FuelType = string.IsNullOrWhiteSpace(input.FuelType) ? "ICE" : input.FuelType.Trim().ToUpperInvariant();
         input.CreateDateTime = now;
         input.LogLUDateTime = now;

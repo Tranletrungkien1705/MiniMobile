@@ -30,24 +30,16 @@ function buildCarSvgDataUrl(modelCode = '', name = '') {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
-function getCarMediaExtras(modelKey) {
-  if (!modelKey) return { imageUrl: '', mediaUrls: '' };
+/** Ảnh và tài liệu của dòng xe lưu trên máy chủ; bản cũ chỉ nằm trong trình duyệt vẫn đọc được cho tới khi lưu lại. */
+function getCarMedia(car) {
+  const own = v => (v && !/^\/(images|catalogs)\//.test(v) ? v : '');
+  let old = {};
   try {
-    const raw = localStorage.getItem(`minimobile_car_media_${String(modelKey).toUpperCase()}`);
-    if (raw) return JSON.parse(raw);
+    old = JSON.parse(localStorage.getItem(`minimobile_car_media_${String(car?.ModelCode || '').toUpperCase()}`) || '{}') || {};
   } catch (err) {
     console.warn('[VinaCore] localStorage read failed:', err?.message || err);
   }
-  return { imageUrl: '', mediaUrls: '' };
-}
-
-function saveCarMediaExtras(modelKey, extras) {
-  if (!modelKey) return;
-  try {
-    localStorage.setItem(`minimobile_car_media_${String(modelKey).toUpperCase()}`, JSON.stringify(extras || {}));
-  } catch (err) {
-    console.warn('[VinaCore] localStorage write failed:', err?.message || err);
-  }
+  return { imageUrl: own(car?.Image) || old.imageUrl || '', mediaUrls: own(car?.Catalog) || old.mediaUrls || '' };
 }
 
 /**
@@ -84,36 +76,53 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
   const [flash, setFlash] = useState(null);
   const [mediaAssets, setMediaAssets] = useState([]);
   const [uploadingMedia, setUploadingMedia] = useState(false);
-  const [mediaTick, setMediaTick] = useState(0);
 
   const loadMedia = async () => {
     try {
       const r = await apiGet('/api/v1/media?entityType=showroom');
-      setMediaAssets(r.items || []);
+      setMediaAssets((r.items || []).filter(m => !m.contentType || m.contentType.startsWith('image/')));
     } catch (err) { console.warn('[VinaCore]', err?.message || err); }
   };
 
-  const handleUploadImage = async (e, entityKey = '') => {
+  const uploadFile = async (file, entityKey) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('entityType', 'showroom');
+    fd.append('entityKey', entityKey || 'GALLERY');
+    fd.append('title', file.name);
+    const res = await fetch('/api/v1/media/upload', { method: 'POST', body: fd, credentials: 'include' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Tải tệp thất bại.');
+    return data;
+  };
+
+  /** Chọn tệp, tải lên máy chủ rồi trả đường dẫn cho `use`. */
+  const pickFile = async (e, entityKey, use) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     setUploadingMedia(true);
     try {
-      const fd = new FormData();
-      fd.append('file', file);
-      fd.append('entityType', 'showroom');
-      fd.append('entityKey', entityKey || 'GALLERY');
-      fd.append('title', file.name);
-      const res = await fetch('/api/v1/media/upload', { method: 'POST', body: fd, credentials: 'include' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Tải ảnh thất bại.');
-      setFlash({ ok: true, msg: `Đã tải lên & lưu bền vững ảnh "${data.fileName}" vào cơ sở dữ liệu.` });
+      const data = await uploadFile(file, entityKey);
+      // Đường dẫn tệp không có đuôi: gắn tên để biết là PDF hay video.
+      await use?.(file.type.startsWith('image/') ? data.url : `${data.url}#${encodeURIComponent(data.fileName)}`);
+      setFlash({ ok: true, msg: `Đã tải lên "${data.fileName}".` });
       await loadMedia();
     } catch (err) {
       setFlash({ ok: false, msg: err.message });
     } finally {
       setUploadingMedia(false);
-      e.target.value = '';
     }
+  };
+  const handleUploadImage = (e, entityKey = '') => pickFile(e, entityKey);
+
+  const saveCarMedia = async (car, media) => {
+    const next = { ...car, Image: media.imageUrl, Catalog: media.mediaUrls };
+    try {
+      await apiPost('/api/v1/showroom/cars', next);
+      setDrawerItem(d => (d?.kind === 'car' && d.data?.Id === car.Id ? { ...d, data: next } : d));
+      await loadData('cars');
+    } catch (err) { setFlash({ ok: false, msg: err.message }); }
   };
 
   useEffect(() => { loadMedia(); }, []);
@@ -200,9 +209,7 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
   const saveCar = async (e) => {
     e.preventDefault();
     try {
-      const r = await apiPost('/api/v1/showroom/cars', { ...carForm, CategoryId: 1, HasTestDrive: 1, FlagActive: 1 });
-      saveCarMediaExtras(carForm.ModelCode, { imageUrl: carForm.ImageUrl || '', mediaUrls: carForm.MediaUrls || '' });
-      setMediaTick(t => t + 1);
+      const r = await apiPost('/api/v1/showroom/cars', { ...carForm, Image: carForm.ImageUrl || '', Catalog: carForm.MediaUrls || '', CategoryId: carForm.CategoryId || 1, HasTestDrive: 1, FlagActive: 1 });
       setFlash({ ok: true, msg: r.message });
       setCarForm({ Id: 0, ModelCode: '', Name: '', CategoryName: 'SUV', FuelType: 'ICE', Slogan: '', ImageUrl: '', MediaUrls: '' });
       await loadData('cars');
@@ -467,7 +474,7 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
 
     if (kind === 'car') {
       const vers = (carsData?.Versions?.Items || []).filter(v => v.CarId === data.Id);
-      const extras = getCarMediaExtras(data.ModelCode || `CAR-${data.Id}`);
+      const extras = getCarMedia(data);
       const primaryImg = splitMediaList(extras.imageUrl)[0]
         || mediaAssets.find(m => m.entityKey === `CAR-${data.Id}` || m.entityKey === data.ModelCode)?.url
         || buildCarSvgDataUrl(data.ModelCode, data.Name);
@@ -498,27 +505,23 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
                     <input
                       type="text"
                       style={{ flex: 1, minWidth: 200 }}
-                      value={extras.imageUrl}
-                      onChange={(e) => {
-                        saveCarMediaExtras(data.ModelCode, { ...extras, imageUrl: e.target.value });
-                        setMediaTick(t => t + 1);
-                      }}
-                      placeholder="URL ảnh đại diện xe (https://, /api/v1/media/... hoặc data:image/...)"
+                      key={extras.imageUrl}
+                      defaultValue={extras.imageUrl}
+                      onBlur={(e) => e.target.value !== extras.imageUrl && saveCarMedia(data, { ...extras, imageUrl: e.target.value })}
+                      placeholder="URL ảnh đại diện xe (https://, /api/v1/media/...)"
                     />
                     <label className="btn ghost xs" style={{ margin: 0, cursor: 'pointer' }}>
                       + Tải ảnh xe
-                      <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => handleUploadImage(e, data.ModelCode || `CAR-${data.Id}`)} />
+                      <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => pickFile(e, data.ModelCode || `CAR-${data.Id}`, url => saveCarMedia(data, { ...extras, imageUrl: url }))} />
                     </label>
                   </div>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                     <input
                       type="text"
                       style={{ flex: 1, minWidth: 200 }}
-                      value={extras.mediaUrls}
-                      onChange={(e) => {
-                        saveCarMediaExtras(data.ModelCode, { ...extras, mediaUrls: e.target.value });
-                        setMediaTick(t => t + 1);
-                      }}
+                      key={extras.mediaUrls}
+                      defaultValue={extras.mediaUrls}
+                      onBlur={(e) => e.target.value !== extras.mediaUrls && saveCarMedia(data, { ...extras, mediaUrls: e.target.value })}
                       placeholder="URL Video MP4/WebM hoặc Brochure PDF (ngăn cách ; hoặc xuống dòng)"
                     />
                     <label className="btn ghost xs" style={{ margin: 0, cursor: 'pointer' }}>
@@ -527,21 +530,7 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
                         type="file"
                         accept="video/mp4,video/webm,.pdf,application/pdf,image/*"
                         style={{ display: 'none' }}
-                        onChange={(ev) => {
-                          const file = ev.target.files?.[0];
-                          ev.target.value = '';
-                          if (!file) return;
-                          const reader = new FileReader();
-                          reader.onload = () => {
-                            const val = String(reader.result || '');
-                            saveCarMediaExtras(data.ModelCode, {
-                              ...extras,
-                              mediaUrls: extras.mediaUrls ? `${extras.mediaUrls}\n${val}` : val,
-                            });
-                            setMediaTick(t => t + 1);
-                          };
-                          reader.readAsDataURL(file);
-                        }}
+                        onChange={(ev) => pickFile(ev, data.ModelCode, url => saveCarMedia(data, { ...extras, mediaUrls: extras.mediaUrls ? `${extras.mediaUrls}\n${url}` : url }))}
                       />
                     </label>
                   </div>
@@ -690,21 +679,14 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
               <div className="field" style={{ gridColumn: '1 / -1' }}>
                 <label>Ảnh đại diện dòng xe (URL hoặc chọn tệp)</label>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <input style={{ flex: 1, minWidth: 220 }} value={carForm.ImageUrl} onChange={e => setCarForm({ ...carForm, ImageUrl: e.target.value })} placeholder="https://, /api/v1/media/... hoặc data:image/..." />
+                  <input style={{ flex: 1, minWidth: 220 }} value={carForm.ImageUrl} onChange={e => setCarForm({ ...carForm, ImageUrl: e.target.value })} placeholder="https://, /api/v1/media/..." />
                   <label className="btn ghost sm" style={{ margin: 0, cursor: 'pointer' }}>
                     + Chọn ảnh
                     <input
                       type="file"
                       accept="image/*"
                       style={{ display: 'none' }}
-                      onChange={ev => {
-                        const file = ev.target.files?.[0];
-                        ev.target.value = '';
-                        if (!file) return;
-                        const rd = new FileReader();
-                        rd.onload = () => setCarForm(f => ({ ...f, ImageUrl: String(rd.result || '') }));
-                        rd.readAsDataURL(file);
-                      }}
+                      onChange={ev => pickFile(ev, carForm.ModelCode, url => setCarForm(f => ({ ...f, ImageUrl: url })))}
                     />
                   </label>
                 </div>
@@ -722,17 +704,7 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
                       type="file"
                       accept="video/mp4,video/webm,.pdf,application/pdf,image/*"
                       style={{ display: 'none' }}
-                      onChange={ev => {
-                        const file = ev.target.files?.[0];
-                        ev.target.value = '';
-                        if (!file) return;
-                        const rd = new FileReader();
-                        rd.onload = () => {
-                          const v = String(rd.result || '');
-                          setCarForm(f => ({ ...f, MediaUrls: f.MediaUrls ? `${f.MediaUrls}\n${v}` : v }));
-                        };
-                        rd.readAsDataURL(file);
-                      }}
+                      onChange={ev => pickFile(ev, carForm.ModelCode, url => setCarForm(f => ({ ...f, MediaUrls: f.MediaUrls ? `${f.MediaUrls}\n${url}` : url })))}
                     />
                   </label>
                 </div>
@@ -756,7 +728,7 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
               {carForm.Id > 0 && <button type="button" className="ghost sm" onClick={() => setCarForm({ Id: 0, ModelCode: '', Name: '', CategoryName: 'SUV', FuelType: 'ICE', Slogan: '', ImageUrl: '', MediaUrls: '' })}>Hủy</button>}
             </div>
           </form>
-          <div className="grid-2" data-media-tick={mediaTick}>
+          <div className="grid-2">
           <div className="card">
             <h2>Dòng xe Hyundai ({carsData.Cars?.ItemCount ?? 0})</h2>
             <DataTable
@@ -767,7 +739,7 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
                   key: 'Thumb',
                   label: 'Ảnh xe',
                   render: r => {
-                    const ex = getCarMediaExtras(r.ModelCode);
+                    const ex = getCarMedia(r);
                     const src = splitMediaList(ex.imageUrl)[0]
                       || mediaAssets.find(m => m.entityKey === `CAR-${r.Id}` || m.entityKey === r.ModelCode)?.url
                       || `/api/v1/media/car-svg/${encodeURIComponent(r.ModelCode || 'HYUNDAI')}?angle=30`;
@@ -790,7 +762,7 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
                 { key: 'CategoryName', label: 'Phân khúc' }
               ]}
               renderActions={r => {
-                const ex = getCarMediaExtras(r.ModelCode);
+                const ex = getCarMedia(r);
                 return <button type="button" className="ghost xs" onClick={() => setCarForm({ ...r, ImageUrl: ex.imageUrl || '', MediaUrls: ex.mediaUrls || '' })}>Sửa</button>;
               }}
             />

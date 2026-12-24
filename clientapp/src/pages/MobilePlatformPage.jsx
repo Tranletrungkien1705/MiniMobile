@@ -113,7 +113,7 @@ export default function MobilePlatformPage({ activeTab, onTabChange }) {
       if (tab === 'releases') {
         return exportTable('xlsx', {
           title: 'Quản trị Phát hành App & Telemetry',
-          subtitle: `Crash-Free: ${ts.crashFreePct || 99.6}% · Releases: ${releases.length}`,
+          subtitle: `Sự cố đang mở: ${ts.openCrashes || 0} · Bản phát hành: ${releases.length}`,
           fileName: 'app-rollout-va-telemetry',
           columns: [
             { key: 'Platform', label: 'HĐH' },
@@ -196,7 +196,7 @@ export default function MobilePlatformPage({ activeTab, onTabChange }) {
       if (tab === 'releases') {
         return exportTable('pdf', {
           title: 'PHÁT HÀNH ỨNG DỤNG & TELEMETRY CRASH',
-          subtitle: `Crash-Free: ${ts.crashFreePct || 99.6}% · Releases: ${releases.length}`,
+          subtitle: `Sự cố đang mở: ${ts.openCrashes || 0} · Bản phát hành: ${releases.length}`,
           fileName: 'app-rollout-va-telemetry',
           columns: [
             { key: 'Platform', label: 'HĐH' },
@@ -519,7 +519,7 @@ export default function MobilePlatformPage({ activeTab, onTabChange }) {
       {tab === 'releases' && (
         <>
           <div className="kpi-grid">
-            <div className="kpi"><div className="kpi-label">Phiên không lỗi (Crash-Free)</div><div className="kpi-val" style={{ color: 'var(--ok)' }}>{ts.crashFreePct || 99.6}%</div></div>
+            <div className="kpi"><div className="kpi-label">Sự kiện đã ghi nhận</div><div className="kpi-val">{fmtNum(ts.totalEvents)}</div></div>
             <div className="kpi"><div className="kpi-label">Sự cố đang mở</div><div className="kpi-val" style={{ color: 'var(--warn)' }}>{fmtNum(ts.openCrashes)}</div></div>
             <div className="kpi"><div className="kpi-label">Độ trễ Telemetry TB</div><div className="kpi-val">{ts.avgLatencyMs || 0} ms</div></div>
           </div>
@@ -597,10 +597,10 @@ export default function MobilePlatformPage({ activeTab, onTabChange }) {
                 { key: 'DealerName', label: 'Đại lý 3S' },
                 { key: 'ActiveDevices', label: 'Thiết bị MDM', align: 'right', render: d => `${d.ActiveDevices}/${d.TotalDevices}` },
                 { key: 'MobileBookings', label: 'Lịch hẹn', align: 'right' },
-                { key: 'ShowUpPct', label: 'Show-up %', align: 'right', render: d => `${d.ShowUpPct}%` },
+                { key: 'ShowUpPct', label: 'Show-up %', align: 'right', render: d => (d.ShowUpPct == null ? 'Chưa có' : `${d.ShowUpPct}%`) },
                 { key: 'RepairOrders', label: 'Số RO', align: 'right' },
                 { key: 'RoRevenueVnd', label: 'Doanh thu RO', align: 'right', render: d => <b>{fmtVnd(d.RoRevenueVnd)}</b> },
-                { key: 'AvgCsat', label: 'CSAT', align: 'right', render: d => <span className="badge ok">{d.AvgCsat} ★</span> },
+                { key: 'AvgCsat', label: 'CSAT', align: 'right', render: d => (d.AvgCsat == null ? 'Chưa có' : <span className="badge ok">{d.AvgCsat} ★</span>) },
                 { key: 'OpenVocTickets', label: 'VOC Mở', align: 'right' },
                 { key: 'OpenSyncConflicts', label: 'Sync Lỗi', align: 'right' }
               ]}

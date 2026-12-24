@@ -191,7 +191,7 @@ public sealed class MobileExportService(AppDbContext db) : IMobileExportService
         var ros = await db.SerRos.AsNoTracking().OrderByDescending(x => x.RoNumericId).ToListAsync();
         var dealsCount = await db.DlsDealCustomers.AsNoTracking().CountAsync();
 
-        var totalRoRevenue = ros.Sum(HtcMobileGuards.CalcCustomerServiceFee);
+        var totalRoRevenue = ros.Where(r => r.DeletionStatus != "1").Sum(HtcMobileGuards.CalcCustomerServiceFee);
         var totalPointsAvail = cards.Sum(c => c.PointAvail);
 
         using var pdf = new MobilePdfWriter(

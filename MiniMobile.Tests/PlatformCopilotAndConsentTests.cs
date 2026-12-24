@@ -198,4 +198,31 @@ public sealed class PlatformCopilotAndConsentTests : IClassFixture<MobilePlatfor
 
         Assert.Equal(HttpStatusCode.OK, (await authClient.GetAsync("/api/AppointmentService/ServiceApps")).StatusCode);
     }
+
+    [Fact]
+    public async Task Copilot_KhachChuaDangNhap_KhongDocKhongGhiDuocGi()
+    {
+        using var guest = _factory.CreateRoleClient();
+        using var staff = _factory.CreateRoleClient("QL Vận hành App");
+        var meta = await guest.GetFromJsonAsync<JsonElement>("/api/v1/copilot/meta");
+        Assert.False(meta.GetProperty("authenticated").GetBoolean());
+        Assert.Empty(meta.GetProperty("allowedTools").EnumerateArray());
+        foreach (var message in new[] { "Kiểm tra trạng thái thiết bị MDM và push token", "Danh sách xung đột đồng bộ offline đang mở", "Xem KPI vận hành mobile các đại lý", "Tạo chiến dịch Push nhắc bảo dưỡng qua Zalo ZNS" })
+        {
+            var resp = await guest.PostAsJsonAsync("/api/v1/copilot/chat", new { message, role = "Admin" });
+            Assert.Equal(HttpStatusCode.Unauthorized, resp.StatusCode);
+            // App chặn khách trước khi tới Copilot, nên thân trả về phải rỗng.
+            Assert.Equal("", await resp.Content.ReadAsStringAsync());
+        }
+        foreach (var path in new[] { "apis", "history", "audit" })
+            Assert.Equal(HttpStatusCode.Unauthorized, (await guest.GetAsync($"/api/v1/copilot/{path}")).StatusCode);
+
+        // Khách không xác nhận hay hủy hộ được thẻ của người đúng vai; người đó vẫn dùng bình thường.
+        var draft = await staff.PostAsJsonAsync("/api/v1/copilot/chat", new { message = "Tạo chiến dịch Push nhắc bảo dưỡng qua Zalo ZNS" });
+        Assert.Equal(HttpStatusCode.OK, draft.StatusCode);
+        var id = (await draft.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("pendingAction").GetProperty("actionId").GetString();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guest.PostAsync($"/api/v1/copilot/confirm/{id}", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guest.PostAsync($"/api/v1/copilot/cancel/{id}", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await staff.PostAsync($"/api/v1/copilot/cancel/{id}", null)).StatusCode);
+    }
 }

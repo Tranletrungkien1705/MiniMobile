@@ -282,6 +282,8 @@ public class AppointmentServiceController(AppDbContext db) : ControllerBase
             return BadRequest(new { error = $"Lịch hẹn {row.AppNo} đã hủy, không thể xác nhận lại." });
         if (row.AppStatus == "3")
             return BadRequest(new { error = $"Lịch hẹn {row.AppNo} đã tiếp nhận sang RO {row.ConvertedRONo}." });
+        if (row.AppStatus == "2")
+            return BadRequest(new { error = $"Lịch hẹn {row.AppNo} đã được xác nhận trước đó." });
         row.AppStatus = "2";
         row.LogLUDTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
         await db.SaveChangesAsync();

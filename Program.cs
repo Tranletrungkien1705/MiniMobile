@@ -94,6 +94,8 @@ builder.Services.AddVinaCorePlatform(opts =>
 {
     opts.ConnectionString = connStr;
     opts.SystemCode = "MiniMobile";
+    // Các POST này chỉ xuất tệp, không ghi dữ liệu.
+    opts.ReadOnlyPostPaths = ["/api/v1/export/table.xlsx", "/api/v1/export/table.pdf"];
     opts.Persona = new VinaCopilotPersona(
         BotName: "FieldMobileCopilot",
         SystemCode: "MiniMobile",
@@ -113,11 +115,12 @@ builder.Services.AddVinaCorePlatform(opts =>
         {
             return VinaCopilotEndpoints.DefaultResolveActor(http, null);
         }
+        // Lớp chặn thứ hai sau FallbackPolicy: chưa đăng nhập thì không mang vai nghiệp vụ nào.
         return new CopilotActorContext(
-            UserId: "mobile-cskh",
+            UserId: "guest",
             Email: null,
-            FullName: "CSKH Mobile",
-            Roles: ["CSKH Mobile"],
+            FullName: "Khách truy cập",
+            Roles: ["Guest"],
             IpAddress: http.Connection.RemoteIpAddress?.ToString());
     };
 });
@@ -132,6 +135,7 @@ builder.Services.AddDbContext<AppDbContext>(o =>
 builder.Services.AddControllers(options =>
 {
     options.Filters.Add(new AuthorizeFilter());
+    options.Filters.Add(new MobileRuleFilter());
 })
     .AddJsonOptions(o =>
     {
@@ -190,17 +194,24 @@ static void EnsureMediaAssetsTable(AppDbContext db, bool isPostgres)
     catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("[VinaCore] Suppressed error: {0}", ex.Message); }
 }
 
+static async Task InitDatabaseAsync(IServiceProvider services, string connStr)
+{
+    using var scope = services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    // Bản cũ và bản mới chạy chồng lúc deploy: chỉ một bản được tạo bảng và nạp dữ liệu mẫu.
+    await using var startupLock = await VinaCore.Core.Data.VinaSafeMigrator.LockStartupAsync(connStr, "minimobile");
+    Seeder.Initialize(db);
+    EnsureMediaAssetsTable(db, DbUtil.IsPostgres(connStr));
+}
+
 // Khởi tạo DB: Postgres chạy nền (không block /healthz cold-start Render), SQLite chạy đồng bộ + MigrateSqliteAuto
 if (DbUtil.IsPostgres(connStr))
 {
-    _ = Task.Run(() =>
+    _ = Task.Run(async () =>
     {
         try
         {
-            using var scope = app.Services.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            Seeder.Initialize(db);
-            EnsureMediaAssetsTable(db, true);
+            await InitDatabaseAsync(app.Services, connStr);
         }
         catch (Exception ex)
         {
@@ -210,10 +221,7 @@ if (DbUtil.IsPostgres(connStr))
 }
 else
 {
-    using var scope = app.Services.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    Seeder.Initialize(db);
-    EnsureMediaAssetsTable(db, false);
+    await InitDatabaseAsync(app.Services, connStr);
 }
 
 app.UseFleetObs();
@@ -256,23 +264,28 @@ app.MapGet("/api/me", (ClaimsPrincipal u) => Results.Ok(new
 })).RequireAuthorization();
 
 /// <summary>Màn hình chính mobile (BFF): tổng hợp chỉ số trực tiếp từ hệ sinh thái fleet và các module điều hướng.</summary>
+int? wmsStock = null;
+var wmsStockAskedAt = DateTime.MinValue;
 app.MapGet("/api/home", async (ClaimsPrincipal u, AppDbContext db, IHttpClientFactory hf, CancellationToken ct) =>
 {
-    var http = hf.CreateClient();
-    http.Timeout = TimeSpan.FromSeconds(12);
     var wmsBaseUrl = (Environment.GetEnvironmentVariable("MINIWMS_URL") ?? "https://miniwms.onrender.com").TrimEnd('/');
-    // Widget "live" thật: tổng tồn kho từ MiniWMS (fallback nếu dịch vụ đang ngủ).
-    int? stock = null;
-    try
+    // Không chờ MiniWMS: trả số đọc được gần nhất, làm mới ở nền tối đa mỗi 5 phút.
+    var stock = wmsStock;
+    if (DateTime.UtcNow - wmsStockAskedAt > TimeSpan.FromMinutes(5))
     {
-        using var r = await http.GetAsync($"{wmsBaseUrl}/api/balance", ct);
-        if (r.IsSuccessStatusCode)
+        wmsStockAskedAt = DateTime.UtcNow;
+        _ = Task.Run(async () =>
         {
-            using var doc = System.Text.Json.JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct));
-            stock = doc.RootElement.EnumerateArray().Sum(x => x.GetProperty("qty").GetInt32());
-        }
+            try
+            {
+                using var http = hf.CreateClient();
+                http.Timeout = TimeSpan.FromSeconds(60);
+                using var doc = System.Text.Json.JsonDocument.Parse(await http.GetStringAsync($"{wmsBaseUrl}/api/balance"));
+                wmsStock = doc.RootElement.EnumerateArray().Sum(x => x.GetProperty("qty").GetInt32());
+            }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("[VinaCore] Suppressed error: {0}", ex.Message); }
+        });
     }
-    catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("[VinaCore] Suppressed error: {0}", ex.Message); }
 
     var pendingAppointments = await db.SerApps.AsNoTracking().CountAsync(x => x.AppStatus == "1", ct);
     var pendingMemberships = await db.ReqMemberRegisters.AsNoTracking().CountAsync(x => x.ReqMemberRegisterStatus == "PENDING", ct);

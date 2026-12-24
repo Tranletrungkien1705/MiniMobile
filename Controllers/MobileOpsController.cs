@@ -45,6 +45,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         var recallCount = await db.CustomerVehicles.AsNoTracking().CountAsync(x => x.RecallFlag);
         var campaigns = await db.PushCampaigns.AsNoTracking().ToListAsync();
 
+        ros = ros.Where(r => r.DeletionStatus != "1").ToList(); // lệnh đã hủy không tính vào doanh thu
         var totalRoRevenue = ros.Sum(HtcMobileGuards.CalcCustomerServiceFee);
         var totalPointsAvail = cards.Sum(c => c.PointAvail);
 
@@ -68,7 +69,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
                 regTotal = regs.Count,
                 regPending = regs.Count(x => x.ReqMemberRegisterStatus == "PENDING"),
                 regApproved = regs.Count(x => x.ReqMemberRegisterStatus is "APPROVE" or "FINISH"),
-                regUnsynced = regs.Count(x => x.FlagIsSyncDMS != "1"),
+                regUnsynced = regs.Count(x => x.FlagIsSyncDMS != "1" && x.ReqMemberRegisterStatus is not ("CANCEL" or "REJECT")),
                 dealCount = deals.Count,
                 roTotal = ros.Count,
                 roInProgress,
@@ -101,7 +102,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
                 new { label = "Bạc (Silver)", value = silvCount, color = "#64748b" }
             },
             pendingApps = apps.Where(x => x.AppStatus == "1").OrderByDescending(x => x.Id).Take(8).ToList(),
-            pendingRegs = regs.Where(x => x.ReqMemberRegisterStatus == "PENDING" || x.FlagIsSyncDMS != "1")
+            pendingRegs = regs.Where(x => x.ReqMemberRegisterStatus is not ("CANCEL" or "REJECT") && (x.ReqMemberRegisterStatus == "PENDING" || x.FlagIsSyncDMS != "1"))
                 .OrderByDescending(x => x.Id).Take(8).ToList(),
             recentRos = ros.OrderByDescending(x => x.RoNumericId).Take(6).Select(r => new
             {
@@ -279,7 +280,9 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         var count = await db.DlsDealCustomers.AsNoTracking().CountAsync() + 1;
         var entity = new DlsDealCustomerEntity
         {
-            DealNo = string.IsNullOrWhiteSpace(input.DealNo) ? $"DL{DateTime.Now:yyyyMM}{count:D3}" : input.DealNo.Trim(),
+            DealNo = string.IsNullOrWhiteSpace(input.DealNo)
+                ? await MobileRules.FreeNoAsync(db.DlsDealCustomers.Select(x => x.DealNo), n => $"DL{DateTime.Now:yyyyMM}{n:D3}", count)
+                : input.DealNo.Trim(),
             CustomerCode = string.IsNullOrWhiteSpace(input.CustomerCode) ? $"CUS{1000 + count}" : input.CustomerCode.Trim(),
             CustomerName = input.CustomerName.Trim(),
             CustomerMobile = input.CustomerMobile?.Trim(),
@@ -375,7 +378,10 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         var nextNum = maxNum + 1;
         var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
         var dealer = string.IsNullOrWhiteSpace(input.DealerCode) ? "HTC.HN01" : input.DealerCode.Trim();
-        var status = HtcMobileGuards.AllowedSerRoStatuses.Contains(input.StatusCode ?? "") ? input.StatusCode! : "CRE";
+        var status = string.IsNullOrWhiteSpace(input.StatusCode) ? "CRE" : input.StatusCode.Trim().ToUpperInvariant();
+        if (status is not ("CRE" or "PRT" or "HRO"))
+            return BadRequest(new { error = "Lệnh mới phải bắt đầu ở bước tiếp nhận, không tạo thẳng ở trạng thái đã sửa hoặc đã thanh toán." });
+        if (input.Price < 0) return BadRequest(new { error = "Đơn giá không được âm." });
 
         var entity = new SerRoEntity
         {
@@ -399,7 +405,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
                 ? DateTime.Now.AddMonths(6).ToString("yyyy-MM-dd") + " 00:00:00"
                 : HtcMobileGuards.PadDTime(input.ReminderMaintanceDate),
             CheckInDateTime = string.IsNullOrWhiteSpace(input.CheckInDateTime) ? now : input.CheckInDateTime,
-            ActualDeliveryDate = status == "FNS" ? now : input.ActualDeliveryDate,
+            ActualDeliveryDate = input.ActualDeliveryDate,
             PlanedDeliveryDateTime = string.IsNullOrWhiteSpace(input.PlanedDeliveryDateTime) ? DateTime.Now.AddHours(3).ToString("yyyy-MM-dd HH:mm:ss") : input.PlanedDeliveryDateTime,
             StatusCode = status,
             FlagPause = "0",
@@ -410,7 +416,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
             IsReRepair = string.IsNullOrWhiteSpace(input.IsReRepair) ? "0" : input.IsReRepair.Trim(),
             ROType = HtcMobileGuards.AllowedUsedServiceRoTypes.Contains(input.ROType ?? "") ? input.ROType! : "BDD",
             ExpenseType = HtcMobileGuards.AllowedUsedServiceExpenseTypes.Contains(input.ExpenseType ?? "") ? input.ExpenseType! : "ROREPAIR",
-            Price = input.Price > 0 ? input.Price : 1500000,
+            Price = input.Price,
             Quantity = input.Quantity > 0 ? input.Quantity : 1,
             Factor = input.Factor > 0 ? input.Factor : 1,
             VAT = input.VAT >= 0 ? input.VAT : 10,
@@ -454,6 +460,10 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         if (recall != null && !reqText.Contains(recall.CampaignCode, StringComparison.OrdinalIgnoreCase))
             reqText = $"{reqText} | [Triệu hồi {recall.CampaignCode}: {recall.Title}]";
 
+        // Số km lấy từ hồ sơ xe; chưa có thì để trống cho cố vấn nhập, không ghi số bịa.
+        var garage = await db.CustomerVehicles.AsNoTracking().FirstOrDefaultAsync(v =>
+            (app.VIN != null && app.VIN != "" && v.VIN == app.VIN) || (app.PlateNo != null && app.PlateNo != "" && v.PlateNo == app.PlateNo));
+
         var ro = new SerRoEntity
         {
             RoNumericId = nextNum,
@@ -479,13 +489,13 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
             ProgressPct = 20,
             FlagPause = "0",
             CusRequest = reqText,
-            KM = "15000",
+            KM = garage?.OdometerKm.ToString(),
             CreatorCode = string.IsNullOrWhiteSpace(app.CVDVCode) ? "CVDV01" : app.CVDVCode,
             Creator = string.IsNullOrWhiteSpace(app.CVDVName) ? "Trần Minh Tuấn" : app.CVDVName,
             IsReRepair = "0",
             ROType = "BDD",
             ExpenseType = "ROREPAIR",
-            Price = 1850000,
+            Price = 0, // chưa có hạng mục; tiền cộng dần khi thêm công và phụ tùng
             Quantity = 1,
             Factor = 1,
             VAT = 10,
@@ -542,6 +552,19 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         if (StageOrder(next) <= StageOrder(current))
             return BadRequest(new { error = $"Không thể nhảy lùi trạng thái từ {current} sang {next}." });
 
+        await ApplyRoStageAsync(row, next);
+        await db.SaveChangesAsync();
+        return Ok(new
+        {
+            message = $"Đã chuyển RO {row.RONo} → {HtcMobileGuards.MapSerRoStatusName(next)} ({row.ProgressPct}%)"
+                      + (row.LoyaltyPointsEarned > 0 ? $" · +{row.LoyaltyPointsEarned} điểm Loyalty" : ""),
+            item = MapRepairOrderSummary(row)
+        });
+    }
+
+    /// <summary>Ghi bước mới của lệnh sửa chữa; giao xe hoặc thu tiền thì nhắc bảo dưỡng và cộng điểm đúng một lần.</summary>
+    private async Task ApplyRoStageAsync(SerRoEntity row, string next)
+    {
         var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
         row.StatusCode = next;
         row.ProgressPct = next switch
@@ -581,7 +604,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
                     c.CardStatus == "ACTIVE"
                     && ((!string.IsNullOrWhiteSpace(row.PlateNo) && c.PlateNo == row.PlateNo)
                         || (!string.IsNullOrWhiteSpace(row.CustomerMobile) && c.CustomerMobile == row.CustomerMobile)));
-                if (card != null && !await db.CrdCardTransactions.AnyAsync(t => t.RefCode == row.RONo && t.DealPointType == "SERVICE"))
+                if (card != null && HtcMobileGuards.CalcCustomerServiceFee(row) > 0 && !await db.CrdCardTransactions.AnyAsync(t => t.RefCode == row.RONo && t.DealPointType == "SERVICE"))
                 {
                     var fee = HtcMobileGuards.CalcCustomerServiceFee(row);
                     var earned = Math.Max(25L, (long)Math.Floor(fee / 100000.0) * 10L);
@@ -624,13 +647,6 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         }
 
         row.LogLUDateTime = now;
-        await db.SaveChangesAsync();
-        return Ok(new
-        {
-            message = $"Đã chuyển RO {row.RONo} → {HtcMobileGuards.MapSerRoStatusName(next)} ({row.ProgressPct}%)"
-                      + (row.LoyaltyPointsEarned > 0 ? $" · +{row.LoyaltyPointsEarned} điểm Loyalty" : ""),
-            item = MapRepairOrderSummary(row)
-        });
     }
 
     /// <summary>Theo dõi tiến độ sửa chữa trực tiếp theo Số RO, Biển số hoặc ROID cho Mobile Customer.</summary>
@@ -696,10 +712,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         if (StageOrder(st) <= StageOrder(current))
             return BadRequest(new { error = $"Không thể nhảy lùi trạng thái từ {current} sang {st}." });
 
-        var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
-        row.StatusCode = st;
-        if (st is "FNS" or "PAID" && string.IsNullOrWhiteSpace(row.ActualDeliveryDate)) row.ActualDeliveryDate = now;
-        row.LogLUDateTime = now;
+        await ApplyRoStageAsync(row, st);
         await db.SaveChangesAsync();
         return Ok(new { message = "Đã cập nhật trạng thái RO", row.ROID, row.StatusCode, StatusName = HtcMobileGuards.MapSerRoStatusName(row.StatusCode) });
     }
@@ -723,6 +736,8 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
     {
         if (input == null || string.IsNullOrWhiteSpace(input.CustomerName))
             return BadRequest(new { error = "Cần nhập Tên hội viên." });
+        if (input.PointAvail < 0 || input.PointTotal < 0 || input.PointsInThePeriod < 0 || input.Balance < 0 || input.TotalAmountMember < 0)
+            return BadRequest(new { error = "Điểm và số dư của thẻ mới không được âm." });
 
         var count = await db.CrdCards.AsNoTracking().CountAsync() + 1;
         var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
@@ -731,8 +746,12 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
 
         var entity = new CrdCardEntity
         {
-            MemberNo = string.IsNullOrWhiteSpace(input.MemberNo) ? $"MEM{DateTime.Now:yyyy}{count:D4}" : input.MemberNo.Trim(),
-            CardNo = string.IsNullOrWhiteSpace(input.CardNo) ? $"HTC-{cardType[..Math.Min(4, cardType.Length)]}-{count:D4}" : input.CardNo.Trim(),
+            MemberNo = string.IsNullOrWhiteSpace(input.MemberNo)
+                ? await MobileRules.FreeNoAsync(db.CrdCards.Select(x => x.MemberNo), n => $"MEM{DateTime.Now:yyyy}{n:D4}", count)
+                : input.MemberNo.Trim(),
+            CardNo = string.IsNullOrWhiteSpace(input.CardNo)
+                ? await MobileRules.FreeNoAsync(db.CrdCards.Select(x => x.CardNo), n => $"HTC-{cardType[..Math.Min(4, cardType.Length)]}-{n:D4}", count)
+                : input.CardNo.Trim(),
             CardType = cardType,
             CardTypeName = string.IsNullOrWhiteSpace(input.CardTypeName) ? cardTypeName : input.CardTypeName.Trim(),
             CardSourceCode = string.IsNullOrWhiteSpace(input.CardSourceCode) ? "HYUNDAIME" : input.CardSourceCode.Trim(),
@@ -784,6 +803,12 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         var card = await db.CrdCards.FirstOrDefaultAsync(x => x.CardNo.ToUpper() == cardUpper);
         if (card == null) return NotFound(new { error = $"Không tìm thấy thẻ {cardNo}" });
         var pts = dto?.Points ?? 0;
+        if (pts <= 0)
+            return BadRequest(new { error = "Số điểm cộng phải lớn hơn 0. Muốn trừ điểm hãy lập phiếu điều chỉnh chờ duyệt." });
+        if (!string.Equals(card.CardStatus, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { error = $"Thẻ {card.CardNo} đang ở trạng thái {card.CardStatus}, không thể cộng điểm." });
+        if (await PointEntryExistsAsync(card.CardNo, dto?.RefCode, pts))
+            return BadRequest(new { error = $"Chứng từ này đã được cộng điểm cho thẻ {card.CardNo}." });
         var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
         card.PointAvail += pts;
         card.PointTotal += Math.Max(0, pts);
@@ -794,7 +819,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         db.CrdCardTransactions.Add(new CrdCardTransactionEntity
         {
             AutoId = $"TX{DateTime.Now:yyyyMM}{txCount:D3}",
-            RefCode = dto?.RefCode ?? $"OPS-{txCount:D4}",
+            RefCode = string.IsNullOrWhiteSpace(dto?.RefCode) ? $"OPS-{txCount:D4}" : dto.RefCode.Trim(),
             DealPointType = string.IsNullOrWhiteSpace(dto?.DealPointType) ? "SERVICE" : dto!.DealPointType!.Trim(),
             CardNo = card.CardNo,
             CardType = card.CardType,
@@ -822,6 +847,20 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         return Ok(new { message = "Đã cập nhật điểm thẻ hội viên", card });
     }
 
+    /// <summary>Chống ghi hai lần: trùng số chứng từ cùng chiều cộng/trừ, hoặc không có số chứng từ mà vừa ghi y hệt trong 10 giây.</summary>
+    private async Task<bool> PointEntryExistsAsync(string cardNo, string? refCode, long signedPoints)
+    {
+        var rows = db.CrdCardTransactions.AsNoTracking().Where(t => t.CardNo == cardNo && t.DeletionStatus != "1" && t.DealPointType != "POINT_REVERSAL");
+        rows = signedPoints > 0 ? rows.Where(t => t.PointChTotal > 0) : rows.Where(t => t.PointChTotal < 0);
+        if (!string.IsNullOrWhiteSpace(refCode))
+        {
+            var key = refCode.Trim();
+            return await rows.AnyAsync(t => t.RefCode == key);
+        }
+        var since = DateTime.Now.AddSeconds(-10).ToString("yyyy-MM-dd HH:mm:ss");
+        return await rows.AnyAsync(t => t.PointChTotal == signedPoints && string.Compare(t.CreateDateTime, since) >= 0);
+    }
+
     /// <summary>Tiêu điểm / đổi điểm từ thẻ hội viên (<c>Crd_Card</c>) và ghi nhật ký giao dịch <c>Crd_CardTransaction</c>.</summary>
     [HttpPut("cards/{cardNo}/redeem-points")]
     public async Task<IActionResult> RedeemCardPoints(string cardNo, [FromBody] RedeemPointsDto? dto)
@@ -844,6 +883,10 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         var unitParam = await db.MstParams.AsNoTracking().FirstOrDefaultAsync(p => p.ParamCode == "UNITPOINTTOMONEY" && p.FlagActive == "1");
         var unitMoney = double.TryParse(unitParam?.ParamValue, out var parsedUnit) && parsedUnit > 0 ? parsedUnit : 1000.0;
         var amountVal = dto.AmountValue > 0 ? dto.AmountValue : dto.Points * unitMoney;
+        if (amountVal > dto.Points * unitMoney)
+            return BadRequest(new { error = $"{dto.Points:N0} điểm chỉ đổi được tối đa {dto.Points * unitMoney:N0} đ." });
+        if (await PointEntryExistsAsync(card.CardNo, dto.RefCode, -dto.Points))
+            return BadRequest(new { error = $"Chứng từ này đã được đổi điểm trên thẻ {card.CardNo}." });
 
         card.PointAvail -= dto.Points;
         card.PointsInThePeriod = Math.Max(0, card.PointsInThePeriod - dto.Points);
@@ -1110,11 +1153,15 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
 
         var ro = await db.SerRos.AsNoTracking()
             .FirstOrDefaultAsync(x => x.ROID == input.ROID || x.RONo == input.RONo);
+        if (ro == null) return BadRequest(new { error = $"Không tìm thấy lệnh sửa chữa {input.RONo}." });
+        if (ro.StatusCode == "VOIDED") return BadRequest(new { error = $"Lệnh {ro.RONo} đã hủy, không lập hồ sơ được." });
         var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
         var seq = await db.SerWarrantyClaims.AsNoTracking().CountAsync() + 1;
         var entity = new SerWarrantyClaimEntity
         {
-            ClaimNo = string.IsNullOrWhiteSpace(input.ClaimNo) ? $"BH-{DateTime.Now:yyyy}-{seq:D4}" : input.ClaimNo.Trim(),
+            ClaimNo = string.IsNullOrWhiteSpace(input.ClaimNo)
+                ? await MobileRules.FreeNoAsync(db.SerWarrantyClaims.Select(x => x.ClaimNo), n => $"BH-{DateTime.Now:yyyy}-{n:D4}", seq)
+                : input.ClaimNo.Trim(),
             ROID = ro?.ROID ?? input.ROID?.Trim() ?? "",
             RONo = ro?.RONo ?? input.RONo.Trim(),
             ClaimType = string.Equals(input.ClaimType, "INSURANCE", StringComparison.OrdinalIgnoreCase) ? "INSURANCE" : "WARRANTY",
@@ -1126,7 +1173,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
             DealerCode = string.IsNullOrWhiteSpace(input.DealerCode) ? (ro?.DealerCode ?? "HTC.HN01") : input.DealerCode.Trim(),
             IssueDescription = input.IssueDescription.Trim(),
             ClaimAmount = input.ClaimAmount > 0 ? input.ClaimAmount : (ro?.Price ?? 0),
-            ApprovedAmount = input.ApprovedAmount,
+            ApprovedAmount = 0,
             Status = "PENDING",
             CreateDateTime = now,
             LogLUDateTime = now
@@ -1145,8 +1192,6 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         var st = dto?.Status?.Trim().ToUpperInvariant() ?? "";
         if (st is not ("PENDING" or "APPROVED" or "SETTLED" or "REJECTED"))
             return BadRequest(new { error = $"Trạng thái {st} không hợp lệ." });
-        if (row.Status == "SETTLED" && st == "PENDING")
-            return BadRequest(new { error = "Hồ sơ đã quyết toán (SETTLED) không thể quay lại PENDING." });
 
         row.Status = st;
         if (dto?.ApprovedAmount is > 0) row.ApprovedAmount = dto.ApprovedAmount.Value;
@@ -1156,10 +1201,10 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         if (!string.IsNullOrWhiteSpace(dto?.RejectReason)) row.RejectReason = dto.RejectReason.Trim();
         row.LogLUDateTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
 
-        if (row.ClaimType == "INSURANCE" && st is "APPROVED" or "SETTLED" && !string.IsNullOrWhiteSpace(row.ROID))
+        if (row.ClaimType == "INSURANCE" && st is ("APPROVED" or "SETTLED") && !string.IsNullOrWhiteSpace(row.ROID))
         {
             var ro = await db.SerRos.FirstOrDefaultAsync(r => r.ROID == row.ROID || r.RONo == row.RONo);
-            if (ro != null && row.ApprovedAmount > 0)
+            if (ro != null && row.ApprovedAmount > 0 && ro.StatusCode is not ("PAID" or "VOIDED"))
             {
                 ro.InsurancePrice = row.ApprovedAmount;
                 ro.ExpenseType = "ROINSURANCE";
@@ -1479,7 +1524,9 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         if (input == null || string.IsNullOrWhiteSpace(input.Title))
             return BadRequest(new { error = "Cần nhập Tiêu đề chiến dịch Push/ZNS." });
         var seq = await db.PushCampaigns.AsNoTracking().CountAsync() + 1;
-        var code = string.IsNullOrWhiteSpace(input.CampaignCode) ? $"CMP-{DateTime.Now:yyyyMM}-{seq:D3}" : input.CampaignCode.Trim().ToUpperInvariant();
+        var code = string.IsNullOrWhiteSpace(input.CampaignCode)
+            ? await MobileRules.FreeNoAsync(db.PushCampaigns.Select(x => x.CampaignCode), n => $"CMP-{DateTime.Now:yyyyMM}-{n:D3}", seq)
+            : input.CampaignCode.Trim().ToUpperInvariant();
         if (await db.PushCampaigns.AnyAsync(c => c.CampaignCode == code))
             return BadRequest(new { error = $"Mã chiến dịch '{code}' đã tồn tại." });
         var entity = new PushCampaignEntity
@@ -1503,27 +1550,35 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         var cmp = await db.PushCampaigns.FirstOrDefaultAsync(x => x.Id == id);
         if (cmp == null) return NotFound(new { error = $"Không tìm thấy chiến dịch #{id}" });
 
-        var cards = await db.CrdCards.AsNoTracking().CountAsync(c => c.CardStatus == "ACTIVE");
-        var garage = await db.CustomerVehicles.AsNoTracking().CountAsync();
-        var audienceBase = cmp.TargetSegment switch
+        if (cmp.Status == "SENT") return BadRequest(new { error = $"Chiến dịch {cmp.CampaignCode} đã phát lúc {cmp.SentAt}." });
+
+        // Đếm khách thật theo số điện thoại. Lượt nhận, mở và đặt hẹn chỉ có khi cổng gửi tin trả về, không ước lượng.
+        var cards = db.CrdCards.AsNoTracking().Where(c => c.CardStatus == "ACTIVE");
+        var cars = db.CustomerVehicles.AsNoTracking();
+        var dueBy = DateTime.Today.AddDays(30).ToString("yyyy-MM-dd");
+        var phones = cmp.TargetSegment switch
         {
-            "PLATINUM" => Math.Max(45, cards * 18),
-            "RECALL" => Math.Max(30, garage * 12),
-            "DUE_MAINTENANCE" => Math.Max(80, garage * 35),
-            _ => Math.Max(150, (cards + garage) * 40)
+            "PLATINUM" => await cards.Where(c => c.CardType == "PLATINUM").Select(c => c.CustomerMobile).ToListAsync(),
+            "RECALL" => await cars.Where(v => v.RecallFlag).Select(v => v.CustomerMobile).ToListAsync(),
+            "DUE_MAINTENANCE" => await cars.Where(v => v.NextMaintenanceDate != null && string.Compare(v.NextMaintenanceDate, dueBy) <= 0).Select(v => v.CustomerMobile).ToListAsync(),
+            _ => (await cards.Select(c => c.CustomerMobile).ToListAsync()).Concat(await cars.Select(v => v.CustomerMobile).ToListAsync()).ToList()
         };
-        var delivered = (int)Math.Round(audienceBase * 0.96);
-        var opened = (int)Math.Round(delivered * 0.62);
-        var booked = (int)Math.Round(opened * 0.24);
-        cmp.SentCount = audienceBase;
-        cmp.DeliveredCount = delivered;
-        cmp.OpenedCount = opened;
-        cmp.BookedCount = booked;
-        cmp.ConversionRatePct = Math.Round(booked * 100.0 / Math.Max(1, audienceBase), 1);
+        var audience = phones.Where(p => !string.IsNullOrWhiteSpace(p)).Distinct().Count();
+        cmp.SentCount = audience;
+        db.SysWebhookOutboxes.Add(new SysWebhookOutboxEntity
+        {
+            EventCode = $"OUT-{cmp.CampaignCode}",
+            EventType = "PUSH_CAMPAIGN",
+            TargetChannel = cmp.Channel == "ZALO_ZNS" ? "ZALO_ZNS" : "HYUNDAIME_PUSH",
+            TargetKey = cmp.CampaignCode,
+            PayloadJson = JsonSerializer.Serialize(new { campaignCode = cmp.CampaignCode, segment = cmp.TargetSegment, audience }),
+            Status = "PENDING",
+            CreatedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")
+        });
         cmp.Status = "SENT";
         cmp.SentAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
         await db.SaveChangesAsync();
-        return Ok(new { message = $"Đã phát chiến dịch {cmp.CampaignCode} tới {audienceBase:N0} thuê bao ({booked} đặt hẹn)", item = cmp });
+        return Ok(new { message = $"Đã đưa chiến dịch {cmp.CampaignCode} vào hàng chờ gửi cho {audience:N0} khách", item = cmp });
     }
 
     [HttpDelete("campaigns/{id:int}")]

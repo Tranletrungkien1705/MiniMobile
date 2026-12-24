@@ -17,7 +17,7 @@ public class MediaController(AppDbContext db) : ControllerBase
 {
     private static readonly HashSet<string> AllowedTypes = new(StringComparer.OrdinalIgnoreCase)
     {
-        "image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif", "image/svg+xml"
+        "image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif", "image/svg+xml", "application/pdf", "video/mp4", "video/webm"
     };
 
     private const long MaxUploadBytes = 5 * 1024 * 1024; // 5 MB
@@ -56,14 +56,14 @@ public class MediaController(AppDbContext db) : ControllerBase
         CancellationToken ct)
     {
         if (file == null || file.Length == 0)
-            return BadRequest(new { error = "Vui lòng chọn tệp hình ảnh để tải lên." });
+            return BadRequest(new { error = "Vui lòng chọn tệp để tải lên." });
 
         if (file.Length > MaxUploadBytes)
-            return BadRequest(new { error = "Dung lượng ảnh vượt quá giới hạn 5 MB." });
+            return BadRequest(new { error = "Tệp vượt quá giới hạn 5 MB." });
 
         var contentType = string.IsNullOrWhiteSpace(file.ContentType) ? "image/png" : file.ContentType.Trim();
         if (!AllowedTypes.Contains(contentType))
-            return BadRequest(new { error = "Chỉ hỗ trợ định dạng ảnh PNG, JPG, WEBP, GIF hoặc SVG." });
+            return BadRequest(new { error = "Chỉ nhận ảnh PNG, JPG, WEBP, GIF, SVG, tệp PDF hoặc video MP4, WebM." });
 
         using var ms = new MemoryStream();
         await file.CopyToAsync(ms, ct);
@@ -128,6 +128,9 @@ public class MediaController(AppDbContext db) : ControllerBase
             return NotFound(new { error = "Không tìm thấy hình ảnh." });
 
         Response.Headers.CacheControl = "public, max-age=86400";
+        Response.Headers.XContentTypeOptions = "nosniff";
+        // SVG do người dùng tải lên có thể chứa mã; mở thẳng tệp cũng không được chạy.
+        if (asset.ContentType.Contains("svg", StringComparison.OrdinalIgnoreCase)) Response.Headers.ContentSecurityPolicy = "sandbox; default-src 'none'; style-src 'unsafe-inline'";
         return File(asset.Data, asset.ContentType);
     }
 

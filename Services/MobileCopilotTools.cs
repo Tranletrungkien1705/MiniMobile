@@ -293,7 +293,7 @@ public sealed class GetDealerMobileKpiTool(IServiceScopeFactory scopeFactory) : 
             var dCsat = csats.Where(c => c.DealerCode == d.DealerCode).ToList();
             var openSync = syncs.Count(s => s.DealerCode == d.DealerCode && s.ConflictStatus == "OPEN");
             var rev = (decimal)dRos.Sum(r => Math.Round(HtcMobileGuards.CalcCustomerServiceFee(r), 0));
-            var avgCsat = dCsat.Count > 0 ? Math.Round(dCsat.Average(c => c.Rating), 2) : 5.0;
+            var avgCsat = dCsat.Count > 0 ? Math.Round(dCsat.Average(c => c.Rating), 2) : (double?)null;
 
             totalRev += rev;
             totalBookings += dApps.Count;
@@ -306,7 +306,7 @@ public sealed class GetDealerMobileKpiTool(IServiceScopeFactory scopeFactory) : 
                 dApps.Count.ToString(),
                 dRos.Count.ToString(),
                 $"{rev:N0} đ",
-                $"{avgCsat:0.##} ★",
+                avgCsat is null ? "Chưa có" : $"{avgCsat:0.##} ★",
                 openSync.ToString()
             ]);
         }
