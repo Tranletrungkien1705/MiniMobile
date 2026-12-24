@@ -269,6 +269,11 @@ public class MobilePlatformController(AppDbContext db, IMobileExportService expo
         ob.Status = "SENT";
         ob.RetryCount++;
         ob.SentAt = NowStr();
+        if (ob.EventType == "PUSH_CAMPAIGN" && await db.PushCampaigns.FirstOrDefaultAsync(c => c.CampaignCode == ob.TargetKey) is { Status: "QUEUED" } cmp)
+        {
+            cmp.Status = "SENT";
+            cmp.SentAt = ob.SentAt;
+        }
         await db.SaveChangesAsync();
         return Ok(new { message = $"Đã đánh dấu sự kiện {ob.EventCode} là đã gửi qua {ob.TargetChannel} (chưa nối cổng gửi tự động)", item = ob });
     }

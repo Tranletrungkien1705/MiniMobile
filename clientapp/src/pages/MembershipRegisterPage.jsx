@@ -10,7 +10,7 @@ import PickerModal from '../components/PickerModal';
 import { VinaConsentCheckbox, submitVinaConsent } from '../vinacore-ui/components/VinaConsentCheckbox.jsx';
 import { useVinaPageExport } from '../vinacore-ui/index.js';
 
-const MEMBER_STEPS = ['Chờ duyệt', 'Đã duyệt', 'Hoàn tất', 'Đã đồng bộ DMS'];
+const MEMBER_STEPS = ['Chờ duyệt', 'Đã duyệt', 'Hoàn tất', 'Đã chuyển DMS'];
 
 function getMemberStepIdx(reg) {
   if (!reg) return 0;
@@ -202,7 +202,7 @@ export default function MembershipRegisterPage({ pickers, globalSearch, onNaviga
     try {
       const res = await apiPost(`/api/Membership/ReqMemberRegister/${encodeURIComponent(codeSys)}/sync-dms`, {});
       const cardInfo = res?.card?.CardNo ? ` · Thẻ ${res.card.CardNo} (${res.card.MemberNo})` : '';
-      setFlash({ ok: true, msg: `Đã đồng bộ DMS cho hồ sơ ${codeSys}${cardInfo}` });
+      setFlash({ ok: true, msg: `Đã cấp thẻ và đánh dấu chuyển DMS cho hồ sơ ${codeSys}${cardInfo}` });
       await loadList();
       if (detailData?.Req_MemberRegister?.ReqMemberRegisterCodeSys === codeSys) {
         await openDetail(codeSys);
@@ -592,7 +592,7 @@ export default function MembershipRegisterPage({ pickers, globalSearch, onNaviga
             tone: regStatus === 'FINISH' ? 'ok' : regStatus === 'APPROVE' ? 'info' : regStatus === 'PENDING' ? 'warn' : 'err'
           },
           {
-            label: regSynced ? 'Đã đồng bộ DMS' : 'Chưa đồng bộ DMS',
+            label: regSynced ? 'Đã chuyển DMS' : 'Chưa chuyển DMS',
             tone: regSynced ? 'ok' : 'neutral'
           }
         ] : []}

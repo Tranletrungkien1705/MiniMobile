@@ -126,6 +126,13 @@ public sealed class MobileRuleTests : IDisposable
         Assert.Equal(real, sent.GetProperty("SentCount").GetInt32());
         Assert.Equal(0, sent.GetProperty("OpenedCount").GetInt32());
         Assert.IsType<BadRequestObjectResult>(await _ops.SendPushCampaign(id));
+        // Vào hàng chờ chưa phải là đã gửi; chỉ thành SENT khi sự kiện được xác nhận
+        Assert.Equal("QUEUED", sent.GetProperty("Status").GetString());
+        var code = sent.GetProperty("CampaignCode").GetString();
+        var ob = await _db.SysWebhookOutboxes.AsNoTracking().FirstAsync(o => o.TargetKey == code);
+        _db.ChangeTracker.Clear();
+        Assert.IsType<OkObjectResult>(await _plat.DispatchOutbox(ob.Id));
+        Assert.Equal("SENT", (await _db.PushCampaigns.AsNoTracking().FirstAsync(c => c.Id == id)).Status);
     }
 
     [Fact]
@@ -152,6 +159,19 @@ public sealed class MobileRuleTests : IDisposable
 /// <summary>Bấm đúp cùng lúc qua HTTP chỉ ghi một lần; lỗi luật trả 400 kèm câu tiếng Việt.</summary>
 public sealed class MobileRuleHttpTests(MobilePlatformWebFactory factory) : IClassFixture<MobilePlatformWebFactory>
 {
+    [Theory]
+    [InlineData("https://minimobile-v2.onrender.com", true)]
+    [InlineData("https://ke-la.onrender.com", false)]
+    [InlineData("http://minimobile-v2.onrender.com", false)]
+    public async Task Cors_ChiNhanHostCuaApp(string origin, bool allowed)
+    {
+        using var client = factory.CreateClient();
+        using var req = new HttpRequestMessage(HttpMethod.Get, "/healthz");
+        req.Headers.Add("Origin", origin);
+        using var res = await client.SendAsync(req);
+        Assert.Equal(allowed, res.Headers.Contains("Access-Control-Allow-Origin"));
+    }
+
     [Fact]
     public async Task ParallelRedeem_TakesPointsOnce()
     {

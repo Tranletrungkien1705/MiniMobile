@@ -370,12 +370,12 @@ public class MembershipController(AppDbContext db) : ControllerBase
                 row.ApproveBy = string.IsNullOrWhiteSpace(row.ApproveBy) ? "SA.OS.HM" : row.ApproveBy;
             }
             row.ReqMemberRegisterStatus = "FINISH";
-            row.Remark = $"Đã đồng bộ DMS & cấp thẻ {card.CardNo}";
+            row.Remark = $"Đã cấp thẻ {card.CardNo}, đánh dấu chuyển DMS";
         }
         row.LUDTimeUTC = nowUtc;
         row.LogLUDTimeUTC = nowUtc;
         await db.SaveChangesAsync();
-        return Ok(new { message = $"Đã đồng bộ DMS và cấp thẻ {card.CardNo} ({card.MemberNo})", item = MapToDto(row), card });
+        return Ok(new { message = $"Đã cấp thẻ {card.CardNo} ({card.MemberNo}) và đánh dấu chuyển DMS. App chưa nối DMS thật, cần nhập thẻ bên DMS.", item = MapToDto(row), card });
     }
 
     private async Task<CrdCardEntity> EnsureMemberCardForRegistrationAsync(ReqMemberRegisterEntity row, string nowLocal)

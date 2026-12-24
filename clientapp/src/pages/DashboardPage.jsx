@@ -19,13 +19,13 @@ const PHONES = [
   { label: 'Thiết bị đang hoạt động', unit: 'đang hoạt động', to: 'mobile:devices', of: (k, m) => m.devices }
 ];
 const FLEET = [
-  ['Đặt hàng đại lý', 'https://minidms.onrender.com'], ['Kho phụ tùng', 'https://miniwms.onrender.com'], ['Showroom', 'https://minishowroom.onrender.com'],
-  ['Xưởng dịch vụ', 'https://miniservice-hytf.onrender.com'], ['Bảo hiểm xe', 'https://miniinsurance.onrender.com'], ['Truy xuất nguồn gốc', 'https://minitrace.onrender.com']
+  ['Đặt hàng đại lý', 'https://minidms-v2.onrender.com'], ['Kho phụ tùng', 'https://miniwms-iegk.onrender.com'], ['Showroom', 'https://minishowroom-b4f4.onrender.com'],
+  ['Xưởng dịch vụ', 'https://miniservice-ev12.onrender.com'], ['Bảo hiểm xe', 'https://miniinsurance-n1vy.onrender.com'], ['Truy xuất nguồn gốc', 'https://minitrace-pfb4.onrender.com']
 ];
 const Wait = () => <i className="pw-wait" aria-label="Đang tải" />;
 
 const APP_STEPS = ['Chờ xác nhận', 'Đã xác nhận', 'Hoàn tất'];
-const MEMBER_STEPS = ['Chờ duyệt', 'Đã duyệt', 'Đã đồng bộ DMS'];
+const MEMBER_STEPS = ['Chờ duyệt', 'Đã duyệt', 'Đã chuyển DMS'];
 const RO_STEPS = ['Tiếp nhận', 'Đang sửa', 'Sửa xong', 'Kiểm tra', 'Giao xe'];
 
 function getAppStepIdx(status) {
@@ -138,7 +138,7 @@ export default function DashboardPage({ onNavigate, globalSearch, session }) {
     setActionBusy(true);
     try {
       await apiPost(`/api/Membership/ReqMemberRegister/${encodeURIComponent(codeSys)}/sync-dms`, {});
-      setFlash({ ok: true, msg: `Đã đồng bộ DMS cho hồ sơ ${codeSys}` });
+      setFlash({ ok: true, msg: `Đã cấp thẻ và đánh dấu chuyển DMS cho hồ sơ ${codeSys}` });
       await load();
       if (drawer?.kind === 'reg' && drawer.row?.ReqMemberRegisterCodeSys === codeSys) {
         const fresh = await apiGet(`/api/Membership/ReqMemberRegister/${encodeURIComponent(codeSys)}`).catch(() => null);
@@ -342,7 +342,7 @@ export default function DashboardPage({ onNavigate, globalSearch, session }) {
           subtitle={`${reg.CarNo || '—'} · ${reg.ModelName || 'Hyundai'} · Đại lý ${reg.DLCodeRegis || '—'}`}
           badges={[
             { label: st === 'FINISH' ? 'Hoàn tất' : st === 'APPROVE' ? 'Đã duyệt' : st === 'PENDING' ? 'Chờ duyệt' : st === 'CANCEL' ? 'Đã hủy' : st === 'REJECT' ? 'Từ chối' : st, tone: st === 'FINISH' ? 'ok' : st === 'APPROVE' ? 'info' : st === 'PENDING' ? 'warn' : 'err' },
-            { label: synced ? 'Đã đồng bộ DMS' : 'Chưa đồng bộ DMS', tone: synced ? 'ok' : 'neutral' }
+            { label: synced ? 'Đã chuyển DMS' : 'Chưa chuyển DMS', tone: synced ? 'ok' : 'neutral' }
           ]}
           stepper={{
             title: 'Quy trình phê duyệt & Đồng bộ DMS',

@@ -470,7 +470,7 @@ export default function MobilePlatformPage({ activeTab, onTabChange }) {
                 { key: 'Status', label: 'Trạng thái', render: o => <span className={`badge ${o.Status === 'SENT' ? 'ok' : 'warn'}`}>{o.Status}</span> }
               ]}
               renderActions={o => o.Status !== 'SENT' && (
-                <button type="button" className="ok sm" onClick={async () => { const r = await apiPost(`/api/v1/mobile/outbox/${o.Id}/dispatch`, {}); setFlash({ ok: true, msg: r.message }); await loadTab('devices'); }}>Đẩy ngay</button>
+                <button type="button" className="ok sm" onClick={async () => { const r = await apiPost(`/api/v1/mobile/outbox/${o.Id}/dispatch`, {}); setFlash({ ok: true, msg: r.message }); await loadTab('devices'); }}>Đánh dấu đã gửi</button>
               )}
             />
           </div>

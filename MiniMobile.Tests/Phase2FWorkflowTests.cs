@@ -167,7 +167,7 @@ public class Phase2FWorkflowTests
 
         var sent = Assert.IsType<OkObjectResult>(await ops.SendPushCampaign(cmpId));
         var sentJson = JsonSerializer.Serialize(sent.Value);
-        Assert.Contains("\"Status\":\"SENT\"", sentJson);
+        Assert.Contains("\"Status\":\"QUEUED\"", sentJson); // mới vào hàng chờ, chưa gửi
 
         Assert.IsType<OkObjectResult>(await ops.SaveDealer(new MstDealerEntity
         {

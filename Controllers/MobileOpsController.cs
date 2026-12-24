@@ -1506,7 +1506,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
     public async Task<IActionResult> ListPushCampaigns()
     {
         var items = await db.PushCampaigns.AsNoTracking().OrderByDescending(x => x.Id).ToListAsync();
-        var totalSent = items.Sum(x => x.SentCount);
+        var totalSent = items.Where(x => x.Status == "SENT").Sum(x => x.SentCount);
         var totalOpened = items.Sum(x => x.OpenedCount);
         var totalBooked = items.Sum(x => x.BookedCount);
         var openRate = totalSent > 0 ? Math.Round(totalOpened * 100.0 / totalSent, 1) : 0;
@@ -1551,6 +1551,7 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
         if (cmp == null) return NotFound(new { error = $"Không tìm thấy chiến dịch #{id}" });
 
         if (cmp.Status == "SENT") return BadRequest(new { error = $"Chiến dịch {cmp.CampaignCode} đã phát lúc {cmp.SentAt}." });
+        if (cmp.Status == "QUEUED") return BadRequest(new { error = $"Chiến dịch {cmp.CampaignCode} đang ở hàng chờ gửi." });
 
         // Đếm khách thật theo số điện thoại. Lượt nhận, mở và đặt hẹn chỉ có khi cổng gửi tin trả về, không ước lượng.
         var cards = db.CrdCards.AsNoTracking().Where(c => c.CardStatus == "ACTIVE");
@@ -1575,10 +1576,9 @@ public class MobileOpsController(AppDbContext db) : ControllerBase
             Status = "PENDING",
             CreatedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")
         });
-        cmp.Status = "SENT";
-        cmp.SentAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        cmp.Status = "QUEUED"; // chỉ thành SENT khi sự kiện trong hàng chờ được xác nhận đã gửi
         await db.SaveChangesAsync();
-        return Ok(new { message = $"Đã đưa chiến dịch {cmp.CampaignCode} vào hàng chờ gửi cho {audience:N0} khách", item = cmp });
+        return Ok(new { message = $"Đã đưa chiến dịch {cmp.CampaignCode} vào hàng chờ gửi cho {audience:N0} khách. App chưa nối cổng gửi tin nên chưa có tin nào được gửi.", item = cmp });
     }
 
     [HttpDelete("campaigns/{id:int}")]

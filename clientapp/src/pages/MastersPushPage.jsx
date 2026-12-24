@@ -142,7 +142,7 @@ export default function MastersPushPage({ activeTab, onTabChange }) {
         params: { title: 'Master Tham số Hệ thống', fileName: 'master-tham-so-he-thong', rows: paramsList, columns: [{ key: 'ParamCode', label: 'Mã tham số' }, { key: 'ParamGroup', label: 'Nhóm' }, { key: 'ParamValue', label: 'Giá trị' }, { key: 'Description', label: 'Mô tả' }] },
         recalls: { title: 'Master Chiến dịch Triệu hồi VIN (Recall)', fileName: 'master-chien-dich-recall', rows: recalls, columns: [{ key: 'CampaignCode', label: 'Mã Recall' }, { key: 'ModelCode', label: 'Dòng xe' }, { key: 'Title', label: 'Tiêu đề' }, { key: 'FixDescription', label: 'Phương án xử lý' }, { key: 'StartDate', label: 'Ngày bắt đầu' }] },
         audit: { title: 'Nhật ký Kiểm toán Hệ thống (Audit Log)', fileName: 'nhat-ky-kiem-toan-audit', rows: auditLogs, columns: [{ key: 'CreatedAt', label: 'Thời điểm' }, { key: 'Actor', label: 'Người thực hiện' }, { key: 'Action', label: 'Hành động' }, { key: 'EntityType', label: 'Bảng' }, { key: 'EntityKey', label: 'Khóa' }, { key: 'Summary', label: 'Chi tiết' }] },
-        campaigns: { title: 'Chiến dịch Push Marketing & Zalo ZNS', fileName: 'chien-dich-push-zalo-zns', rows: campData.items || [], columns: [{ key: 'CampaignCode', label: 'Mã CD' }, { key: 'Title', label: 'Tiêu đề' }, { key: 'Channel', label: 'Kênh' }, { key: 'TargetSegment', label: 'Phân khúc' }, { key: 'SentCount', label: 'Đã gửi', align: 'right' }, { key: 'OpenedCount', label: 'Đã mở', align: 'right' }, { key: 'BookedCount', label: 'Đặt hẹn', align: 'right' }, { key: 'Status', label: 'Trạng thái' }] }
+        campaigns: { title: 'Chiến dịch Push Marketing & Zalo ZNS', fileName: 'chien-dich-push-zalo-zns', rows: campData.items || [], columns: [{ key: 'CampaignCode', label: 'Mã CD' }, { key: 'Title', label: 'Tiêu đề' }, { key: 'Channel', label: 'Kênh' }, { key: 'TargetSegment', label: 'Phân khúc' }, { key: 'SentCount', label: 'Khách nhận', align: 'right' }, { key: 'OpenedCount', label: 'Đã mở', align: 'right' }, { key: 'BookedCount', label: 'Đặt hẹn', align: 'right' }, { key: 'Status', label: 'Trạng thái' }] }
       };
       const cur = specs[tab] || specs.campaigns;
       return exportTable('xlsx', { ...cur, subtitle: `Tổng ${(cur.rows || []).length} bản ghi` });
@@ -158,7 +158,7 @@ export default function MastersPushPage({ activeTab, onTabChange }) {
         params: { title: 'MASTER THAM SỐ HỆ THỐNG', fileName: 'master-tham-so-he-thong', rows: paramsList, columns: [{ key: 'ParamCode', label: 'Mã tham số' }, { key: 'ParamGroup', label: 'Nhóm' }, { key: 'ParamValue', label: 'Giá trị' }, { key: 'Description', label: 'Mô tả' }] },
         recalls: { title: 'MASTER CHIẾN DỊCH RECALL VIN', fileName: 'master-chien-dich-recall', rows: recalls, columns: [{ key: 'CampaignCode', label: 'Mã Recall' }, { key: 'ModelCode', label: 'Dòng xe' }, { key: 'Title', label: 'Tiêu đề' }, { key: 'StartDate', label: 'Bắt đầu' }] },
         audit: { title: 'NHẬT KÝ KIỂM TOÁN HỆ THỐNG', fileName: 'nhat-ky-kiem-toan-audit', rows: auditLogs, columns: [{ key: 'CreatedAt', label: 'Thời điểm' }, { key: 'Actor', label: 'Người TH' }, { key: 'Action', label: 'Hành động' }, { key: 'EntityKey', label: 'Khóa' }, { key: 'Summary', label: 'Chi tiết' }] },
-        campaigns: { title: 'CHIẾN DỊCH PUSH & ZALO ZNS', fileName: 'chien-dich-push-zalo-zns', rows: campData.items || [], columns: [{ key: 'CampaignCode', label: 'Mã CD' }, { key: 'Title', label: 'Tiêu đề' }, { key: 'Channel', label: 'Kênh' }, { key: 'SentCount', label: 'Đã gửi', align: 'right' }, { key: 'BookedCount', label: 'Đặt hẹn', align: 'right' }, { key: 'Status', label: 'Trạng thái' }] }
+        campaigns: { title: 'CHIẾN DỊCH PUSH & ZALO ZNS', fileName: 'chien-dich-push-zalo-zns', rows: campData.items || [], columns: [{ key: 'CampaignCode', label: 'Mã CD' }, { key: 'Title', label: 'Tiêu đề' }, { key: 'Channel', label: 'Kênh' }, { key: 'SentCount', label: 'Khách nhận', align: 'right' }, { key: 'BookedCount', label: 'Đặt hẹn', align: 'right' }, { key: 'Status', label: 'Trạng thái' }] }
       };
       const cur = specs[tab] || specs.campaigns;
       return exportTable('pdf', { ...cur, subtitle: `Tổng ${(cur.rows || []).length} bản ghi` });
@@ -236,15 +236,15 @@ export default function MastersPushPage({ activeTab, onTabChange }) {
                 { key: 'Title', label: 'Tiêu đề chiến dịch' },
                 { key: 'Channel', label: 'Kênh', render: c => <span className="pill">{c.Channel}</span> },
                 { key: 'TargetSegment', label: 'Phân khúc' },
-                { key: 'SentCount', label: 'Đã gửi', align: 'right', render: c => fmtNum(c.SentCount) },
+                { key: 'SentCount', label: 'Khách nhận', align: 'right', render: c => fmtNum(c.SentCount) },
                 { key: 'OpenedCount', label: 'Đã mở', align: 'right', render: c => fmtNum(c.OpenedCount) },
                 { key: 'BookedCount', label: 'Đặt hẹn', align: 'right', render: c => <b>{fmtNum(c.BookedCount)}</b> },
                 { key: 'ConversionRatePct', label: 'Tỷ lệ CĐ', align: 'right', render: c => `${c.ConversionRatePct}%` },
-                { key: 'Status', label: 'Trạng thái', render: c => <span className={`badge ${c.Status === 'SENT' ? 'ok' : 'warn'}`}>{c.Status}</span> }
+                { key: 'Status', label: 'Trạng thái', render: c => <span className={`badge ${c.Status === 'SENT' ? 'ok' : 'warn'}`}>{{ DRAFT: 'Nháp', SCHEDULED: 'Đã hẹn', QUEUED: 'Chờ gửi', SENT: 'Đã gửi' }[c.Status] || c.Status}</span> }
               ]}
               renderActions={c => (
                 <div className="toolbar-group">
-                  {c.Status !== 'SENT' && <button type="button" className="ok sm" onClick={() => dispatchCampaign(c.Id)}>Phát tin</button>}
+                  {c.Status !== 'SENT' && c.Status !== 'QUEUED' && <button type="button" className="ok sm" onClick={() => dispatchCampaign(c.Id)}>Đưa vào hàng chờ</button>}
                   <button type="button" className="danger sm" onClick={async () => { await apiDelete(`/api/ops/campaigns/${c.Id}`); await load(); }}>Xóa</button>
                 </div>
               )}

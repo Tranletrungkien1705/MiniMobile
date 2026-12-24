@@ -1161,7 +1161,7 @@ public class PushCampaignEntity
     public int OpenedCount { get; set; }
     public int BookedCount { get; set; }
     public double ConversionRatePct { get; set; }
-    public string Status { get; set; } = "DRAFT"; // DRAFT | SCHEDULED | SENT
+    public string Status { get; set; } = "DRAFT"; // DRAFT | SCHEDULED | QUEUED | SENT
     public string? SentAt { get; set; }
     public string? CreatedAt { get; set; }
 }

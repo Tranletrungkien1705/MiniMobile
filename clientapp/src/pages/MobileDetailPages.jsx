@@ -41,7 +41,7 @@ const WARRANTY_STATUS_LABEL = {
   REJECTED: { label: 'Từ chối', tone: 'err' }
 };
 
-const MEMBER_STEPS = ['Chờ duyệt', 'Đã duyệt', 'Hoàn tất', 'Đã đồng bộ DMS'];
+const MEMBER_STEPS = ['Chờ duyệt', 'Đã duyệt', 'Hoàn tất', 'Đã chuyển DMS'];
 
 function getMemberStepIdx(reg) {
   if (!reg) return 0;
@@ -829,7 +829,7 @@ export function MembershipDetailPage({ reqNo, pickers, onBack, onOpenMember }) {
         ],
         rows: [
           { Field: 'Mã hồ sơ', Value: reg.ReqMemberRegisterCodeSys },
-          { Field: 'Trạng thái / DMS', Value: `${reg.ReqMemberRegisterStatus} · ${regSynced ? 'Đã đồng bộ DMS' : 'Chưa đồng bộ'}` },
+          { Field: 'Trạng thái / DMS', Value: `${reg.ReqMemberRegisterStatus} · ${regSynced ? 'Đã chuyển DMS' : 'Chưa đồng bộ'}` },
           { Field: 'Họ tên / SĐT', Value: `${reg.CustomerName} · ${reg.CustomerPhoneNo}` },
           { Field: 'CCCD / CMND', Value: reg.CustomerIDNo || '—' },
           { Field: 'Biển số / VIN', Value: `${reg.CarNo || '—'} · ${reg.VIN || '—'}` },
@@ -863,7 +863,7 @@ export function MembershipDetailPage({ reqNo, pickers, onBack, onOpenMember }) {
     try {
       const res = await apiPost(`/api/Membership/ReqMemberRegister/${encodeURIComponent(reg.ReqMemberRegisterCodeSys)}/sync-dms`, {});
       const cardInfo = res?.card?.CardNo ? ` · Thẻ ${res.card.CardNo} (${res.card.MemberNo})` : '';
-      setFlash({ ok: true, msg: `Đã đồng bộ DMS thành công${cardInfo}` });
+      setFlash({ ok: true, msg: `Đã cấp thẻ và đánh dấu chuyển DMS${cardInfo}` });
       await loadDetail();
     } catch (e) {
       setFlash({ ok: false, msg: e.message });
@@ -914,7 +914,7 @@ export function MembershipDetailPage({ reqNo, pickers, onBack, onOpenMember }) {
               {regStatus}
             </span>
             <span className={`badge ${regSynced ? 'ok' : 'neutral'}`}>
-              {regSynced ? `Đã đồng bộ DMS${reg.MemberNo ? ` (${reg.MemberNo})` : ''}` : 'Chưa đồng bộ DMS'}
+              {regSynced ? `Đã chuyển DMS${reg.MemberNo ? ` (${reg.MemberNo})` : ''}` : 'Chưa chuyển DMS'}
             </span>
           </div>
           <div className="toolbar-group">

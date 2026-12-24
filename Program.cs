@@ -66,10 +66,9 @@ builder.Services.AddCors(options =>
         policy.SetIsOriginAllowed(origin =>
         {
             if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri)) return false;
-            var host = uri.Host;
-            return host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
-                || host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase)
-                || (uri.Scheme == Uri.UriSchemeHttps && host.EndsWith(".onrender.com", StringComparison.OrdinalIgnoreCase));
+            // Không app nào gọi chéo sang đây kèm cookie: chỉ nhận đúng host của app; localhost cho máy phát triển.
+            if (uri.Host is "localhost" or "127.0.0.1") return !builder.Environment.IsProduction();
+            return uri.Scheme == Uri.UriSchemeHttps && uri.Host == "minimobile-v2.onrender.com";
         })
         .AllowAnyHeader()
         .AllowAnyMethod()
@@ -240,6 +239,7 @@ app.UseStaticFiles();
 app.UseCors("VinaCoreCors");
 app.UseAuthentication();
 app.UseAuthorization();
+app.Use(AccountGate.InvokeAsync);
 
 /// <summary>Endpoint kiểm tra tình trạng sống (health check) cho hạ tầng Render/Docker.</summary>
 app.MapGet("/healthz", () => "ok").AllowAnonymous();
@@ -268,7 +268,7 @@ int? wmsStock = null;
 var wmsStockAskedAt = DateTime.MinValue;
 app.MapGet("/api/home", async (ClaimsPrincipal u, AppDbContext db, IHttpClientFactory hf, CancellationToken ct) =>
 {
-    var wmsBaseUrl = (Environment.GetEnvironmentVariable("MINIWMS_URL") ?? "https://miniwms.onrender.com").TrimEnd('/');
+    var wmsBaseUrl = (Environment.GetEnvironmentVariable("MINIWMS_URL") ?? "https://miniwms-iegk.onrender.com").TrimEnd('/');
     // Không chờ MiniWMS: trả số đọc được gần nhất, làm mới ở nền tối đa mỗi 5 phút.
     var stock = wmsStock;
     if (DateTime.UtcNow - wmsStockAskedAt > TimeSpan.FromMinutes(5))
@@ -302,12 +302,12 @@ app.MapGet("/api/home", async (ClaimsPrincipal u, AppDbContext db, IHttpClientFa
         },
         modules = new object[]
         {
-            new { name = "Đơn hàng", icon = "cart", url = "https://minidms.onrender.com" },
+            new { name = "Đơn hàng", icon = "cart", url = "https://minidms-v2.onrender.com" },
             new { name = "Kho", icon = "hdd-stack", url = wmsBaseUrl },
-            new { name = "Bán xe", icon = "car-front", url = "https://minishowroom.onrender.com" },
-            new { name = "Dịch vụ", icon = "tools", url = "https://miniservice-hytf.onrender.com" },
-            new { name = "Bảo hiểm", icon = "shield-shaded", url = "https://miniinsurance.onrender.com" },
-            new { name = "Truy xuất", icon = "diagram-3", url = "https://minitrace.onrender.com" }
+            new { name = "Bán xe", icon = "car-front", url = "https://minishowroom-b4f4.onrender.com" },
+            new { name = "Dịch vụ", icon = "tools", url = "https://miniservice-ev12.onrender.com" },
+            new { name = "Bảo hiểm", icon = "shield-shaded", url = "https://miniinsurance-n1vy.onrender.com" },
+            new { name = "Truy xuất", icon = "diagram-3", url = "https://minitrace-pfb4.onrender.com" }
         }
     });
 }).RequireAuthorization();
