@@ -28,19 +28,23 @@ import MobilePlatformPage from './pages/MobilePlatformPage';
 import {
   LoyaltyMemberDetailPage,
   MembershipDetailPage,
-  ServiceRoDetailPage
+  ServiceRoDetailPage,
+  decodeDetailSegment,
+  detailScreenKey
 } from './pages/MobileDetailPages';
 
 function parseDetailPath(pathname) {
   const p = pathname || '/';
   const roMatch = p.match(/^\/service-ops\/ro\/([^/]+)\/?$/i);
   if (roMatch) {
-    const code = decodeURIComponent(roMatch[1]);
+    const code = decodeDetailSegment(roMatch[1]);
+    if (!code) return null;
     return { kind: 'service-ro', param: code, baseRoute: 'service-ops:ro-crud', label: `Lệnh sửa chữa ${code}` };
   }
   const memMatch = p.match(/^\/membership\/([^/]+)\/?$/i);
   if (memMatch) {
-    const code = decodeURIComponent(memMatch[1]);
+    const code = decodeDetailSegment(memMatch[1]);
+    if (!code) return null;
     return { kind: 'membership', param: code, baseRoute: 'memberships', label: `Hồ sơ Hội viên ${code}` };
   }
   const loyMatch = p.match(/^\/loyalty\/members\/([^/]+)\/?$/i);
@@ -309,7 +313,19 @@ function AppInner() {
     { path: 'showroom:fees', label: 'Dự toán giá lăn bánh & Xem ảnh 360°', group: 'Tác vụ nhanh' }
   ], []);
 
+  const scopedDetailKey = detailView && ['service-ro', 'membership'].includes(detailView.kind)
+    ? detailScreenKey(detailView.kind, detailView.param) : '';
+  const exportOwnerCurrent = () => {
+    const live = parseDetailPath(window.location.pathname);
+    const liveKey = live && ['service-ro', 'membership'].includes(live.kind) ? detailScreenKey(live.kind, live.param) : '';
+    if (scopedDetailKey || liveKey || pageExport?.screenKey?.startsWith('mobile-detail:')) {
+      return !!scopedDetailKey && scopedDetailKey === liveKey && pageExport?.screenKey === scopedDetailKey;
+    }
+    return true;
+  };
+
   const handleTopExport = async (kind) => {
+    if (!exportOwnerCurrent()) return;
     const handler = kind === 'xlsx' ? pageExport?.onExportExcel : pageExport?.onExportPdf;
     if (!handler) {
       setExportErr('Màn hình hiện tại chưa nạp xong dữ liệu để xuất.');
@@ -345,8 +361,8 @@ function AppInner() {
 
   const NON_EXPORT_PAGES = ['sso-gateway', 'mobile-platform', 'dashboard'];
   const canExport = !NON_EXPORT_PAGES.includes(page);
-  const showExcel = canExport && !!pageExport?.onExportExcel;
-  const showPdf = canExport && !!pageExport?.onExportPdf;
+  const showExcel = canExport && exportOwnerCurrent() && !!pageExport?.onExportExcel;
+  const showPdf = canExport && exportOwnerCurrent() && !!pageExport?.onExportPdf;
 
   if (!session.checked || (!session.authenticated && (!ssoError || ssoRetrying))) {
     return (
@@ -473,6 +489,7 @@ function AppInner() {
           {pickerErr && <div className="flash err"><span>{pickerErr}</span><button type="button" className="ghost xs" onClick={() => setPickerErr('')}>×</button></div>}
           {detailView?.kind === 'service-ro' && (
             <ServiceRoDetailPage
+              key={detailScreenKey(detailView.kind, detailView.param)}
               roNo={detailView.param}
               onBack={() => navigate('service-ops:ro-crud')}
               onNavigate={navigate}
@@ -480,6 +497,7 @@ function AppInner() {
           )}
           {detailView?.kind === 'membership' && (
             <MembershipDetailPage
+              key={detailScreenKey(detailView.kind, detailView.param)}
               reqNo={detailView.param}
               pickers={pickers}
               onBack={() => navigate('memberships')}

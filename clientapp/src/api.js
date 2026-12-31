@@ -43,13 +43,13 @@ async function parseResp(res) {
   return data;
 }
 
-export async function apiGet(url, withAuth = false) {
+export async function apiGet(url, withAuth = false, options = undefined) {
   const headers = {};
   if (withAuth) {
     const t = getSsoToken();
     if (t) headers.Authorization = `Bearer ${t}`;
   }
-  const res = await fetch(url, { credentials: 'include', headers });
+  const res = await fetch(url, { credentials: 'include', headers, ...(options?.cache === 'no-store' ? { cache: 'no-store' } : {}) });
   return parseResp(res);
 }
 
@@ -140,13 +140,16 @@ export async function downloadBinaryUrl(url, fallbackName) {
   setTimeout(() => URL.revokeObjectURL(href), 10000);
 }
 
-export async function exportTable(format, { title, subtitle, fileName, columns, rows }) {
+export async function exportTable(format, { title, subtitle, fileName, columns, rows }, options = undefined) {
+  const isCurrent = options?.isCurrent;
+  if (isCurrent && !isCurrent()) return;
   const ext = format === 'pdf' ? 'pdf' : 'xlsx';
   const baseName = slugifyFileName(fileName || title);
   const res = await fetch(`/api/v1/export/table.${ext}`, {
     credentials: 'include',
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    ...(isCurrent ? { _vcRefreshRetried: true, redirect: 'error' } : {}),
     body: JSON.stringify({
       title,
       subtitle,
@@ -155,8 +158,10 @@ export async function exportTable(format, { title, subtitle, fileName, columns, 
       rows: rows || []
     })
   });
+  if (isCurrent && !isCurrent()) return;
   if (!res.ok) throw new Error(`Xuất ${ext.toUpperCase()} thất bại (${res.status})`);
   const blob = await res.blob();
+  if (isCurrent && !isCurrent()) return;
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

@@ -4,12 +4,98 @@
  *  - /membership/:reqNo         (3 tabs: Thông tin Hội viên & Xe, Ảnh CCCD & Giấy tờ KYC có Click-to-Zoom, Thẩm định & Đồng bộ DMS)
  *  - /loyalty/members/:memberNo (4 tabs: Thẻ & Hạng, Lô điểm FEFO, Lịch sử Tích/Tiêu điểm, Điều chỉnh & Ưu đãi)
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { apiDelete, apiGet, apiPost, apiPut, callGateway, exportTable, fmtNum, fmtVnd, stripHtmlErr } from '../api';
 import { ModalBackdrop } from '../components/BackdropOverlay';
 import DataTable from '../components/DataTable';
 import { Icon, WorkflowStepper } from '../components/EnterprisePrimitives';
 import { useVinaPageExport } from '../vinacore-ui/index.js';
+
+const DETAIL_PATHS = {
+  'service-ro': /^\/service-ops\/ro\/([^/]+)\/?$/i,
+  membership: /^\/membership\/([^/]+)\/?$/i
+};
+
+export function decodeDetailSegment(segment) {
+  if (typeof segment !== 'string') return null;
+  try {
+    const value = decodeURIComponent(segment);
+    return value && value === value.trim() && !/[/\\\u0000-\u001f\u007f]/.test(value) && value !== '.' && value !== '..' ? value : null;
+  } catch { return null; }
+}
+
+export function detailScreenKey(kind, value) {
+  return 'mobile-detail:' + kind + ':' + value;
+}
+
+function detailPathMatches(kind, value, pathname) {
+  const match = pathname.match(DETAIL_PATHS[kind]);
+  return !!match && decodeDetailSegment(match[1]) === value;
+}
+
+function validNativeCode(value) {
+  return typeof value === 'string' && !!value && value === value.trim();
+}
+
+function exactCode(a, b) {
+  return validNativeCode(a) && validNativeCode(b) && a.toLowerCase() === b.toLowerCase();
+}
+
+function uniqueRo(items, code) {
+  if (!Array.isArray(items)) throw new Error('Phản hồi danh sách RO không hợp lệ.');
+  const matches = items.filter(x => exactCode(x?.RONo, code) || exactCode(x?.ROID, code));
+  if (matches.length !== 1 || !validNativeCode(matches[0].ROID) || !validNativeCode(matches[0].RONo)) throw new Error('Không xác định được đúng một lệnh sửa chữa.');
+  return matches[0];
+}
+
+function sameRo(row, ro) {
+  return exactCode(row?.ROID, ro.ROID) && (!row.RONo || exactCode(row.RONo, ro.RONo));
+}
+
+function exactRoContext(ctx, ro) {
+  if (!ctx || !Array.isArray(ctx.details) || !Array.isArray(ctx.supplements) ||
+      !ctx.details.every(x => sameRo(x, ro)) || !ctx.supplements.every(x => sameRo(x, ro)) ||
+      (ctx.qc !== null && !sameRo(ctx.qc, ro))) {
+    throw new Error('Chi tiết RO không khớp hồ sơ đã chọn.');
+  }
+  return ctx;
+}
+
+function relatedRoRows(response, ro) {
+  if (!Array.isArray(response?.items)) throw new Error('Phản hồi dữ liệu liên quan không hợp lệ.');
+  const owned = response.items.filter(x => exactCode(x?.ROID, ro.ROID));
+  if (!owned.every(x => sameRo(x, ro))) throw new Error('Dữ liệu liên quan không khớp mã RO.');
+  return owned;
+}
+
+function exactMembership(detail, code) {
+  if (!exactCode(detail?.Req_MemberRegister?.ReqMemberRegisterCodeSys, code)) throw new Error('Hồ sơ hội viên trả về không khớp mã đã chọn.');
+  for (const key of ['Lst_Req_MemberRegisterIDAttachFile', 'Lst_Req_MemberRegisterVehicleAttachFile', 'Lst_Req_MemberRegisterAttachFile']) {
+    if (!Array.isArray(detail[key]) || !detail[key].every(f => exactCode(f?.ReqMemberRegisterCodeSys, code))) {
+      throw new Error('Tệp hồ sơ hội viên không khớp mã đã chọn.');
+    }
+  }
+  return detail;
+}
+
+const detailGet = url => apiGet(url, false, { cache: 'no-store' });
+
+// One mounted route owner and one current load generation. A→B→A never revives A's old callback.
+function useDetailOwner(kind, value) {
+  const mounted = useRef(false);
+  const epoch = useRef(0);
+  const settled = useRef(0);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; settled.current = 0; epoch.current++; };
+  }, [kind, value]);
+  const live = useCallback(() => mounted.current && detailPathMatches(kind, value, window.location.pathname), [kind, value]);
+  const begin = useCallback(() => { settled.current = 0; return ++epoch.current; }, []);
+  const current = useCallback(n => live() && n === epoch.current, [live]);
+  const settle = useCallback(n => { if (current(n)) { settled.current = n; return true; } return false; }, [current]);
+  const ready = useCallback(n => current(n) && settled.current === n && n !== 0, [current]);
+  return useMemo(() => ({ live, begin, current, settle, ready, epoch }), [live, begin, current, settle, ready]);
+}
 
 const RO_STEPS = ['Tiếp nhận (CRE)', 'Đang sửa (INGA)', 'Sửa xong (RPRD)', 'Kiểm tra (CEND)', 'Giao xe (FNS)', 'Đã thanh toán (PAID)'];
 
@@ -81,7 +167,9 @@ function makeKycPreviewSvg(file, groupLabel) {
  * 1. FULL-PAGE SERVICE RO WORKSPACE: /service-ops/ro/:roNo
  * ============================================================================ */
 export function ServiceRoDetailPage({ roNo, onBack, onNavigate }) {
-  const decodedRoNo = decodeURIComponent(roNo || '');
+  const decodedRoNo = roNo;
+  const owner = useDetailOwner('service-ro', decodedRoNo);
+  const activeEpoch = owner.epoch.current;
   const [tab, setTab] = useState('items');
   const [ro, setRo] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -89,7 +177,6 @@ export function ServiceRoDetailPage({ roNo, onBack, onNavigate }) {
   const [flash, setFlash] = useState(null);
 
   const [workCtx, setWorkCtx] = useState({ details: [], supplements: [], qc: null });
-  const [allSupplements, setAllSupplements] = useState([]);
   const [warrantyClaims, setWarrantyClaims] = useState([]);
   const [csatReviews, setCsatReviews] = useState([]);
   const [vocTickets, setVocTickets] = useState([]);
@@ -109,81 +196,66 @@ export function ServiceRoDetailPage({ roNo, onBack, onNavigate }) {
   const [csatForm, setCsatForm] = useState({ Rating: 5.0, ServiceSpeed: 'Đúng hẹn', AdvisorScore: 'Tận tâm · Chuyên nghiệp', FeedbackNote: '' });
 
   const loadAll = useCallback(async () => {
+    if (!owner.live()) return;
+    const n = owner.begin();
     setLoading(true);
+    setRo(null);
+    setWorkCtx({ details: [], supplements: [], qc: null });
+    setWarrantyClaims([]);
+    setCsatReviews([]);
+    setVocTickets([]);
     try {
-      const [rosRes, supRes, warRes, csatRes, vocRes] = await Promise.all([
-        apiGet(`/api/ops/repair-orders?q=${encodeURIComponent(decodedRoNo)}`),
-        apiGet('/api/v1/workshop/supplements').catch(() => ({ items: [] })),
-        apiGet(`/api/ops/warranty-claims?q=${encodeURIComponent(decodedRoNo)}`).catch(() => ({ items: [] })),
-        apiGet(`/api/ops/csat-reviews?q=${encodeURIComponent(decodedRoNo)}`).catch(() => ({ items: [] })),
-        apiGet('/api/v1/workshop/voc-tickets').catch(() => ({ items: [] }))
+      const rosRes = await detailGet(`/api/ops/repair-orders?q=${encodeURIComponent(decodedRoNo)}`);
+      if (!owner.current(n)) return;
+      const found = uniqueRo(rosRes?.items, decodedRoNo);
+      const [rawCtx, warRes, csatRes, vocRes] = await Promise.all([
+        detailGet(`/api/v1/workshop/ro/${encodeURIComponent(found.ROID)}/details`),
+        detailGet(`/api/ops/warranty-claims?q=${encodeURIComponent(found.RONo)}`),
+        detailGet(`/api/ops/csat-reviews?q=${encodeURIComponent(found.RONo)}`),
+        detailGet('/api/v1/workshop/voc-tickets')
       ]);
-      let found = (rosRes.items || []).find(
-        x => String(x.RONo || '').toLowerCase() === decodedRoNo.toLowerCase() || String(x.ROID) === decodedRoNo
-      );
-      if (!found) {
-        const allRes = await apiGet('/api/ops/repair-orders?q=');
-        found = (allRes.items || []).find(
-          x => String(x.RONo || '').toLowerCase() === decodedRoNo.toLowerCase() || String(x.ROID) === decodedRoNo
-        ) || (allRes.items || [])[0] || null;
-      }
+      if (!owner.current(n)) return;
+      const ctx = exactRoContext(rawCtx, found);
+      const claims = relatedRoRows(warRes, found);
+      const reviews = relatedRoRows(csatRes, found);
+      const tickets = relatedRoRows(vocRes, found);
+      if (!owner.settle(n)) return;
       setRo(found);
-      setAllSupplements(supRes.items || []);
-      setWarrantyClaims(warRes.items || []);
-      setCsatReviews(csatRes.items || []);
-      setVocTickets(vocRes.items || []);
-
-      if (found?.ROID) {
-        const ctx = await apiGet(`/api/v1/workshop/ro/${encodeURIComponent(found.ROID)}/details`).catch(() => ({ details: [], supplements: [], qc: null }));
-        setWorkCtx(ctx || { details: [], supplements: [], qc: null });
-        if (ctx?.qc) {
-          setQcForm({
-            TorqueCheckOk: Boolean(ctx.qc.TorqueCheckOk ?? true),
-            TirePressureOk: Boolean(ctx.qc.TirePressureOk ?? true),
-            EngineBayCleanOk: Boolean(ctx.qc.EngineBayCleanOk ?? true),
-            NoDtcFaultOk: Boolean(ctx.qc.NoDtcFaultOk ?? true),
-            InspectorName: ctx.qc.InspectorName || 'KTV Trưởng QC',
-            QcResult: ctx.qc.QcResult || 'PASS',
-            Note: ctx.qc.Note || ''
-          });
-        }
+      setWorkCtx(ctx);
+      setWarrantyClaims(claims);
+      setCsatReviews(reviews);
+      setVocTickets(tickets);
+      if (ctx.qc) {
+        setQcForm({
+          TorqueCheckOk: Boolean(ctx.qc.TorqueCheckOk ?? true),
+          TirePressureOk: Boolean(ctx.qc.TirePressureOk ?? true),
+          EngineBayCleanOk: Boolean(ctx.qc.EngineBayCleanOk ?? true),
+          NoDtcFaultOk: Boolean(ctx.qc.NoDtcFaultOk ?? true),
+          InspectorName: ctx.qc.InspectorName || 'KTV Trưởng QC',
+          QcResult: ctx.qc.QcResult || 'PASS',
+          Note: ctx.qc.Note || ''
+        });
       }
     } catch (e) {
-      setFlash({ ok: false, msg: e.message || 'Không tải được hồ sơ Lệnh sửa chữa.' });
+      if (owner.current(n)) setFlash({ ok: false, msg: e.message || 'Không tải được hồ sơ Lệnh sửa chữa.' });
     } finally {
-      setLoading(false);
+      if (owner.current(n)) setLoading(false);
     }
-  }, [decodedRoNo]);
+  }, [decodedRoNo, owner]);
 
   useEffect(() => { loadAll(); }, [loadAll]);
 
-  const roSupplements = useMemo(() => {
-    const direct = workCtx.supplements || [];
-    if (direct.length > 0) return direct;
-    if (!ro) return [];
-    return allSupplements.filter(s => String(s.RONo || '').toLowerCase() === String(ro.RONo || '').toLowerCase() || String(s.ROID) === String(ro.ROID));
-  }, [workCtx.supplements, allSupplements, ro]);
-
-  const roWarranty = useMemo(() => {
-    if (!ro) return [];
-    return warrantyClaims.filter(w => String(w.RONo || '').toLowerCase() === String(ro.RONo || '').toLowerCase());
-  }, [warrantyClaims, ro]);
-
-  const roReviews = useMemo(() => {
-    if (!ro) return [];
-    return csatReviews.filter(c => String(c.RONo || '').toLowerCase() === String(ro.RONo || '').toLowerCase());
-  }, [csatReviews, ro]);
-
-  const roVoc = useMemo(() => {
-    if (!ro) return [];
-    return vocTickets.filter(v => String(v.RONo || '').toLowerCase() === String(ro.RONo || '').toLowerCase());
-  }, [vocTickets, ro]);
+  const roSupplements = workCtx.supplements || [];
+  const roWarranty = warrantyClaims;
+  const roReviews = csatReviews;
+  const roVoc = vocTickets;
 
   const detailsTotal = useMemo(() => (workCtx.details || []).reduce((s, d) => s + Number(d.LineTotal || 0), 0), [workCtx.details]);
   const supplementsTotal = useMemo(() => roSupplements.reduce((s, x) => s + Number(x.Amount || 0), 0), [roSupplements]);
 
   useVinaPageExport(
-    ro ? {
+    ro && !loading && owner.ready(activeEpoch) ? {
+      screenKey: detailScreenKey('service-ro', decodedRoNo),
       title: `Hồ sơ Lệnh sửa chữa ${ro.RONo}`,
       onExportExcel: () => exportTable('xlsx', {
         title: `Chi tiết Lệnh sửa chữa ${ro.RONo} — ${ro.CustomerName}`,
@@ -198,7 +270,7 @@ export function ServiceRoDetailPage({ roNo, onBack, onNavigate }) {
           { key: 'LineTotal', label: 'Thành tiền', align: 'right' }
         ],
         rows: (workCtx.details || []).length > 0 ? workCtx.details : [{ LineType: 'RO', ItemCode: ro.RONo, ItemName: ro.CusRequest || 'Dịch vụ xưởng', Qty: 1, UnitPrice: ro.Price || 0, LineTotal: ro.CustomerFee || ro.Price || 0 }]
-      }),
+      }, { isCurrent: () => owner.ready(activeEpoch) }),
       onExportPdf: () => exportTable('pdf', {
         title: `LỆNH SỬA CHỮA XƯỞNG 3S — ${ro.RONo}`,
         subtitle: `KH: ${ro.CustomerName} · Biển số: ${ro.PlateNo} · VIN: ${ro.VIN || '—'}`,
@@ -211,28 +283,30 @@ export function ServiceRoDetailPage({ roNo, onBack, onNavigate }) {
         ],
         rows: ((workCtx.details || []).length > 0 ? workCtx.details : [{ LineType: 'RO', ItemName: ro.CusRequest || 'Dịch vụ xưởng', Qty: 1, LineTotal: ro.CustomerFee || ro.Price || 0 }])
           .map(d => ({ ...d, LineTotalStr: fmtVnd(d.LineTotal) }))
-      })
+      }, { isCurrent: () => owner.ready(activeEpoch) })
     } : null,
-    [ro, workCtx.details]
+    [ro, workCtx.details, loading, activeEpoch, owner]
   );
 
   const advanceStatus = async (nextStatus) => {
-    if (!ro) return;
+    if (!ro || busy || !owner.ready(activeEpoch)) return;
     setBusy(true);
     try {
       const res = await apiPut(`/api/ops/repair-orders/${encodeURIComponent(ro.ROID)}/advance`, { StatusCode: nextStatus });
+      if (!owner.ready(activeEpoch)) return;
       setFlash({ ok: true, msg: res.message || `Đã chuyển ${ro.RONo} sang ${nextStatus}` });
       await loadAll();
     } catch (e) {
+      if (!owner.live()) return;
       setFlash({ ok: false, msg: e.message });
     } finally {
-      setBusy(false);
+      if (owner.live()) setBusy(false);
     }
   };
 
   const addDetailLine = async (e) => {
     e.preventDefault();
-    if (!ro) return;
+    if (!ro || busy || !owner.ready(activeEpoch)) return;
     setBusy(true);
     try {
       const r = await apiPost(`/api/v1/workshop/ro/${encodeURIComponent(ro.ROID)}/details`, {
@@ -241,51 +315,58 @@ export function ServiceRoDetailPage({ roNo, onBack, onNavigate }) {
         UnitPrice: Number(detForm.UnitPrice || 0),
         VatRate: 10
       });
+      if (!owner.ready(activeEpoch)) return;
       setFlash({ ok: true, msg: r.message || 'Đã thêm hạng mục RO' });
       setDetForm({ LineType: 'LABOR', ItemCode: 'SV-PM10K', ItemName: '', Qty: 1, UnitPrice: 450000 });
       await loadAll();
     } catch (e2) {
+      if (!owner.live()) return;
       setFlash({ ok: false, msg: e2.message });
     } finally {
-      setBusy(false);
+      if (owner.live()) setBusy(false);
     }
   };
 
   const addSupplement = async (e) => {
     e.preventDefault();
-    if (!ro) return;
+    if (!ro || busy || !owner.ready(activeEpoch)) return;
     setBusy(true);
     try {
       const r = await apiPost(`/api/v1/workshop/ro/${encodeURIComponent(ro.ROID)}/supplements`, {
         Description: supForm.Description,
         Amount: Number(supForm.Amount || 0)
       });
+      if (!owner.ready(activeEpoch)) return;
       setFlash({ ok: true, msg: r.message || 'Đã gửi phiếu phát sinh báo giá' });
       setSupForm({ Description: '', Amount: 850000 });
       await loadAll();
     } catch (e2) {
+      if (!owner.live()) return;
       setFlash({ ok: false, msg: e2.message });
     } finally {
-      setBusy(false);
+      if (owner.live()) setBusy(false);
     }
   };
 
   const decideSupplement = async (id, decision) => {
+    if (!ro || busy || !owner.ready(activeEpoch) || !roSupplements.some(x => x.Id === id)) return;
     setBusy(true);
     try {
       const r = await apiPost(`/api/v1/workshop/supplements/${id}/decision`, { Decision: decision });
+      if (!owner.ready(activeEpoch)) return;
       setFlash({ ok: true, msg: r.message });
       await loadAll();
     } catch (e) {
+      if (!owner.live()) return;
       setFlash({ ok: false, msg: e.message });
     } finally {
-      setBusy(false);
+      if (owner.live()) setBusy(false);
     }
   };
 
   const submitQc = async (e) => {
     e.preventDefault();
-    if (!ro) return;
+    if (!ro || busy || !owner.ready(activeEpoch)) return;
     setBusy(true);
     try {
       const allPass = qcForm.TorqueCheckOk && qcForm.TirePressureOk && qcForm.EngineBayCleanOk && qcForm.NoDtcFaultOk;
@@ -293,18 +374,20 @@ export function ServiceRoDetailPage({ roNo, onBack, onNavigate }) {
         ...qcForm,
         QcResult: allPass ? qcForm.QcResult : 'FAIL'
       });
+      if (!owner.ready(activeEpoch)) return;
       setFlash({ ok: true, msg: r.message || 'Đã lưu Biên bản nghiệm thu QC' });
       await loadAll();
     } catch (e2) {
+      if (!owner.live()) return;
       setFlash({ ok: false, msg: e2.message });
     } finally {
-      setBusy(false);
+      if (owner.live()) setBusy(false);
     }
   };
 
   const createClaim = async (e) => {
     e.preventDefault();
-    if (!ro) return;
+    if (!ro || busy || !owner.ready(activeEpoch)) return;
     setBusy(true);
     try {
       const r = await apiPost('/api/ops/warranty-claims', {
@@ -313,19 +396,21 @@ export function ServiceRoDetailPage({ roNo, onBack, onNavigate }) {
         IssueDescription: claimForm.IssueDescription,
         ClaimAmount: Number(claimForm.ClaimAmount || 0)
       });
+      if (!owner.ready(activeEpoch)) return;
       setFlash({ ok: true, msg: r.message || `Đã tạo hồ sơ ${r.item?.ClaimNo}` });
       setClaimForm({ ClaimType: 'WARRANTY', IssueDescription: '', ClaimAmount: 2500000 });
       await loadAll();
     } catch (e2) {
+      if (!owner.live()) return;
       setFlash({ ok: false, msg: e2.message });
     } finally {
-      setBusy(false);
+      if (owner.live()) setBusy(false);
     }
   };
 
   const createCsat = async (e) => {
     e.preventDefault();
-    if (!ro) return;
+    if (!ro || busy || !owner.ready(activeEpoch)) return;
     setBusy(true);
     try {
       const r = await apiPost('/api/ops/csat-reviews', {
@@ -335,52 +420,60 @@ export function ServiceRoDetailPage({ roNo, onBack, onNavigate }) {
         AdvisorScore: csatForm.AdvisorScore,
         FeedbackNote: csatForm.FeedbackNote
       });
+      if (!owner.ready(activeEpoch)) return;
       setFlash({ ok: true, msg: r.message || 'Đã ghi nhận đánh giá CSAT' });
       setCsatForm({ Rating: 5.0, ServiceSpeed: 'Đúng hẹn', AdvisorScore: 'Tận tâm · Chuyên nghiệp', FeedbackNote: '' });
       await loadAll();
     } catch (e2) {
+      if (!owner.live()) return;
       setFlash({ ok: false, msg: e2.message });
     } finally {
-      setBusy(false);
+      if (owner.live()) setBusy(false);
     }
   };
 
   const voidRo = async () => {
-    if (!ro) return;
+    if (!ro || busy || !owner.ready(activeEpoch)) return;
     const reason = window.prompt('Nhập lý do hủy (Void) lệnh RO:', 'Khách đổi lịch bảo dưỡng');
-    if (!reason) return;
+    if (!reason || !owner.ready(activeEpoch)) return;
     setBusy(true);
     try {
       const r = await apiPost(`/api/v1/workshop/ro/${encodeURIComponent(ro.ROID)}/void`, { Reason: reason });
+      if (!owner.ready(activeEpoch)) return;
       setFlash({ ok: true, msg: r.message });
       await loadAll();
     } catch (e) {
+      if (!owner.live()) return;
       setFlash({ ok: false, msg: e.message });
     } finally {
-      setBusy(false);
+      if (owner.live()) setBusy(false);
     }
   };
 
   const deleteRo = async () => {
-    if (!ro) return;
+    if (!ro || busy || !owner.ready(activeEpoch)) return;
     setBusy(true);
     try {
       await apiDelete(`/api/ops/repair-orders/${encodeURIComponent(ro.ROID)}`);
+      if (!owner.ready(activeEpoch)) return;
       onBack?.();
     } catch (e) {
+      if (!owner.live()) return;
       setFlash({ ok: false, msg: e.message });
-      setBusy(false);
+      if (owner.live()) setBusy(false);
     }
   };
 
-  if (loading && !ro) {
+  if (loading || !owner.live()) {
     return <div className="card"><div className="muted">Đang tải hồ sơ Lệnh sửa chữa {decodedRoNo}...</div></div>;
   }
 
-  if (!ro) {
+  if (!ro || !owner.ready(activeEpoch)) {
     return (
       <div className="card">
         <h2>Không tìm thấy Lệnh sửa chữa {decodedRoNo}</h2>
+        <p role="status">{flash?.ok === false ? flash.msg : 'Chưa xác minh được hồ sơ.'}</p>
+        <button type="button" className="secondary" onClick={() => { setFlash(null); loadAll(); }}>Thử lại</button>
         <button type="button" className="ghost" onClick={onBack}>← Quay lại danh sách RO</button>
       </div>
     );
@@ -692,8 +785,8 @@ export function ServiceRoDetailPage({ roNo, onBack, onNavigate }) {
               ]}
               renderActions={w => (
                 <div className="toolbar-group">
-                  {w.Status === 'PENDING' && <button type="button" className="secondary sm" onClick={async () => { const r = await apiPut(`/api/ops/warranty-claims/${w.Id}/status`, { Status: 'APPROVED' }); setFlash({ ok: true, msg: r.message }); await loadAll(); }}>Duyệt</button>}
-                  {(w.Status === 'PENDING' || w.Status === 'APPROVED') && <button type="button" className="ok sm" onClick={async () => { const r = await apiPut(`/api/ops/warranty-claims/${w.Id}/status`, { Status: 'SETTLED' }); setFlash({ ok: true, msg: r.message }); await loadAll(); }}>Quyết toán</button>}
+                  {w.Status === 'PENDING' && <button type="button" className="secondary sm" onClick={async () => { if (busy || !owner.ready(activeEpoch) || !roWarranty.some(x => x.Id === w.Id)) return; const r = await apiPut(`/api/ops/warranty-claims/${w.Id}/status`, { Status: 'APPROVED' }); if (!owner.ready(activeEpoch)) return; setFlash({ ok: true, msg: r.message }); await loadAll(); }}>Duyệt</button>}
+                  {(w.Status === 'PENDING' || w.Status === 'APPROVED') && <button type="button" className="ok sm" onClick={async () => { if (busy || !owner.ready(activeEpoch) || !roWarranty.some(x => x.Id === w.Id)) return; const r = await apiPut(`/api/ops/warranty-claims/${w.Id}/status`, { Status: 'SETTLED' }); if (!owner.ready(activeEpoch)) return; setFlash({ ok: true, msg: r.message }); await loadAll(); }}>Quyết toán</button>}
                 </div>
               )}
             />
@@ -728,9 +821,11 @@ export function ServiceRoDetailPage({ roNo, onBack, onNavigate }) {
                 ]}
                 renderActions={v => v.Status !== 'RESOLVED' && (
                   <button type="button" className="ok sm" onClick={async () => {
+                    if (busy || !owner.ready(activeEpoch) || !roVoc.some(x => x.Id === v.Id)) return;
                     const note = window.prompt('Nhập phương án xử lý hoàn tất VOC:', 'Đã liên hệ chăm sóc & tặng voucher bảo dưỡng 500k');
-                    if (!note) return;
+                    if (!note || !owner.ready(activeEpoch)) return;
                     const r = await apiPost(`/api/v1/workshop/voc-tickets/${v.Id}/resolve`, { ResolutionNote: note });
+                    if (!owner.ready(activeEpoch)) return;
                     setFlash({ ok: true, msg: r.message });
                     await loadAll();
                   }}>Đóng VOC</button>
@@ -748,7 +843,9 @@ export function ServiceRoDetailPage({ roNo, onBack, onNavigate }) {
  * 2. FULL-PAGE MEMBERSHIP KYC WORKSPACE: /membership/:reqNo
  * ============================================================================ */
 export function MembershipDetailPage({ reqNo, pickers, onBack, onOpenMember }) {
-  const decodedReqNo = decodeURIComponent(reqNo || '');
+  const decodedReqNo = reqNo;
+  const owner = useDetailOwner('membership', decodedReqNo);
+  const activeEpoch = owner.epoch.current;
   const [tab, setTab] = useState('info');
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -769,16 +866,22 @@ export function MembershipDetailPage({ reqNo, pickers, onBack, onOpenMember }) {
   });
 
   const loadDetail = useCallback(async () => {
+    if (!owner.live()) return;
+    const n = owner.begin();
     setLoading(true);
+    setDetail(null);
+    setZoomFile(null);
     try {
-      const res = await apiGet(`/api/Membership/ReqMemberRegister/${encodeURIComponent(decodedReqNo)}`);
-      setDetail(res);
+      const res = await detailGet(`/api/Membership/ReqMemberRegister/${encodeURIComponent(decodedReqNo)}`);
+      if (!owner.current(n)) return;
+      const verified = exactMembership(res, decodedReqNo);
+      if (owner.settle(n)) setDetail(verified);
     } catch (e) {
-      setFlash({ ok: false, msg: e.message || 'Không tải được hồ sơ đăng ký hội viên.' });
+      if (owner.current(n)) setFlash({ ok: false, msg: e.message || 'Không tải được hồ sơ đăng ký hội viên.' });
     } finally {
-      setLoading(false);
+      if (owner.current(n)) setLoading(false);
     }
-  }, [decodedReqNo]);
+  }, [decodedReqNo, owner]);
 
   useEffect(() => { loadDetail(); }, [loadDetail]);
 
@@ -796,7 +899,8 @@ export function MembershipDetailPage({ reqNo, pickers, onBack, onOpenMember }) {
   const totalFiles = attachGroups.reduce((s, g) => s + g.list.length, 0);
 
   useVinaPageExport(
-    reg ? {
+    reg && !loading && owner.ready(activeEpoch) ? {
+      screenKey: detailScreenKey('membership', decodedReqNo),
       title: `Hồ sơ Đăng ký Hội viên ${reg.ReqMemberRegisterCodeSys}`,
       onExportExcel: () => exportTable('xlsx', {
         title: `Hồ sơ KYC Hội viên ${reg.ReqMemberRegisterCodeSys}`,
@@ -818,7 +922,7 @@ export function MembershipDetailPage({ reqNo, pickers, onBack, onOpenMember }) {
           { Field: 'Đại lý', Value: reg.DLCodeRegis },
           { Field: 'Mã HV DMS', Value: reg.MemberNo || 'Chưa sync' }
         ]
-      }),
+      }, { isCurrent: () => owner.ready(activeEpoch) }),
       onExportPdf: () => exportTable('pdf', {
         title: `HỒ SƠ THẨM ĐỊNH HỘI VIÊN — ${reg.ReqMemberRegisterCodeSys}`,
         subtitle: `Khách hàng: ${reg.CustomerName} · Biển số: ${reg.CarNo || '—'}`,
@@ -835,69 +939,78 @@ export function MembershipDetailPage({ reqNo, pickers, onBack, onOpenMember }) {
           { Field: 'Biển số / VIN', Value: `${reg.CarNo || '—'} · ${reg.VIN || '—'}` },
           { Field: 'Dòng xe / Đại lý', Value: `${reg.ModelName || '—'} · ${reg.DLCodeRegis || '—'}` }
         ]
-      })
+      }, { isCurrent: () => owner.ready(activeEpoch) })
     } : null,
-    [reg, regSynced]
+    [reg, regSynced, loading, activeEpoch, owner]
   );
 
   const updStatus = async (status) => {
-    if (!reg) return;
+    if (!reg || busy || !owner.ready(activeEpoch)) return;
     setBusy(true);
     try {
       const res = await callGateway('/api/Membership/ReqMemberRegisterUpdStatus', {
         Req_MemberRegister: { ReqMemberRegisterCodeSys: reg.ReqMemberRegisterCodeSys, ReqMemberRegisterStatus: status }
       });
       if (!res?.Success) throw new Error(res?.Message || 'Cập nhật trạng thái thất bại');
+      if (!owner.ready(activeEpoch)) return;
       setFlash({ ok: true, msg: `Hồ sơ ${reg.ReqMemberRegisterCodeSys} → ${status}` });
       await loadDetail();
     } catch (e) {
+      if (!owner.live()) return;
       setFlash({ ok: false, msg: e.message });
     } finally {
-      setBusy(false);
+      if (owner.live()) setBusy(false);
     }
   };
 
   const syncDms = async () => {
-    if (!reg) return;
+    if (!reg || busy || !owner.ready(activeEpoch)) return;
     setBusy(true);
     try {
       const res = await apiPost(`/api/Membership/ReqMemberRegister/${encodeURIComponent(reg.ReqMemberRegisterCodeSys)}/sync-dms`, {});
       const cardInfo = res?.card?.CardNo ? ` · Thẻ ${res.card.CardNo} (${res.card.MemberNo})` : '';
+      if (!owner.ready(activeEpoch)) return;
       setFlash({ ok: true, msg: `Đã cấp thẻ và đánh dấu chuyển DMS${cardInfo}` });
       await loadDetail();
     } catch (e) {
+      if (!owner.live()) return;
       setFlash({ ok: false, msg: e.message });
     } finally {
-      setBusy(false);
+      if (owner.live()) setBusy(false);
     }
   };
 
   const removeReg = async () => {
-    if (!reg) return;
+    if (!reg || busy || !owner.ready(activeEpoch)) return;
     setBusy(true);
     try {
       await apiDelete(`/api/Membership/ReqMemberRegister/${encodeURIComponent(reg.ReqMemberRegisterCodeSys)}`);
+      if (!owner.ready(activeEpoch)) return;
       onBack?.();
     } catch (e) {
+      if (!owner.live()) return;
       setFlash({ ok: false, msg: e.message });
-      setBusy(false);
+      if (owner.live()) setBusy(false);
     }
   };
 
   const openLightbox = (file, groupLabel) => {
+    if (!owner.ready(activeEpoch) || !exactCode(file?.ReqMemberRegisterCodeSys, decodedReqNo)) return;
     setZoomScale(1);
     setZoomRotate(0);
     setZoomFile({ ...file, groupLabel, previewSrc: makeKycPreviewSvg(file, groupLabel) });
   };
 
-  if (loading && !reg) {
+  if (loading || !owner.live()) {
     return <div className="card"><div className="muted">Đang tải hồ sơ đăng ký hội viên {decodedReqNo}...</div></div>;
   }
 
-  if (!reg) {
+  if (!reg || !owner.ready(activeEpoch)) {
     return (
       <div className="card">
         <h2>Không tìm thấy hồ sơ {decodedReqNo}</h2>
+        <p role="status">{flash?.ok === false ? flash.msg : 'Chưa xác minh được hồ sơ.'}</p>
+        <button type="button" className="secondary" onClick={() => { setFlash(null); loadDetail(); }}>Thử lại</button>
         <button type="button" className="ghost" onClick={onBack}>← Quay lại danh sách hồ sơ</button>
       </div>
     );
@@ -1093,7 +1206,7 @@ export function MembershipDetailPage({ reqNo, pickers, onBack, onOpenMember }) {
                   <button type="button" className="ok" disabled={busy} onClick={syncDms}>⟳ Đồng bộ DMS &amp; Cấp thẻ Hội viên ngay</button>
                 )
               ) : (
-                <button type="button" className="secondary" onClick={() => onOpenMember?.(reg.MemberNo)}>
+                <button type="button" className="secondary" onClick={() => { if (owner.ready(activeEpoch)) onOpenMember?.(reg.MemberNo); }}>
                   Mở Hồ sơ Hội viên {reg.MemberNo} →
                 </button>
               )}
