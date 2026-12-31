@@ -7,6 +7,7 @@ import DataTable from '../components/DataTable';
 import DetailDrawer from '../components/DetailDrawer';
 import { Icon } from '../components/EnterprisePrimitives';
 import { useVinaPageExport } from '../vinacore-ui/index.js';
+import './sso-gateway-workspace.css';
 
 export default function SsoGatewayPage({ session, onLogout }) {
   const [gw, setGw] = useState(getGatewayCreds);
@@ -106,8 +107,8 @@ export default function SsoGatewayPage({ session, onLogout }) {
   const activeUser = me || (session?.authenticated ? session : null);
 
   return (
-    <div>
-      <div className="page-header">
+    <div className="mm-gateway-workspace">
+      <div className="page-header mm-gateway-head">
         <div>
           <h1>Cấu hình Kết nối &amp; Đăng nhập MiniSSO</h1>
           <div className="provenance">Quản lý thông tin xác thực đồng bộ DMS, phiên đăng nhập tập trung OAuth2 / OIDC PKCE và nhật ký dịch vụ</div>
@@ -115,14 +116,14 @@ export default function SsoGatewayPage({ session, onLogout }) {
       </div>
 
       {flash && (
-        <div className={`flash ${flash.ok ? 'ok' : 'err'}`}>
+        <div className={`flash mm-gateway-flash ${flash.ok ? 'ok' : 'err'}`}>
           <span>{flash.msg}</span>
           <button type="button" className="ghost sm" onClick={() => setFlash(null)}>×</button>
         </div>
       )}
 
-      <div className="grid-2">
-        <form className="card" onSubmit={saveGw}>
+      <div className="grid-2 mm-gateway-board">
+        <form className="card mm-gateway-card mm-gateway-settings" onSubmit={saveGw}>
           <h2>Xác thực kết nối DMS</h2>
           <div className="field" style={{ marginBottom: 10 }}>
             <label>Mã tài khoản kết nối</label>
@@ -130,27 +131,27 @@ export default function SsoGatewayPage({ session, onLogout }) {
           </div>
           <div className="field" style={{ marginBottom: 12 }}>
             <label>Mật khẩu kết nối (để trống nếu dùng cấu hình máy chủ)</label>
-            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <div className="mm-gateway-password" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               <input style={{ flex: 1, minWidth: 0 }} type={showPw ? 'text' : 'password'} value={gw.GwPassword} placeholder="Tùy chọn ghi đè cấu hình máy chủ" onChange={e => setGw({ ...gw, GwPassword: e.target.value })} />
               <button type="button" className="ghost sm" onClick={() => setShowPw(v => !v)} aria-label={showPw ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} title={showPw ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}>{showPw ? '🙈 Ẩn' : '👁 Hiện'}</button>
             </div>
           </div>
-          <div className="toolbar">
-            <button type="submit">Lưu cấu hình kết nối</button>
+          <div className="toolbar mm-gateway-settings-actions">
+            <button type="submit" className="btn mm-gateway-save">Lưu cấu hình kết nối</button>
             <span className={`badge ${health === 'ok' ? 'ok' : 'warn'}`}>
               Trạng thái hệ thống: {health === 'ok' ? 'Ổn định' : 'Đang kiểm tra'}
             </span>
           </div>
         </form>
 
-        <div className="card">
+        <div className="card mm-gateway-card mm-gateway-account">
           <h2>Phiên Đăng nhập Tập trung MiniSSO (OAuth2 / OIDC PKCE)</h2>
           {activeUser ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="mm-gateway-session" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div>Đang đăng nhập: <b>{activeUser.name || activeUser.email}</b> ({activeUser.email || activeUser.sub})</div>
               <div>Tổ chức (Tenant): <span className="badge info">{activeUser.tenant || 'vinacore-fleet'}</span></div>
               <div>Vai trò: <b>{(activeUser.roles || []).join(', ') || 'User'}</b></div>
-              <div className="toolbar-group" style={{ marginTop: 6 }}>
+              <div className="toolbar-group mm-gateway-auth-actions" style={{ marginTop: 6 }}>
                 <button type="button" className="danger" onClick={onLogout}>Đăng xuất SSO</button>
                 <a className="btn ghost sm" href={`${ssoAuthority}/privacy-consent`} target="_blank" rel="noreferrer">
                   Quản lý Đồng thuận NĐ 13/2023 →
@@ -158,11 +159,11 @@ export default function SsoGatewayPage({ session, onLogout }) {
               </div>
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="mm-gateway-session" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <p className="muted" style={{ margin: 0 }}>
                 Đăng nhập một lần qua cổng <b>MiniSSO</b> chuẩn OAuth2 Authorization Code + PKCE cho toàn bộ hệ sinh thái VinaCore.
               </p>
-              <div className="toolbar-group" style={{ marginTop: 4 }}>
+              <div className="toolbar-group mm-gateway-auth-actions" style={{ marginTop: 4 }}>
                 <a className="btn" href={ssoLoginUrl}>
                   <Icon name="shield" size={14} />
                   <span>Đăng nhập tập trung qua MiniSSO</span>
@@ -176,8 +177,8 @@ export default function SsoGatewayPage({ session, onLogout }) {
         </div>
       </div>
 
-      <div className="card">
-        <div className="card-header">
+      <div className="card mm-gateway-log">
+        <div className="card-header mm-gateway-log-header">
           <h2 className="card-title">Nhật ký kết nối &amp; Trạng thái dịch vụ ({logs.length})</h2>
           <button type="button" className="btn secondary sm" disabled={probing} onClick={probeGatewayLogs}>
             <Icon name="shield" size={14} />
