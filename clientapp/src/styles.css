@@ -1078,3 +1078,78 @@ html body .vc-copilot-fab { background: #6b4cae !important; }
   html body .vsky-topbar :is(.vefx-trigger-btn, .vrbac-btn, .vsky-brand-name, .vsky-brand-sub) { display: none !important; }
 }
 @media (prefers-reduced-motion: reduce) { .pw-steps .now { animation: none; } }
+
+/* MiniMobile only: the phone Copilot belongs to the real navigation row,
+   never a floating control over the workspace or a raised modal layer. */
+.mm-compact-shell .mm-mobile-copilot { display:none; }
+@media (max-width:640px) {
+  html body .mm-compact-shell > .vsky-topbar {
+    display:grid; grid-template-columns:minmax(0,1fr); align-items:stretch; height:auto; min-height:56px;
+    gap:4px; padding:4px max(8px,env(safe-area-inset-right,0px)) 6px max(8px,env(safe-area-inset-left,0px));
+  }
+  html body .mm-compact-shell > .vsky-topbar > .vsky-topbar-left {
+    width:100%; min-width:0; min-height:44px; height:auto; overflow:visible;
+  }
+  html body .mm-compact-shell > .vsky-topbar .vsky-brand-cluster {
+    width:100%; min-width:0; flex:1 1 auto; gap:4px;
+  }
+  html body .mm-compact-shell > .vsky-topbar .vsky-brand {
+    display:inline-flex !important; min-width:44px; min-height:44px; flex:0 1 auto; overflow:hidden;
+  }
+  html body .mm-compact-shell > .vsky-topbar .vsky-brand-name {
+    display:inline !important; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  html body .mm-compact-shell > .vsky-topbar .vsky-brand-sub { display:inline !important; }
+  html body .mm-compact-shell > .vsky-topbar .mm-mobile-copilot {
+    display:inline-flex; box-sizing:border-box; flex:0 0 44px; width:44px; height:44px;
+    min-width:44px; min-height:44px; margin-inline-start:auto; padding:0; justify-content:center;
+    border:1px solid #dacdf0; border-radius:10px; background:#fff; color:#604498;
+  }
+  html body .mm-compact-shell > .vsky-topbar > .vsky-topbar-right {
+    display:flex; min-width:0; width:100%; flex-wrap:wrap; justify-content:flex-start;
+    overflow:visible; gap:3px;
+  }
+  html body .mm-compact-shell > .vsky-topbar > .vsky-topbar-right > :first-child { margin-left:0; }
+  html body .mm-compact-shell > .vsky-topbar :is(.vsky-hamburger,.vc-tb-apps,.vc-tb-icon,.hm-top-btn),
+  html body .mm-compact-shell > .vsky-topbar > .vsky-topbar-right > :is(.vefx-trigger-btn,.vrbac-btn,.vint-trigger-btn),
+  html body .mm-compact-shell > .vsky-topbar > .vsky-topbar-right > select,
+  html body .mm-compact-shell > .vsky-topbar > .vsky-topbar-right > [role="group"] > button {
+    min-width:44px; min-height:44px; box-sizing:border-box; touch-action:manipulation;
+  }
+  html body .mm-compact-shell > .vsky-topbar :is(.vsky-hamburger,.vc-tb-apps,.vc-tb-icon),
+  html body .mm-compact-shell > .vsky-topbar > .vsky-topbar-right > :is(.vefx-trigger-btn,.vrbac-btn,.vint-trigger-btn) {
+    width:44px; height:44px; padding:0; justify-content:center; position:relative;
+  }
+  html body .mm-compact-shell > .vsky-topbar > .vsky-topbar-right > .hm-top-btn {
+    height:44px; justify-content:center;
+  }
+  html body .mm-compact-shell > .vsky-topbar > .vsky-topbar-right > .hm-user-top-btn {
+    max-width:96px; padding-inline:6px;
+  }
+  /* Reveal only controls already rendered by the native effect/RBAC logic. Role eligibility is untouched. */
+  html body .mm-compact-shell > .vsky-topbar > .vsky-topbar-right > :is(.vefx-trigger-btn,.vrbac-btn) {
+    display:inline-flex !important;
+  }
+  html body .mm-compact-shell > .vsky-topbar :is(.vc-tb-apps,.vc-tb-icon) > .vc-tb-btn-label,
+  html body .mm-compact-shell > .vsky-topbar > .vsky-topbar-right > :is(.vefx-trigger-btn,.vrbac-btn,.vint-trigger-btn) > :is(.vefx-trigger-label,.vrbac-btn-label,.vint-trigger-label) {
+    display:inline !important; position:absolute; width:1px; height:1px; padding:0; margin:-1px;
+    overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+  }
+  html body .mm-compact-shell > .vsky-topbar :is(.vsky-hamburger,.vsky-brand,.vc-tb-apps,.vc-tb-icon,.hm-top-btn,.vefx-trigger-btn,.vrbac-btn,.vint-trigger-btn):focus-visible {
+    outline:2px solid #fff; outline-offset:2px;
+  }
+  html body .mm-compact-shell > .vsky-topbar > .vsky-topbar-right > [role="group"] > button:focus-visible {
+    outline:2px solid #fff; outline-offset:-3px;
+  }
+  /* Preserve the native denial layer and return-home action below the actual header. */
+  html body .mm-compact-shell > .vrbac-403-overlay {
+    top:var(--mm-compact-header-height,108px);
+  }
+  html body .mm-compact-shell > .vsky-topbar .mm-mobile-copilot:disabled {
+    opacity:.55; cursor:not-allowed;
+  }
+  html body .mm-compact-shell > .vsky-topbar .vc-pop {
+    top:calc(var(--mm-compact-header-height,108px) + 6px);
+    max-height:calc(100dvh - var(--mm-compact-header-height,108px) - 18px);
+  }
+}

@@ -1,7 +1,7 @@
 /**
  * @fileoverview Khung ứng dụng chính chuẩn SkyCS Horizontal Priority+ Topbar (VinaSkyTopbar) + Full-Width 100% cho VinaCore Mobile · MiniMobile.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { apiGet, authLogout, getAuthSession } from './api';
 import { ModalBackdrop } from './components/BackdropOverlay';
 import { CommandPalette, Icon } from './components/EnterprisePrimitives';
@@ -159,7 +159,14 @@ function resolveRoute(target) {
   );
 }
 
+// Match the in-flow phone trigger below. Keep the native launcher visible on wider screens.
+const MOBILE_COPILOT_LAUNCHER_CSS = '@media (max-width:640px) { .vc-copilot-fab { display:none; } }';
+
 function AppInner() {
+  const shellRef = useRef(null);
+  const mobileCopilotRef = useRef(null);
+  const copilotLauncherControl = useRef(null);
+  const [mobileCopilotBlocked, setMobileCopilotBlocked] = useState(false);
   const initialDetail = useMemo(() => parseDetailPath(window.location.pathname), []);
   const [activeRoute, setActiveRoute] = useState(initialDetail?.baseRoute || 'dashboard');
   const [detailView, setDetailView] = useState(initialDetail);
@@ -175,6 +182,31 @@ function AppInner() {
   const [exportErr, setExportErr] = useState('');
   const [pickerErr, setPickerErr] = useState('');
   const pageExport = useVinaPageExportContext();
+
+  // The native fixed popovers follow the real wrapped header height, not a guessed phone row.
+  useLayoutEffect(() => {
+    const shell = shellRef.current;
+    const header = shell?.querySelector(':scope > .vsky-topbar');
+    if (!header) return undefined;
+    const sync = () => {
+      const height = Math.ceil(header.getBoundingClientRect().height);
+      if (height > 0) shell.style.setProperty('--mm-compact-header-height', height + 'px');
+      // Observe the existing native denial presentation, never guess permissions.
+      setMobileCopilotBlocked(Boolean(shell.querySelector(':scope > .vrbac-403-overlay')));
+    };
+    sync();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(sync) : null;
+    observer?.observe(header);
+    const denialObserver = typeof MutationObserver === 'function' ? new MutationObserver(sync) : null;
+    denialObserver?.observe(shell, { childList: true });
+    window.addEventListener('resize', sync);
+    return () => {
+      observer?.disconnect();
+      denialObserver?.disconnect();
+      window.removeEventListener('resize', sync);
+      shell.style.removeProperty('--mm-compact-header-height');
+    };
+  }, [session.authenticated]);
 
   const loadPickers = async () => {
     try {
@@ -385,7 +417,7 @@ function AppInner() {
   }
 
   return (
-    <div className="vsky-shell">
+    <div className="vsky-shell mm-compact-shell" ref={shellRef}>
       <VinaRowDetailHost />
       <VinaSkyTopbar
         brandName="VinaCore"
@@ -396,6 +428,19 @@ function AppInner() {
         activeKey={currentItem.route}
         onNavigate={(item) => navigate(item.id)}
         onBrandClick={() => navigate('dashboard')}
+        extraBrandSlot={
+          <button type="button" ref={mobileCopilotRef} className="hm-top-btn mm-mobile-copilot"
+            aria-label="Mở FieldMobileCopilot (Alt+C)" aria-haspopup="dialog"
+            title="Trợ lý AI Hành động (Alt+C)"
+            disabled={mobileCopilotBlocked}
+            onClick={event => {
+              // Fail closed on the actual native overlay even before its observer delivers.
+              if (!shellRef.current || shellRef.current.querySelector(':scope > .vrbac-403-overlay')) return;
+              copilotLauncherControl.current?.openFrom(event.currentTarget);
+            }}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z" /></svg>
+          </button>
+        }
         rightSlot={
           <>
             <button
@@ -608,6 +653,9 @@ function AppInner() {
       <VinaCopilotDrawer
         key={session?.authenticated ? (session.email || 'auth') : 'guest'}
         botName="FieldMobileCopilot"
+        launcherCss={MOBILE_COPILOT_LAUNCHER_CSS}
+        launcherControlRef={copilotLauncherControl}
+        mobileLauncherRef={mobileCopilotRef}
         ssoLoginUrl="/api/auth/sso/login"
         roleLabel={(session?.roles && session.roles.length) ? session.roles.join(', ') : 'QL Vận hành App · CSKH Mobile'}
         providerLabel="Gemini 3.5 Flash · Hybrid AI"

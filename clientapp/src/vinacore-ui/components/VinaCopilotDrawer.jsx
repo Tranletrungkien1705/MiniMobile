@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { VinaSecureShadowHost } from './VinaSecureShadowHost.jsx';
 import { secureFetch } from '../security/vinaEdgeClient.js';
 
@@ -134,6 +134,9 @@ function pickPrompts(...candidates) {
 
 const ACTION_STATUS = { Confirmed: 'Đã thực hiện', Cancelled: 'Đã hủy', Expired: 'Đã quá hạn' };
 
+const visibleLauncher = element => Boolean(element?.isConnected && !element.disabled &&
+  element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden');
+
 export function VinaCopilotDrawer({
   apiBase = '',
   botName = 'VinaCore Copilot',
@@ -145,6 +148,9 @@ export function VinaCopilotDrawer({
   ssoLoginUrl = null,
   defaultOpen = false,
   useClosedShadow = true,
+  launcherCss = '',
+  launcherControlRef = null,
+  mobileLauncherRef = null,
   edgeClient = null,
   onActionConfirmed = null,
   onClientAction = null,
@@ -180,6 +186,36 @@ export function VinaCopilotDrawer({
 
   const endRef = useRef(null);
   const rafRef = useRef(null);
+  const floatingLauncherRef = useRef(null);
+  const launcherFocusOwner = useRef(null);
+
+  // App-local optional presentation control: only open the same native, closed-shadow drawer.
+  // No messages, session state, permissions or action handlers leave the drawer.
+  useImperativeHandle(launcherControlRef, () => ({
+    openFrom(button) {
+      if (button !== mobileLauncherRef?.current || !visibleLauncher(button)) return;
+      launcherFocusOwner.current = { button, focusPanel: true };
+      setOpen(true);
+    },
+  }), [mobileLauncherRef]);
+
+  const focusMobileDialog = useCallback(node => {
+    const owner = launcherFocusOwner.current;
+    if (node && owner?.focusPanel && !owner.focused) {
+      owner.focused = true;
+      node.focus({ preventScroll: true });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (open || !launcherFocusOwner.current) return;
+    const owner = launcherFocusOwner.current;
+    launcherFocusOwner.current = null;
+    // The viewport may have changed while the dialog was open.
+    if (mobileLauncherRef?.current?.disabled) return;
+    const destination = [owner.button, mobileLauncherRef?.current, floatingLauncherRef.current].find(visibleLauncher);
+    destination?.focus({ preventScroll: true });
+  }, [open, mobileLauncherRef]);
 
   const stopStreaming = useCallback(() => {
     if (rafRef.current !== null && typeof cancelAnimationFrame === 'function') {
@@ -283,6 +319,7 @@ export function VinaCopilotDrawer({
     fetchFn(`${apiBase}/api/v1/copilot/meta`, {
       headers: buildHeaders(),
       credentials: 'include',
+      cache: 'no-store',
     })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -326,6 +363,7 @@ export function VinaCopilotDrawer({
     fetchFn(`${apiBase}/api/v1/copilot/history?limit=40`, {
       headers: buildHeaders(),
       credentials: 'include',
+      cache: 'no-store',
     })
       .then((r) => (r.ok ? r.json() : null))
       .then((rows) => {
@@ -576,11 +614,15 @@ export function VinaCopilotDrawer({
   const isStreaming = Boolean(streamingState);
 
   return (
-    <VinaSecureShadowHost enabled={useClosedShadow}>
+    <VinaSecureShadowHost enabled={useClosedShadow} extraCss={launcherCss}>
       <button
         type="button"
         className="vc-copilot-fab"
-        onClick={() => setOpen((prev) => !prev)}
+        ref={floatingLauncherRef}
+        onClick={event => {
+          if (launcherControlRef && !open) launcherFocusOwner.current = { button: event.currentTarget, focusPanel: false };
+          setOpen(prev => !prev);
+        }}
         aria-label={`Mở ${effectiveBotName} (Alt+C)`}
         title="Trợ lý AI Hành động (Alt+C)"
       >
@@ -597,6 +639,8 @@ export function VinaCopilotDrawer({
           />
           <section
             className="vc-copilot-drawer"
+            ref={launcherControlRef ? focusMobileDialog : undefined}
+            tabIndex={launcherControlRef ? -1 : undefined}
             role="dialog"
             aria-label={effectiveBotName}
           >
