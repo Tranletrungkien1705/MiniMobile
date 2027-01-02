@@ -1,10 +1,12 @@
 /**
  * @fileoverview Màn hình Showroom Xe Hyundai, Dự toán Lăn bánh, Ảnh 360° và Tin tức.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { apiDelete, apiGet, apiPost, callGateway, exportTable, fmtVnd, stripHtmlErr } from '../api';
 import DataTable from '../components/DataTable';
 import DetailDrawer from '../components/DetailDrawer';
+import Showroom360Workspace from './Showroom360Workspace';
+import { declaredFrameCount } from './showroom360Model.mjs';
 import { useVinaPageExport } from '../vinacore-ui/index.js';
 
 function splitMediaList(raw = '') {
@@ -61,6 +63,9 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
   const [otherFees, setOtherFees] = useState([]);
   const [carsData, setCarsData] = useState(null);
   const [imgs360, setImgs360] = useState([]);
+  const [gallery360Status, setGallery360Status] = useState('idle');
+  const gallery360Request = useRef(0);
+  const gallery360Controller = useRef(null);
   const [newsForm, setNewsForm] = useState({ Title: '', Type: 'Tin sản phẩm', DealerCode: 'HTC', Description: '' });
   const [selectedVerId, setSelectedVerId] = useState('');
   const [selectedAreaId, setSelectedAreaId] = useState('');
@@ -69,9 +74,6 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
   const [tdForm, setTdForm] = useState({ CustomerName: '', CustomerMobile: '', DriverLicenseNo: '', ModelCode: 'IONIQ5', DealerCode: 'HTC.HN01', PreferredDate: '2026-10-15', PreferredTime: '09:30', Note: '' });
   const [quoteCust, setQuoteCust] = useState({ CustomerName: '', CustomerMobile: '' });
   const [carForm, setCarForm] = useState({ Id: 0, ModelCode: '', Name: '', CategoryName: 'SUV', FuelType: 'ICE', Slogan: '', ImageUrl: '', MediaUrls: '' });
-  const [angleDeg, setAngleDeg] = useState(0);
-  const [selected360Idx, setSelected360Idx] = useState(0);
-  const [autoSpin, setAutoSpin] = useState(false);
   const [drawerItem, setDrawerItem] = useState(null);
   const [flash, setFlash] = useState(null);
   const [mediaAssets, setMediaAssets] = useState([]);
@@ -129,6 +131,29 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
 
   const range = { FromDate: '2020-01-01 00:00:00', ToDate: '2030-12-31 23:59:59', Count: 0 };
 
+  const loadGallery360 = async () => {
+    const request = ++gallery360Request.current;
+    gallery360Controller.current?.abort();
+    const controller = new AbortController();
+    gallery360Controller.current = controller;
+    setImgs360([]);
+    setGallery360Status('loading');
+    setDrawerItem(d => d?.kind === '360' ? null : d);
+    try {
+      const r = await callGateway('/api/HtcHmobile/Get360Images', range, { signal: controller.signal });
+      const items = r?.Images360?.CarColors;
+      if (r?.Message !== '0' || !Array.isArray(items) || !items.every(item =>
+        item && Number.isInteger(item.CarId) && Number.isInteger(item.Color))) throw new Error('Invalid gallery response');
+      if (controller.signal.aborted || request !== gallery360Request.current) return;
+      setImgs360(items);
+      setGallery360Status('ready');
+    } catch {
+      if (!controller.signal.aborted && request === gallery360Request.current) setGallery360Status('error');
+    } finally {
+      if (gallery360Controller.current === controller) gallery360Controller.current = null;
+    }
+  };
+
   const loadData = async (t) => {
     try {
       if (t === 'web-news') {
@@ -159,10 +184,6 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
         setCarsData(r);
         const vers = r.Versions?.Items || [];
         if (vers.length && !selectedVerId) setSelectedVerId(String(vers[0].Id));
-      } else if (t === '360') {
-        const r = await callGateway('/api/HtcHmobile/Get360Images', range);
-        if (r.Message !== '0') throw new Error(stripHtmlErr(r.Message));
-        setImgs360(r.Images360?.CarColors || []);
       } else if (t === 'test-drive') {
         const [tdRes, qtRes] = await Promise.all([
           apiGet('/api/v1/showroom/test-drives'),
@@ -176,12 +197,21 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
     }
   };
 
-  useEffect(() => { loadData(tab); }, [tab]);
   useEffect(() => {
-    if (!autoSpin) return undefined;
-    const timer = setInterval(() => setAngleDeg(d => (d + 30) % 360), 700);
-    return () => clearInterval(timer);
-  }, [autoSpin]);
+    if (tab === '360') {
+      loadGallery360();
+      return () => {
+        gallery360Request.current += 1;
+        const controller = gallery360Controller.current;
+        gallery360Controller.current = null;
+        controller?.abort();
+      };
+    }
+    setImgs360(current => current.length ? [] : current);
+    setGallery360Status('idle');
+    setDrawerItem(d => d?.kind === '360' ? null : d);
+    loadData(tab);
+  }, [tab]);
 
   const createNews = async (e) => {
     e.preventDefault();
@@ -314,9 +344,9 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
             { key: 'Color', label: 'Mã màu' },
             { key: 'ColorName', label: 'Tên màu xe' },
             { key: 'Image', label: 'Ảnh chính' },
-            { key: 'FrameCount', label: 'Số góc 360', align: 'right' }
+            { key: 'FrameCount', label: 'Số đường dẫn khai báo', align: 'right' }
           ],
-          rows: imgs360.map(r => ({ ...r, FrameCount: (r.Image360List || []).length }))
+          rows: imgs360.map(r => ({ ...r, FrameCount: declaredFrameCount(r) }))
         });
       }
       if (tab === 'test-drive') {
@@ -403,9 +433,9 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
             { key: 'CarId', label: 'CarId' },
             { key: 'Color', label: 'Mã màu' },
             { key: 'ColorName', label: 'Tên màu xe' },
-            { key: 'FrameCount', label: 'Số góc 360', align: 'right' }
+            { key: 'FrameCount', label: 'Số đường dẫn khai báo', align: 'right' }
           ],
-          rows: imgs360.map(r => ({ ...r, FrameCount: (r.Image360List || []).length }))
+          rows: imgs360.map(r => ({ ...r, FrameCount: declaredFrameCount(r) }))
         });
       }
       if (tab === 'test-drive') {
@@ -640,7 +670,7 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
       <div className="page-header">
         <div>
           <h1>Showroom Xe Hyundai &amp; Tin tức</h1>
-          <div className="provenance">Danh mục dòng xe &amp; thông số · Dự toán lăn bánh (0% LPTB EV) · Trình xoay 360° · Đặt Lái thử &amp; Báo giá</div>
+          <div className="provenance">{tab === '360' ? 'Thư viện màu xe và chuỗi ảnh mở được từ đường dẫn khai báo; chưa xác minh một vòng 360°.' : 'Danh mục dòng xe & thông số · Dự toán lăn bánh (0% LPTB EV) · Thư viện ảnh xe · Đặt Lái thử & Báo giá'}</div>
         </div>
       </div>
 
@@ -873,67 +903,30 @@ export default function ShowroomWebPage({ globalSearch, activeTab, onTabChange }
 
       {tab === '360' && (
         <>
-          {imgs360.length > 0 && (() => {
-            const activeColor = imgs360[selected360Idx] || imgs360[0];
-            const frames = activeColor.Image360List || [activeColor.Image];
-            const frameIndex = Math.floor((angleDeg / 360) * frames.length) % Math.max(1, frames.length);
-            return (
-              <div className="card">
-                <h2>Trình xoay Showroom 360° Tương tác — {activeColor.ColorName}</h2>
-                <div className="toolbar" style={{ flexWrap: 'wrap', gap: 10 }}>
-                  <select value={selected360Idx} onChange={e => setSelected360Idx(Number(e.target.value))} style={{ maxWidth: 280 }}>
-                    {imgs360.map((c, idx) => <option key={`${c.CarId}-${c.Color}`} value={idx}>CarId #{c.CarId} — {c.ColorName}</option>)}
-                  </select>
-                  <button type="button" className="ghost sm" onClick={() => setAngleDeg(d => (d - 30 + 360) % 360)}>⟲ Xoay trái</button>
-                  <input type="range" min="0" max="330" step="30" value={angleDeg} onChange={e => setAngleDeg(Number(e.target.value))} style={{ width: 200 }} aria-label="Góc xoay 360 độ" />
-                  <button type="button" className="ghost sm" onClick={() => setAngleDeg(d => (d + 30) % 360)}>Xoay phải ⟳</button>
-                  <button type="button" className={autoSpin ? 'warn sm' : 'secondary sm'} onClick={() => setAutoSpin(s => !s)}>
-                    {autoSpin ? 'Tạm dừng xoay' : 'Tự động xoay 360°'}
-                  </button>
-                  <span className="badge info">Góc: {angleDeg}° · Frame {frameIndex + 1}/{Math.max(1, frames.length)}</span>
-                </div>
-                <div style={{ marginTop: 12, padding: 18, borderRadius: 12, background: 'linear-gradient(135deg,#002c5f 0%,#0b4a8b 100%)', color: '#fff', display: 'grid', gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr)', alignItems: 'center', gap: 16 }}>
-                  <div style={{ textAlign: 'center' }}>
-                    <img
-                      src={mediaAssets.find(m => m.entityKey === `CAR-${activeColor.CarId}`)?.url || `/api/v1/media/car-svg/${encodeURIComponent(activeColor.CarId === 1 ? 'IONIQ5' : activeColor.CarId === 2 ? 'SANTAFE' : activeColor.CarId === 3 ? 'TUCSON' : 'CRETA')}?color=${encodeURIComponent(activeColor.ColorName || '')}&angle=${angleDeg}`}
-                      alt={`${activeColor.ColorName} góc ${angleDeg}°`}
-                      style={{ width: '100%', maxWidth: 460, height: 230, objectFit: 'cover', borderRadius: 12, border: '1px solid rgba(255,255,255,0.22)', background: '#001d3d' }}
-                      onError={(e) => {
-                        const code = activeColor.CarId === 1 ? 'IONIQ5' : activeColor.CarId === 2 ? 'SANTAFE' : activeColor.CarId === 3 ? 'TUCSON' : 'CRETA';
-                        const fb = buildCarSvgDataUrl(code, activeColor.ColorName);
-                        if (e.currentTarget.src !== fb) e.currentTarget.src = fb;
-                      }}
-                    />
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 12, opacity: 0.85 }}>TRÌNH XOAY SHOWROOM 360° · XE #{activeColor.CarId}</div>
-                    <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>{activeColor.ColorName} — Góc nhìn {angleDeg}°</div>
-                    <div style={{ fontSize: 12.5, opacity: 0.9, marginTop: 6 }}>Khung hình {frameIndex + 1}/{Math.max(1, frames.length)} · Ảnh lưu trực tiếp trong cơ sở dữ liệu</div>
-                    <div style={{ marginTop: 12 }}>
-                      <label className="btn secondary sm" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                        {uploadingMedia ? 'Đang tải lên...' : '+ Tải ảnh thật cho xe này'}
-                        <input type="file" accept="image/*" style={{ display: 'none' }} disabled={uploadingMedia} onChange={(e) => handleUploadImage(e, `CAR-${activeColor.CarId}`)} />
-                      </label>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
-          <div className="card">
-            <h2>Thư viện màu &amp; ảnh 360 độ ({imgs360.length})</h2>
-            <DataTable
-              rows={filt(imgs360)}
-              onRowClick={r => setDrawerItem({ kind: '360', data: r })}
-              columns={[
-                { key: 'CarId', label: 'CarId', render: r => <span className="mono">{r.CarId}</span> },
-                { key: 'Color', label: 'Mã màu', render: r => <span className="mono">{r.Color}</span> },
-                { key: 'ColorName', label: 'Tên màu xe', render: r => <b>{r.ColorName}</b> },
-                { key: 'Image', label: 'Ảnh chính' },
-                { key: 'Image360List', label: 'Số góc 360', render: r => `${(r.Image360List || []).length} góc` }
-              ]}
-            />
-          </div>
+          <Showroom360Workspace
+            items={imgs360}
+            status={gallery360Status}
+            onRetry={loadGallery360}
+            mediaAssets={mediaAssets}
+            uploadingMedia={uploadingMedia}
+            onUpload={handleUploadImage}
+          />
+          {gallery360Status === 'ready' && (
+            <div className="card mm360-catalog">
+              <h2>Thư viện màu xe ({imgs360.length})</h2>
+              <DataTable
+                rows={filt(imgs360)}
+                onRowClick={r => setDrawerItem({ kind: '360', data: r })}
+                columns={[
+                  { key: 'CarId', label: 'Mã xe', render: r => <span className="mono">{r.CarId}</span> },
+                  { key: 'Color', label: 'Mã màu', render: r => <span className="mono">{r.Color}</span> },
+                  { key: 'ColorName', label: 'Tên màu xe', render: r => <b>{r.ColorName}</b> },
+                  { key: 'Image', label: 'Ảnh chính', render: r => r.Image ? 'Có đường dẫn' : 'Chưa khai báo' },
+                  { key: 'Image360List', label: 'Đường dẫn khai báo', render: declaredFrameCount }
+                ]}
+              />
+            </div>
+          )}
         </>
       )}
 

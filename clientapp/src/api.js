@@ -53,12 +53,15 @@ export async function apiGet(url, withAuth = false, options = undefined) {
   return parseResp(res);
 }
 
-export async function apiPost(url, body) {
+export async function apiPost(url, body, options = undefined) {
+  const galleryRead = options?.galleryRead === true && (url === '/api/HtcHmobile/Get360Images' ||
+    (url === '/api/ops/gw-proxy' && body?.path === '/api/HtcHmobile/Get360Images'));
   const res = await fetch(url, {
     credentials: 'include',
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
+    body: JSON.stringify(body),
+    ...(galleryRead ? { signal: options.signal, cache: 'no-store', redirect: 'error', _vcRefreshRetried: true } : {})
   });
   return parseResp(res);
 }
@@ -78,12 +81,15 @@ export async function apiDelete(url) {
   return parseResp(res);
 }
 
-export async function callGateway(url, payload = {}) {
+export async function callGateway(url, payload = {}, options = undefined) {
   const gw = getGatewayCreds();
+  // The showroom catalog is a semantically read-only POST; its caller opts into abort/no replay.
+  const transport = url === '/api/HtcHmobile/Get360Images' && options?.signal
+    ? { signal: options.signal, galleryRead: true } : undefined;
   if (gw.GwUserCode && gw.GwPassword) {
-    return apiPost(url, { ...gw, ...payload });
+    return apiPost(url, { ...gw, ...payload }, transport);
   }
-  return apiPost('/api/ops/gw-proxy', { path: url, payload });
+  return apiPost('/api/ops/gw-proxy', { path: url, payload }, transport);
 }
 
 export async function getAuthSession() {
